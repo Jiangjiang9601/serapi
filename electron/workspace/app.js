@@ -2591,6 +2591,25 @@ function maybeAutoUpdateCheck() {
   setTimeout(() => { runUpdateCheck(false).catch(() => {}); }, 7000);
 }
 
+const WINDOW_BG_KEY = "serapi:windowBackground";
+
+function applyWindowBackground(dataUrl, persist) {
+  const value = String(dataUrl || "");
+  document.documentElement.style.setProperty("--window-bg-image", value ? `url("${value}")` : "none");
+  const state = document.querySelector("#backgroundState");
+  if (state) state.textContent = value ? "已设置自定义背景" : "未设置；建议浅色图片";
+  if (persist) {
+    try {
+      if (value) localStorage.setItem(WINDOW_BG_KEY, value);
+      else localStorage.removeItem(WINDOW_BG_KEY);
+    } catch (_) { toast("背景图过大，未能持久保存"); }
+  }
+}
+
+function restoreWindowBackground() {
+  try { applyWindowBackground(localStorage.getItem(WINDOW_BG_KEY) || "", false); } catch (_) {}
+}
+
 function renderSettingsState() {
   const font = document.querySelector("#fontValue");
   if (font) font.textContent = String(uiConfig.editor_font_size);
@@ -2657,6 +2676,21 @@ function initSettings() {
   });
   document.querySelector("#quickTermClear")?.addEventListener("click", clearQuickTermMemory);
   document.querySelector("#updateCheck")?.addEventListener("click", () => runUpdateCheck(true));
+  document.querySelector("#backgroundPick")?.addEventListener("click", async () => {
+    const host = window.serapiHost;
+    if (!host || !host.pickBackground) { toast("背景选择不可用"); return; }
+    const picked = await host.pickBackground();
+    if (picked && picked.ok && picked.dataUrl) {
+      applyWindowBackground(picked.dataUrl, true);
+      toast("窗口背景已更新");
+    } else if (picked && picked.error) {
+      toast("背景设置失败：" + picked.error);
+    }
+  });
+  document.querySelector("#backgroundClear")?.addEventListener("click", () => {
+    applyWindowBackground("", true);
+    toast("窗口背景已清除");
+  });
   document.querySelector("#updateSkip")?.addEventListener("click", async () => {
     if (!lastUpdateInfo) await runUpdateCheck(true);
     if (lastUpdateInfo && lastUpdateInfo.newer) {
@@ -2666,6 +2700,7 @@ function initSettings() {
     }
   });
   applyEngineAutoClose(engineAutoCloseEnabled());
+  restoreWindowBackground();
   renderSettingsState();
 }
 

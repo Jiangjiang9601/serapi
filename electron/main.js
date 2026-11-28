@@ -937,6 +937,25 @@ async function checkForUpdates(showDialog) {
 }
 
 ipcMain.handle('host:check-update', () => checkForUpdates(false));
+ipcMain.handle('host:pick-background', async () => {
+  try {
+    const result = await dialog.showOpenDialog(win, {
+      title: '选择窗口背景图片',
+      properties: ['openFile'],
+      filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+    });
+    if (result.canceled || !result.filePaths || !result.filePaths[0]) return { ok: false, canceled: true };
+    const file = result.filePaths[0];
+    const stat = fs.statSync(file);
+    if (stat.size > 8 * 1024 * 1024) return { ok: false, error: '图片超过 8MB' };
+    const ext = path.extname(file).toLowerCase();
+    const mime = ext === '.png' ? 'image/png' : (ext === '.webp' ? 'image/webp' : 'image/jpeg');
+    const data = fs.readFileSync(file).toString('base64');
+    return { ok: true, dataUrl: 'data:' + mime + ';base64,' + data };
+  } catch (err) {
+    return { ok: false, error: String(err && err.message || err) };
+  }
+});
 ipcMain.handle('host:open-external', async (_event, url) => {
   const text = String(url || '');
   if (!/^https?:\/\//i.test(text)) return false;

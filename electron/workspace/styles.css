@@ -777,3 +777,10 @@ body.workspace-empty .statusbar { opacity: .35; }
 
 
 .hit-rate.ar { color: #7c3aed; background: rgba(124, 58, 237, .10); font-size: 9px; }
+
+
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background-image: var(--window-bg-image, none);
+  background-size: cover; background-position: center; opacity: .16;
+}
