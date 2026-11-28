@@ -998,19 +998,24 @@ function createWindow() {
 let cookiePathOverride = null;
 let cookieSaveTimer = null;
 
-function cookieCandidates() {
+function legacyCookieSnapshotCandidates() {
   const out = [];
   try { out.push(path.join(app.getPath('userData'), 'cookies.json')); } catch (_) {}
   try { out.push(path.join(app.getPath('documents'), 'Serapi', 'cookies.json')); } catch (_) {}
   try { out.push(path.join(os.homedir(), '.serapi', 'cookies.json')); } catch (_) {}
-  // The exe-local snapshot only makes sense on Windows, where the LocalAppData
-  // profile can be ACL-denied. On macOS process.execPath lives inside the .app
-  // bundle and must not be written to.
   if (process.platform === 'win32') {
     try { out.push(path.join(path.dirname(process.execPath), 'serapi-cookies.json')); } catch (_) {}
   }
   try { out.push(path.join(os.tmpdir(), 'serapi-cookies.json')); } catch (_) {}
   return out;
+}
+
+function cookieCandidates() {
+  // Tie the snapshot to the same profile directory as the native store: deleting
+  // or resetting the profile deletes the snapshot with it. Never read the old
+  // machine-wide files that survived profile resets and re-poisoned login.
+  if (sessionDataDir) return [path.join(sessionDataDir, 'cookies.json')];
+  return legacyCookieSnapshotCandidates();
 }
 
 function cookieFilePath() {
@@ -1073,14 +1078,14 @@ async function restoreSecureCookies(profile) {
 }
 
 function discardLegacyCookieSnapshots() {
-  for (const candidate of cookieCandidates()) {
+  for (const candidate of legacyCookieSnapshotCandidates()) {
     try { fs.unlinkSync(candidate); } catch (_) {}
   }
 }
 
 async function restoreSessionCookies(profile) {
   if (ISOLATED_PROFILE) return;
-  if (DURABLE_SESSION_STORE) { discardLegacyCookieSnapshots(); return; }
+  discardLegacyCookieSnapshots();
   const saved = readCookieSnapshot();
   if (!Array.isArray(saved) || !saved.length) return;
   // Migrate the old exe-local snapshot to the first writable durable location
@@ -1146,7 +1151,7 @@ async function persistCookiesViaSidecar() {
 }
 
 function scheduleCookieSave(profile) {
-  if (ISOLATED_PROFILE || DURABLE_SESSION_STORE) return;
+  if (ISOLATED_PROFILE) return;
   clearTimeout(cookieSaveTimer);
   cookieSaveTimer = setTimeout(async () => {
     try {
@@ -1459,6 +1464,48 @@ ipcMain.handle('host:pick-background', async () => {
     return { ok: false, error: String(err && err.message || err) };
   }
 });
+let engineProjectInfoCache = { url: '', at: 0, data: null };
+
+async function readEngineProjectInfo() {
+  if (!engine) return { ok: false, error: 'engine-not-ready' };
+  let pageUrl = '';
+  try { pageUrl = String(engine.webContents.getURL() || ''); } catch (_) {}
+  if (!pageUrl) return { ok: false, error: 'no-engine-url' };
+  if (engineProjectInfoCache.url === pageUrl && Date.now() - engineProjectInfoCache.at < 10000) {
+    return engineProjectInfoCache.data;
+  }
+  let parsed;
+  try { parsed = new URL(pageUrl); } catch (_) { return { ok: false, error: 'bad-engine-url' }; }
+  const match = parsed.pathname.match(/^(\/memoqweb\/editor)(\/projects\/[^/]+\/docs\/[^/]+)/);
+  if (!match || !/^https?:$/.test(parsed.protocol)) return { ok: false, error: 'not-editor-page' };
+  const apiUrl = parsed.origin + match[1] + '/api/translation' + match[2] + '/info';
+  const headers = { 'X-Requested-With': 'XMLHttpRequest' };
+  try {
+    const profile = profileForSession();
+    const cookies = await profile.cookies.get({ url: parsed.origin });
+    const csrf = (cookies || []).find((cookie) => cookie && cookie.name === 'X-CSRF-TOKEN');
+    if (csrf && csrf.value) headers['X-CSRF-TOKEN'] = csrf.value;
+    const response = await profile.fetch(apiUrl, { method: 'GET', headers });
+    if (!response.ok) return { ok: false, error: 'info-http-' + response.status };
+    const info = await response.json();
+    const project = info && info.project || {};
+    const documentInfo = info && info.document || {};
+    const data = {
+      ok: true,
+      project: String(project.name || '').slice(0, 200),
+      file: String(documentInfo.name || '').slice(0, 200),
+      sourceLang: String((project.sourceLang && project.sourceLang.code) || '').slice(0, 40),
+      targetLang: String((documentInfo.targetLang && documentInfo.targetLang.code) || '').slice(0, 40),
+    };
+    engineProjectInfoCache = { url: pageUrl, at: Date.now(), data };
+    return data;
+  } catch (err) {
+    return { ok: false, error: String(err && err.message || err).slice(0, 160) };
+  }
+}
+
+ipcMain.handle('host:project-info', () => readEngineProjectInfo());
+
 ipcMain.handle('host:open-external', async (_event, url) => {
   const text = String(url || '');
   if (!/^https?:\/\//i.test(text)) return false;

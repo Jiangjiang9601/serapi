@@ -136,6 +136,9 @@ assert.match(didFailBody, /Number\(code\) === -3/, 'ERR_ABORTED (redirect/refres
 assert.match(didFailBody, /engine-nav-failed/, 'main forwards a nav-failure event to the workspace');
 assert.match(didFailBody, /setEngineVisible\(false\)/, 'a failed navigation returns to the welcome screen');
 assert.match(main, /require\('\.\/engine-errors'\)/, 'main maps Chromium error codes through one helper');
+assert.match(main, /host:project-info/, 'main exposes real project info to the workspace');
+assert.match(main, /api\/translation.*\/info/, 'project info uses the editor translation info endpoint');
+assert.match(preload, /projectInfo:/, 'preload exposes projectInfo to the workspace');
 assert.match(workspaceJs, /engine-nav-failed/, 'workspace renders the navigation failure reason');
 assert.match(workspaceJs, /showConnectError/, 'workspace has one error surface for connection failures');
 
