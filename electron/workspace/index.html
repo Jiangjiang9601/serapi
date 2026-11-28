@@ -164,6 +164,24 @@
     </div>
   </div>
 </div>
+<div class="overlay" id="assetsPanelOverlay" hidden>
+  <div class="overlay-card assets-panel-card" role="dialog" aria-modal="true" aria-label="个人资产">
+    <div class="overlay-head">
+      <div><div class="eyebrow">个人资产</div><h2>本地词库</h2></div>
+      <button class="text-btn" id="assetsPanelClose">关闭</button>
+    </div>
+    <div class="assets-panel-toolbar">
+      <input id="assetsSearch" type="search" placeholder="搜索词条或释义" autocomplete="off">
+      <span class="spacer"></span>
+      <button class="primary-btn" id="assetsAdd">新增词条</button>
+    </div>
+    <div class="assets-panel-body">
+      <div class="assets-list" id="assetsList"></div>
+      <div class="assets-detail" id="assetsDetail"><div class="rail-empty">选择左侧词条查看释义</div></div>
+    </div>
+    <div class="overlay-foot">只保存在本机工作区；不包含项目正文，不上传服务器。</div>
+  </div>
+</div>
 <div class="overlay" id="assetCaptureOverlay" hidden>
   <div class="overlay-card asset-card" role="dialog" aria-modal="true" aria-label="加入个人词库">
     <div class="overlay-head">

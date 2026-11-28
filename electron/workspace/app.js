@@ -754,6 +754,7 @@ async function saveAssetCapture() {
     host.sidecar.call("dictionary.add", { term, translation, reading, note }).catch(() => {});
   }
   document.querySelector("#assetCaptureOverlay").hidden = true;
+  if (!document.querySelector("#assetsPanelOverlay").hidden) renderAssetsPanel();
   toast("已加入个人词库（本机）");
 }
 
@@ -1186,6 +1187,77 @@ function renderTagRulesEditor() {
   }
 }
 
+let selectedAssetIndex = -1;
+
+function sanitizeAssetEntries() {
+  return localPersonalEntries().filter((e) => e && String(e.term || "").trim());
+}
+
+function renderAssetsPanel() {
+  const list = document.querySelector("#assetsList");
+  const detail = document.querySelector("#assetsDetail");
+  if (!list || !detail) return;
+  const query = String((document.querySelector("#assetsSearch") || {}).value || "").trim().toLowerCase();
+  const entries = sanitizeAssetEntries().filter((e) => {
+    if (!query) return true;
+    const translation = (e.translations && e.translations[0] && e.translations[0].text) || "";
+    return (String(e.term || "") + " " + translation).toLowerCase().indexOf(query) >= 0;
+  });
+  if (!entries.length) {
+    list.innerHTML = '<div class="rail-empty">还没有本地词条<br><span>按 Ctrl+Shift+D 或点“新增词条”</span></div>';
+    detail.innerHTML = '<div class="rail-empty">词库为空</div>';
+    return;
+  }
+  if (selectedAssetIndex < 0 || selectedAssetIndex >= entries.length) selectedAssetIndex = 0;
+  list.innerHTML = entries.map((entry, i) => {
+    const tr = (entry.translations && entry.translations[0]) || {};
+    return `<button class="asset-row${i === selectedAssetIndex ? " active" : ""}" data-index="${i}">
+      <span class="asset-term">${esc(entry.term)}</span>
+      <span class="asset-del" data-delete="${i}" title="删除">删除</span>
+    </button>`;
+  }).join("");
+  list.querySelectorAll(".asset-row").forEach((el) => {
+    el.addEventListener("click", (event) => {
+      if (event.target && event.target.dataset && event.target.dataset.delete !== undefined) return;
+      selectedAssetIndex = Number(el.dataset.index);
+      renderAssetsPanel();
+    });
+  });
+  list.querySelectorAll(".asset-del").forEach((btn) => {
+    btn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const index = Number(btn.dataset.delete);
+      const target = entries[index];
+      if (!target) return;
+      const all = sanitizeAssetEntries().filter((e) => String(e.term || "") !== String(target.term || ""));
+      try { localStorage.setItem(PERSONAL_KEY, JSON.stringify(all)); } catch (_) {}
+      selectedAssetIndex = Math.max(0, Math.min(index, all.length - 1));
+      renderAssetsPanel();
+    });
+  });
+  const entry = entries[selectedAssetIndex];
+  const tr = (entry.translations && entry.translations[0]) || {};
+  detail.innerHTML = `<h3>${esc(entry.term)}</h3>
+    <div class="asset-reading">${esc(entry.reading || "未填写读音")}</div>
+    <div class="asset-translation">${esc(tr.text || "")}</div>
+    ${tr.note ? `<div class="asset-note">备注：${esc(tr.note)}</div>` : ""}
+    <div class="asset-note">本机个人库 · 共 ${entry.translations ? entry.translations.length : 0} 条释义</div>`;
+}
+
+function openAssetsPanel() {
+  const overlay = document.querySelector("#assetsPanelOverlay");
+  if (!overlay) return;
+  selectedAssetIndex = -1;
+  overlay.hidden = false;
+  renderAssetsPanel();
+  document.querySelector("#assetsSearch").focus();
+}
+
+function closeAssetsPanel() {
+  const overlay = document.querySelector("#assetsPanelOverlay");
+  if (overlay) overlay.hidden = true;
+}
+
 function openTagRules() {
   const overlay = document.querySelector("#tagRulesOverlay");
   if (!overlay) return;
@@ -1239,11 +1311,14 @@ function initOverlays() {
   });
   document.querySelector("#helpClose")?.addEventListener("click", () => { document.querySelector("#helpOverlay").hidden = true; });
   document.querySelector("#assetCaptureClose")?.addEventListener("click", () => { document.querySelector("#assetCaptureOverlay").hidden = true; });
+  document.querySelector("#assetsPanelClose")?.addEventListener("click", closeAssetsPanel);
+  document.querySelector("#assetsAdd")?.addEventListener("click", () => { closeAssetsPanel(); openAssetCapture(); });
+  document.querySelector("#assetsSearch")?.addEventListener("input", renderAssetsPanel);
   document.querySelector("#tagRulesClose")?.addEventListener("click", closeTagRules);
   document.querySelector("#tagRulesSave")?.addEventListener("click", saveTagRulesEditor);
   document.querySelector("#tagRulesReset")?.addEventListener("click", resetTagRulesEditor);
   document.querySelector("#assetCaptureSave")?.addEventListener("click", saveAssetCapture);
-  document.querySelectorAll("#concordanceOverlay, #helpOverlay, #assetCaptureOverlay, #tagRulesOverlay").forEach((overlay) => {
+  document.querySelectorAll("#concordanceOverlay, #helpOverlay, #assetCaptureOverlay, #assetsPanelOverlay, #tagRulesOverlay").forEach((overlay) => {
     overlay.addEventListener("click", (e) => { if (e.target === overlay) overlay.hidden = true; });
   });
   document.addEventListener("keydown", (e) => {
@@ -1254,6 +1329,7 @@ function initOverlays() {
       const assets = document.querySelector("#assetCaptureOverlay");
       if (assets) assets.hidden = true;
       closeTagRules();
+      closeAssetsPanel();
     }
     if (!e.ctrlKey && !e.metaKey && e.key === "?" &&
         !(document.activeElement && document.activeElement.closest && document.activeElement.closest("input, textarea, [contenteditable=true]"))) {
@@ -1538,7 +1614,7 @@ $$("[data-action]").forEach((el) => el.addEventListener("click", async () => {
     window.serapiHost.showEngine();
     toast("切换到 memoQ Engine WebView");
   } else if (action === "资产") {
-    openAssetCapture();
+    openAssetsPanel();
   } else if (action === "账号" && window.serapiHost) {
     const welcome = document.querySelector("#welcome");
     if (welcome) welcome.hidden = false;
