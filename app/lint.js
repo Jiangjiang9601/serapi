@@ -111,6 +111,16 @@
     };
   }
 
+  function tagHuman(info, token) {
+    var value = String((info && info.value) || '').trim();
+    if (value) return value;
+    var no = String((info && info.no) || '').trim();
+    if (no) return '#' + no;
+    var name = String((token && token.name) || '').trim();
+    if (name && name.indexOf('mq:') !== 0 && name !== 'br') return name;
+    return 'Tag';
+  }
+
   function tagKey(t) {
     // memoQ 新版 tag 的 NumID 是按段分配的，源/译可能不同；QA 只比较
     // 标签名 + 类型 + 属性值，避免把“编号不同”误报成缺 tag。
@@ -210,9 +220,9 @@
           // 换行 tag 的视觉/原生行数一致时，不再因 token 表示差异报假警。
           if (isNewline && srcLines.length === tgtLines.length) return;
           add('tags', 0, isNewline ? '行数不相等'
-                : '缺少 tag ' + (t.name || t.display || '#' + (t.id || '?')) + '（' + (a - b) + ' 个）',
+                : '缺少 tag ' + tagHuman(info, t) + '（' + (a - b) + ' 个）',
               { tag: t.name || '', tagId: t.id, tagNo: info.no, tagValue: info.value,
-                tagMissing: true, tagCount: a - b, tagNewline: isNewline });
+                tagLabel: tagHuman(info, t), tagMissing: true, tagCount: a - b, tagNewline: isNewline });
         }
       });
       tc.order.forEach(function (k) {
@@ -223,9 +233,9 @@
           var isNewline2 = t2.t === 'newline' || String(info2.name || t2.name || '') === 'mq:ch';
           if (isNewline2 && srcLines.length === tgtLines.length) return;
           add('tags', 0, isNewline2 ? '行数不相等'
-                : '多出 tag ' + (t2.name || t2.display || '#' + (t2.id || '?')) + '（' + (b - a) + ' 个）',
+                : '多出 tag ' + tagHuman(info2, t2) + '（' + (b - a) + ' 个）',
               { tag: t2.name || '', tagId: t2.id, tagNo: info2.no, tagValue: info2.value,
-                tagMissing: false, tagCount: b - a, tagNewline: isNewline2 });
+                tagLabel: tagHuman(info2, t2), tagMissing: false, tagCount: b - a, tagNewline: isNewline2 });
         }
       });
     }

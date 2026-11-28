@@ -225,34 +225,39 @@ def _workspace_normalize(params):
             rate = int(rate) if rate is not None and rate != "" else None
         except (TypeError, ValueError):
             rate = None
-        src_tags = []
-        src_runs = []
-        for run in item.get("srcRuns") or []:
-            if not isinstance(run, dict):
-                continue
-            if run.get("t") == "text":
-                value = str(run.get("v") or "")
-                if value:
-                    src_runs.append({"t": "text", "v": value})
-            elif run.get("t") == "tag":
-                name = str(run.get("name") or "")
-                label = str(run.get("label") or name)
-                if name in ("mq:ch", "br") or label.lower() == "br":
+        def tag_views(raw_runs, raw_tags):
+            runs_out = []
+            tags_out = []
+            for run in raw_runs or []:
+                if not isinstance(run, dict):
                     continue
-                src_runs.append({"t": "tag", "name": name, "label": label})
-        for tag in item.get("srcTags") or []:
-            if not isinstance(tag, dict):
-                continue
-            display = tag.get("display") or {}
-            label = ""
-            if isinstance(display, dict):
-                label = str(display.get("text") or "")
-            elif isinstance(display, str):
-                label = display
-            name = str(tag.get("name") or "")
-            if name in ("mq:ch", "br") or (label or "").lower() == "br":
-                continue
-            src_tags.append({"name": name, "label": label or name})
+                if run.get("t") == "text":
+                    value = str(run.get("v") or "")
+                    if value:
+                        runs_out.append({"t": "text", "v": value})
+                elif run.get("t") == "tag":
+                    name = str(run.get("name") or "")
+                    label = str(run.get("label") or name)
+                    if name in ("mq:ch", "br") or label.lower() == "br":
+                        continue
+                    runs_out.append({"t": "tag", "name": name, "label": label})
+            for tag in raw_tags or []:
+                if not isinstance(tag, dict):
+                    continue
+                display = tag.get("display") or {}
+                label = ""
+                if isinstance(display, dict):
+                    label = str(display.get("text") or "")
+                elif isinstance(display, str):
+                    label = display
+                name = str(tag.get("name") or "")
+                if name in ("mq:ch", "br") or (label or "").lower() == "br":
+                    continue
+                tags_out.append({"name": name, "label": label or name})
+            return runs_out, tags_out
+
+        src_runs, src_tags = tag_views(item.get("srcRuns"), item.get("srcTags"))
+        tgt_runs, tgt_tags = tag_views(item.get("tgtRuns"), item.get("tgtTags"))
         rows.append({
             "no": row_no,
             "key": str(item.get("rowId") or ("row-%s" % row_no)),
@@ -264,6 +269,8 @@ def _workspace_normalize(params):
             "tgt": " ".join(tgt_lines)[:240],
             "srcTags": src_tags,
             "srcRuns": src_runs,
+            "tgtTags": tgt_tags,
+            "tgtRuns": tgt_runs,
             "srcLines": src_lines,
             "tgtLines": tgt_lines,
             "locked": bool(item.get("locked")),

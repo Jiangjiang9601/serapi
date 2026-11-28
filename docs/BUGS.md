@@ -52,3 +52,15 @@
 | 左栏段列表显示 `[mq:rxt]` 而不是 tag 值 | listRows 丢掉 srcTags；未把 displaytext 映射进摘要 | `electron/tests/workspace-contract.js` / `docs/SMOKE.md` E9；`sidecar.py` `srcTags` + `segTagsHtml` |
 | 语境/段信息拿不到 speaker/字数上限等 preview 信息 | previewContextReq 命中缓存时只返回 cached，不带 rows，且 context 只用本段源文 | `electron/tests/workspace-contract.js` / `docs/SMOKE.md` E10；`preview_context.js` 返回 rows；`applyPreviewContext` |
 | 语境栏与左栏重复 | 语境直接重复前后段列表 | `docs/SMOKE.md` E10；`renderContext` 增加角色 chip、同角色优先/相邻补位、目标译文 |
+
+
+## 2026-11-29
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 段列表译文不显示 Tag，原文有 | 产物完整性：rows_store/sidecar 只带 srcTags/srcRuns | `electron/tests/workspace-contract.js` targetInlineHtml；`docs/SMOKE.md` E11 |
+| TB 双击插入落在段首而不是光标 | 逻辑错误：命中点击后编辑器选区丢失 | `workspace/app.js` `rememberTargetSelection`；`docs/SMOKE.md` E11 |
+| 语境卡角色字体过大、风格不一致 | UI 一致性 | `workspace/styles.css` `.ctx-speaker`；`docs/SMOKE.md` E11 |
+| QA 缺少/多出 Tag 显示 `mq:rxt` 原始名 | 人类可读性 | `tests/test_lint.js` tagLabel；`docs/SMOKE.md` E11；`docs/AGENT_CHECKLIST.md` 第 9 节 |
+| Engine 确认后编辑器状态滞后 | 集成：status 缓存轮询过慢 | `workspace/app.js` 0.9s 轮询 + refreshRowCacheByRow；`docs/SMOKE.md` E7 |
+| Ctrl+Enter 确认后不跳下一行 | 逻辑错误：只确认未导航 | `workspace/app.js` 确认后跳下一个未锁定段；`docs/SMOKE.md` E11 |

@@ -677,7 +677,14 @@ body.dark { --jade: #8fd4c0; --jade-soft: rgba(143, 212, 192, .12); }
   max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .ctx-no { display: flex; align-items: center; gap: 5px; }
-.ctx-speaker { margin-left: auto; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--jade) 11%, transparent); color: var(--body); font-size: 13px; font-weight: 700; line-height: 1.35; }
+.ctx-speaker {
+  display: inline-flex; align-items: center; gap: 4px;
+  margin-left: auto; padding: 1px 6px; border: 1px solid rgba(40, 92, 78, 0.22);
+  border-radius: 999px; background: rgba(40, 92, 78, 0.08); color: #2c6353;
+  font-family: var(--mono); font-size: 10px; font-weight: 600; line-height: 1.45;
+  white-space: nowrap;
+}
+.ctx-speaker::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .7; }
 .ctx-item .ctx-tgt {
   margin-top: 2px; color: var(--body); font-size: 11px; line-height: 1.35;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;

@@ -32,6 +32,9 @@ assert.ok(allow.methods.includes('activateRow'), 'hits activate the memoQ row fi
 assert.ok(allow.methods.includes('refreshRowCacheByRow'), 'status refresh can bypass row cache');
 assert.ok(app.includes('已确认第'), 'Ctrl+Enter confirm jumps to the next unlocked row');
 assert.ok(app.includes('hit-filter-count'), 'TM/TB/AR filter counts rendered');
+assert.ok(app.includes('targetInlineHtml'), 'segment list renders target tags inline');
+assert.ok(app.includes('rememberTargetSelection'), 'hit insertion reuses the target caret');
+assert.ok(app.includes('tagLabel'), 'QA carries human-readable tag labels');
 assert.ok(app.includes('activateRow'), 'workspace activates rows before tmHits');
 assert.ok(app.includes('function openTermEdit('), 'existing term edit wiring');
 assert.ok(app.includes('function applyWindowBackground('), 'custom window background wired');

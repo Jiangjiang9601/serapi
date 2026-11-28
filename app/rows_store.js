@@ -87,6 +87,8 @@
       // 不从 ProseMirror attrs 重建（PM 会丢失 tagType 等字段）。
       srcTags: tagSymbols(raw && raw.source),
       srcRuns: sourceRuns(raw && raw.source),
+      tgtTags: tagSymbols(raw && raw.target),
+      tgtRuns: sourceRuns(raw && raw.target),
     };
   }
 

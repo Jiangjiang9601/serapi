@@ -63,6 +63,9 @@ assert.strictEqual(ret.warnings[0].tagNo, '1');
 assert.strictEqual(ret.warnings[0].tagValue, 'item01');
 assert.strictEqual(ret.warnings[0].tagMissing, true);
 assert.strictEqual(ret.warnings[0].tagCount, 1);
+assert.ok(ret.warnings[0].message.indexOf('item01') >= 0, ret.warnings[0].message);
+assert.strictEqual(ret.warnings[0].tagLabel, 'item01');
+assert.ok(ret.warnings[0].message.indexOf('mq:') < 0, ret.warnings[0].message);
 
 // 3e) 缺少的是换行 tag 时，提示用户“行数不相等”，而不是缺一个神秘 tag。
 ret = L.analyze({

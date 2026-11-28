@@ -310,11 +310,11 @@ function segTagsHtml(seg) {
   }).join("");
 }
 
-function sourceInlineHtml(seg, tagClass) {
+function inlineRunHtml(seg, runs, fallbackText, tags, tagClass) {
   const cls = tagClass || "seg-tag";
-  if (seg && Array.isArray(seg.srcRuns) && seg.srcRuns.length) {
-    const sourceLines = Array.isArray(seg.srcRuns[0]) ? seg.srcRuns : [seg.srcRuns];
-    return sourceLines.map((lineRuns) => lineRuns.map((run) => {
+  if (Array.isArray(runs) && runs.length) {
+    const lines = Array.isArray(runs[0]) ? runs : [runs];
+    return lines.map((lineRuns) => lineRuns.map((run) => {
       if (run && run.t === "tag") {
         const label = String(run.label || run.display || run.name || "tag");
         return `<span class="${cls}" title="${esc(run.name || label)}">${esc(label)}</span>`;
@@ -323,18 +323,23 @@ function sourceInlineHtml(seg, tagClass) {
         .replace(/\n/g, "<br>");
     }).join("")).join("<br>");
   }
-  // No token runs yet: replace any inline tag placeholders in the raw text
-  // rather than appending tag values at the end.
-  let text = String(seg && seg.src || "");
-  const tags = Array.isArray(seg && seg.srcTags) ? seg.srcTags : [];
+  let text = String(fallbackText || "");
+  const tagList = Array.isArray(tags) ? tags : [];
   let tagIndex = 0;
-  text = esc(text).replace(/\[(\/?)(?:mq:)?([^\[\]\s]+)\]/g, (whole, slash, name) => {
-    if (!tags.length || tagIndex >= tags.length) return whole;
-    const tag = tags[tagIndex++];
+  return esc(text).replace(/\[(\/?)(?:mq:)?([^\[\]\s]+)\]/g, (whole) => {
+    if (!tagList.length || tagIndex >= tagList.length) return whole;
+    const tag = tagList[tagIndex++];
     const label = String(tag.label || tag.name || "tag");
     return `<span class="${cls}" title="${esc(tag.name || label)}">${esc(label)}</span>`;
   });
-  return text;
+}
+
+function sourceInlineHtml(seg, tagClass) {
+  return inlineRunHtml(seg, seg && seg.srcRuns, seg && seg.src, seg && seg.srcTags, tagClass);
+}
+
+function targetInlineHtml(seg, tagClass) {
+  return inlineRunHtml(seg, seg && seg.tgtRuns, seg && seg.tgt, seg && seg.tgtTags, tagClass || "seg-tag");
 }
 
 function renderSegmentList() {
@@ -344,7 +349,7 @@ function renderSegmentList() {
     const qa = s.qa ? `<span class="seg-qas">● ${s.qa}</span>` : "";
     return `<div class="seg ${active ? "active" : ""}" data-no="${s.no}" data-status="${s.status}">
       <div class="seg-no">${s.no}</div><div class="seg-indicator"></div>
-      <div class="seg-txt"><div class="seg-src">${sourceInlineHtml(s)}</div><div class="seg-tgt">${esc(s.tgt)}</div>
+      <div class="seg-txt"><div class="seg-src">${sourceInlineHtml(s)}</div><div class="seg-tgt">${targetInlineHtml(s)}</div>
         <div class="seg-meta"><span class="badge ${statusClass[s.status]}">${statusLabels[s.status]}</span>${qa}<span class="seg-rate">${rate}</span></div>
       </div></div>`;
   }).join("");
@@ -848,28 +853,84 @@ function renderHitDetail() {
   if (editBtn) editBtn.addEventListener("click", () => openTermEdit(h.tbGuid, h.entryId, h));
 }
 
+let savedTargetRange = null;
+
+function targetElementOf(node) {
+  if (!node) return null;
+  const el = node.nodeType === 3 ? node.parentElement : node;
+  return el && el.closest ? el.closest(".target-text") : null;
+}
+
+function markTargetLine(rowEl) {
+  if (!rowEl) return;
+  $$("#codePane .code-row.current").forEach((row) => row.classList.remove("current"));
+  rowEl.classList.add("current");
+  state.currentLine = Math.max(0, Number(rowEl.dataset.line) || 0);
+}
+
+function rememberTargetSelection() {
+  const selection = window.getSelection && window.getSelection();
+  if (!selection || !selection.rangeCount) return;
+  const range = selection.getRangeAt(0);
+  const target = targetElementOf(range.startContainer);
+  if (!target) return;
+  savedTargetRange = range.cloneRange();
+  markTargetLine(target.closest(".code-row"));
+}
+
+document.addEventListener("selectionchange", rememberTargetSelection);
+document.addEventListener("pointerdown", () => { rememberTargetSelection(); }, true);
+
+function targetElementForRange(range) {
+  if (!range) return null;
+  return targetElementOf(range.startContainer) || targetElementOf(range.endContainer);
+}
+
 function activeTargetText() {
+  const selection = window.getSelection && window.getSelection();
+  if (selection && selection.rangeCount) {
+    const target = targetElementForRange(selection.getRangeAt(0));
+    if (target) return target;
+  }
   const active = document.activeElement;
-  if (active && active.classList && active.classList.contains("target-text")) return active;
+  if (active && active.closest) {
+    const target = active.closest(".target-text");
+    if (target) return target;
+  }
+  const savedTarget = targetElementForRange(savedTargetRange);
+  if (savedTarget && savedTarget.isConnected) return savedTarget;
   return document.querySelector("#codePane .code-row.current .target-text")
     || document.querySelector("#codePane .target-text");
 }
 
 function insertTextAtTarget(text) {
-  const el = activeTargetText();
+  let el = activeTargetText();
   if (!el) return false;
   const seg = segments[state.current];
+  const savedEl = targetElementForRange(savedTargetRange);
+  let range = null;
+  if (savedEl && savedEl.isConnected) {
+    el = savedEl;
+    range = savedTargetRange.cloneRange();
+  }
   el.focus();
   const sel = window.getSelection();
-  if (sel && sel.rangeCount && el.contains(sel.anchorNode)) {
+  if (range && el.contains(range.commonAncestorContainer)) {
+    sel.removeAllRanges();
+    sel.addRange(range);
     document.execCommand("insertText", false, text);
+    rememberTargetSelection();
+  } else if (sel && sel.rangeCount && el.contains(sel.anchorNode)) {
+    document.execCommand("insertText", false, text);
+    rememberTargetSelection();
   } else {
-    const range = document.createRange();
+    range = document.createRange();
     range.selectNodeContents(el);
     range.collapse(false);
     sel.removeAllRanges();
     sel.addRange(range);
     document.execCommand("insertText", false, text);
+    rememberTargetSelection();
   }
   if (seg) {
     seg.tgtLines = draftLinesFromDom();
@@ -2418,6 +2479,9 @@ async function loadSegmentDetail(index) {
           msg: w.message || "",
           line: Math.max(0, Number(w.line) || 0),
           match: "",
+          tagLabel: w.tagLabel || w.tagValue || "",
+          tagNo: w.tagNo || "",
+          tagMissing: !!w.tagMissing,
         }));
         seg.qa = qaIssues.length;
       }
