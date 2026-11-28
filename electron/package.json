@@ -39,7 +39,9 @@
       "assets/**",
       "workspace/**",
       "engine/**",
-      "package.json"
+      "package.json",
+      "tabstrip-preload.js",
+      "tabstrip/**"
     ],
     "extraResources": [
       {
