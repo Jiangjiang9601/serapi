@@ -2165,30 +2165,79 @@ function renderTagRuleList() {
   host.innerHTML = chips.length ? chips.join("") : '<span class="rail-empty">还没有规则；用上方构建器添加</span>';
 }
 
+function tagRulePatternForRun(run) {
+  const name = String(run && run.name || "").trim();
+  const label = String((run && (run.label || run.display)) || "").trim();
+  if (label && /[<>$/[\]\\]/.test(label)) return label;
+  return name || label;
+}
+
+function tagRuleLooksClose(run) {
+  const token = (run && run.token) || {};
+  const kind = String(token.tagKind || token.kind || run && run.kind || "").toLowerCase();
+  const name = String(run && run.name || token.name || "");
+  const label = String((run && (run.label || run.display)) || token.display || "");
+  return kind === "close" || /^\s*<\//.test(name) || /^\s*\//.test(name)
+    || /^\s*<\//.test(label) || /^\s*\//.test(label) || /^\$\/|\/\]$/.test(name);
+}
+
+function tagRuleFamily(value) {
+  let text = String(value || "").trim().replace(/^\$/, "").replace(/^<\//, "").replace(/^\//, "").replace(/^\[\//, "");
+  const match = text.toLowerCase().match(/[a-z0-9_]+(?::[a-z0-9_]+)?/);
+  return match ? match[0] : "";
+}
+
+function currentTagRuleRuns() {
+  const seg = segments[state.current];
+  if (!seg) return [];
+  const out = [];
+  for (const side of ["srcRuns", "tgtRuns"]) {
+    const runs = Array.isArray(seg[side]) && Array.isArray(seg[side][0]) ? seg[side].flat() : (seg[side] || []);
+    runs.forEach((run) => { if (run && run.t === "tag") out.push(run); });
+  }
+  return out;
+}
+
+function suggestTagRuleClose(pattern) {
+  const family = tagRuleFamily(pattern);
+  if (!family) return "";
+  for (const run of currentTagRuleRuns()) {
+    if (!tagRuleLooksClose(run)) continue;
+    const candidate = tagRulePatternForRun(run);
+    if (candidate && tagRuleFamily(candidate) === family) return candidate;
+  }
+  return "";
+}
+
 function renderTagRuleSuggestions() {
   const select = document.querySelector("#ruleSuggest");
   if (!select) return;
   const seg = segments[state.current];
   const patterns = [];
-  const add = (name, label) => {
+  const add = (name, label, token) => {
     const nameText = String(name || "").trim();
     const labelText = String(label || "").trim();
     if (!nameText) return;
     const key = nameText + "\u0000" + labelText;
     if (patterns.some((item) => item.key === key)) return;
-    patterns.push({ key, name: nameText, label: labelText });
+    patterns.push({ key, name: nameText, label: labelText, token });
   };
   if (seg) {
-    (seg.srcTags || []).forEach((tag) => add(tag.name, tag.label));
-    const runs = Array.isArray(seg.srcRuns) && Array.isArray(seg.srcRuns[0]) ? seg.srcRuns.flat() : (seg.srcRuns || []);
-    runs.forEach((run) => { if (run && run.t === "tag") add(run.name, run.label || run.display); });
+    (seg.srcTags || []).forEach((tag) => add(tag.name, tag.label, tag));
+    currentTagRuleRuns().forEach((run) => add(run.name, run.label || run.display, run.token || run));
   }
   select.innerHTML = '<option value="">当前段 Tag…</option>' + patterns.slice(0, 20).map((item, index) =>
     `<option value="${index}">${esc(item.label && item.label !== item.name ? item.label : (item.name.indexOf("mq:") === 0 ? "Tag" : item.name))}</option>`).join("");
   select.onchange = () => {
     const item = patterns[Number(select.value)];
     const input = document.querySelector("#rulePattern");
-    if (item && input) { input.value = item.name; input.focus(); }
+    if (item && input) {
+      input.value = item.name;
+      const closeInput = document.querySelector("#ruleClose");
+      const suggested = suggestTagRuleClose(item.name);
+      if (suggested && closeInput && !String(closeInput.value || "").trim()) closeInput.value = suggested;
+      input.focus();
+    }
   };
 }
 
