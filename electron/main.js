@@ -244,11 +244,21 @@ function activateEngineTab(id) {
   const tab = engineTabs.find((item) => item.id === id);
   if (!tab || !engine) return false;
   activeTabId = tab.id;
-  if (tab.url) {
+  const currentUrl = engine.webContents.getURL();
+  // Same URL: keep the live page state instead of reloading. Different project
+  // URLs still load in the shared view (state is documented as best-effort).
+  if (tab.url && tab.url !== currentUrl) {
     engine.webContents.loadURL(tab.url).catch(() => {});
   }
   broadcastTabs();
   return true;
+}
+
+function cycleEngineTab(delta) {
+  if (engineTabs.length < 2) return;
+  const index = Math.max(0, engineTabs.findIndex((tab) => tab.id === activeTabId));
+  const next = engineTabs[(index + delta + engineTabs.length) % engineTabs.length];
+  if (next) activateEngineTab(next.id);
 }
 
 function closeEngineTab(id) {
@@ -398,8 +408,25 @@ function createViews() {
     } catch (_) {}
   });
   engine.webContents.on('before-input-event', (event, input) => {
-    if (input.type === 'keyDown' && input.control && input.shift
-        && String(input.key || '').toLowerCase() === 'w') {
+    if (input.type !== 'keyDown' || !input.control) return;
+    const key = String(input.key || '').toLowerCase();
+    if (key === 'tab') {
+      event.preventDefault();
+      cycleEngineTab(input.shift ? -1 : 1);
+      return;
+    }
+    if (key === 't' && !input.shift) {
+      event.preventDefault();
+      const tab = addEngineTab(engine.webContents.getURL(), 'memoQ', false);
+      activateEngineTab(tab.id);
+      return;
+    }
+    if (key === 'w' && !input.shift) {
+      event.preventDefault();
+      closeEngineTab(activeTabId);
+      return;
+    }
+    if (key === 'w' && input.shift) {
       event.preventDefault();
       setEngineVisible(false);
     }
