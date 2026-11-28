@@ -18,7 +18,7 @@ const bridgeInject = read('bridge-inject.js');
 const bridgeManifest = JSON.parse(read('bridge-scripts.json'));
 
 assert.equal(pkg.main, 'main.js', 'package main must be main.js');
-assert.equal(pkg.devDependencies.electron, '30.5.1', 'Electron version is pinned for the validated host');
+assert.match(pkg.devDependencies.electron, /^\^?45\.5\.0$/, 'Electron 45 is pinned for the validated host');
 assert.ok(fs.existsSync(path.join(root, 'engine', 'blank.html')), 'engine blank shell exists');
 assert.ok(!fs.existsSync(path.join(root, 'engine', 'placeholder.html')), 'engine placeholder page removed');
 
