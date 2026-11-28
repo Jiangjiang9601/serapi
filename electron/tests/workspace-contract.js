@@ -34,6 +34,10 @@ assert.ok(app.includes('id="hitMenu"') || fs.readFileSync(path.join(root, 'works
 assert.ok(app.includes('moveTargetCaret'), 'arrow keys navigate target lines');
 assert.ok(app.includes('tbShowLanguages'), 'TB detail display settings present');
 assert.ok(app.includes('qaRulesEdit'), 'QA rules open in a dedicated editor window');
+assert.ok(app.includes('termHighlightTerms'), 'TB terms highlight source and target');
+assert.ok(app.includes('appConfirm'), 'destructive actions use in-app confirmation');
+assert.ok(app.includes('hitsLoadSeq'), 'stale hit responses are ignored');
+assert.ok(app.includes('moveTargetCaret'), 'arrow keys only navigate editor lines');
 assert.ok(app.includes('data-setting') || fs.readFileSync(path.join(root, 'workspace', 'index.html'), 'utf8').includes('data-setting'), 'more menu items point at settings rows');
 assert.ok(allow.methods.includes('activateRow'), 'hits activate the memoQ row first');
 assert.ok(allow.methods.includes('refreshRowCacheByRow'), 'status refresh can bypass row cache');

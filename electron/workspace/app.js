@@ -4,6 +4,8 @@ let contextLines = [];
 let previewRows = {};
 let qaIssues = [];
 let hits = [];
+let hitsLoadSeq = 0;
+let termHighlightTimer = null;
 let projectInfo = {};
 let workspaceSource = "empty";
 let dataSourceAnnounced = false;
@@ -819,6 +821,67 @@ function renderQA() {
 
 function visibleHits() { return state.hitFilter === "all" ? hits : hits.filter((h) => h.type === state.hitFilter); }
 
+function termHighlightTerms() {
+  const terms = [];
+  for (const hit of hits) {
+    if (!hit || hit.type !== "TB") continue;
+    for (const value of [hit.src, hit.tgt]) {
+      const term = String(value || "").trim();
+      if (term.length >= 2 && !terms.includes(term)) terms.push(term);
+    }
+  }
+  return terms.sort((a, b) => b.length - a.length).slice(0, 80);
+}
+
+function termRangesIn(root, terms, out) {
+  if (!root) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      const parent = node.parentElement;
+      if (parent && parent.closest(".tag-pill")) return NodeFilter.FILTER_REJECT;
+      return node.nodeValue ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+    },
+  });
+  while (walker.nextNode() && out.length < 300) {
+    const node = walker.currentNode;
+    const text = String(node.nodeValue || "");
+    const lower = text.toLocaleLowerCase();
+    for (const term of terms) {
+      const needle = term.toLocaleLowerCase();
+      let from = 0;
+      while (from <= lower.length - needle.length && out.length < 300) {
+        const at = lower.indexOf(needle, from);
+        if (at < 0) break;
+        const range = document.createRange();
+        range.setStart(node, at);
+        range.setEnd(node, at + needle.length);
+        out.push(range);
+        from = at + Math.max(1, needle.length);
+      }
+    }
+  }
+}
+
+function applyTermHighlights() {
+  if (!window.CSS || !CSS.highlights || typeof Highlight === "undefined") return;
+  const terms = termHighlightTerms();
+  const sourceRanges = [];
+  const targetRanges = [];
+  if (terms.length) {
+    for (const root of document.querySelectorAll("#codePane .source-text, #segList .seg-src")) termRangesIn(root, terms, sourceRanges);
+    for (const root of document.querySelectorAll("#codePane .target-text, #segList .seg-tgt")) termRangesIn(root, terms, targetRanges);
+  }
+  if (sourceRanges.length) CSS.highlights.set("serapi-term-src", new Highlight(...sourceRanges));
+  else CSS.highlights.delete("serapi-term-src");
+  if (targetRanges.length) CSS.highlights.set("serapi-term-tgt", new Highlight(...targetRanges));
+  else CSS.highlights.delete("serapi-term-tgt");
+}
+
+function scheduleTermHighlights() {
+  clearTimeout(termHighlightTimer);
+  termHighlightTimer = setTimeout(applyTermHighlights, 40);
+}
+
 function renderHits() {
   const list = visibleHits();
   $("#hitCount").textContent = list.length;
@@ -849,6 +912,7 @@ function renderHits() {
     el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(); } });
   });
   renderHitDetail();
+  scheduleTermHighlights();
 }
 
 function selectHit(index) {
@@ -1349,7 +1413,7 @@ async function quickAddTerm() {
   }
 }
 
-function handleTermEvent(event) {
+async function handleTermEvent(event) {
   const data = event.data || {};
   if (event.type === "term-context") {
     if (!termPending || termPending.kind !== "context" || String(termPending.req) !== String(data.req)) return;
@@ -1438,11 +1502,19 @@ function handleTermEvent(event) {
   }
   if (event.type === "term-delete") {
     if (!termDeletePending || String(termDeletePending.req) !== String(data.req)) return;
+    const hit = termDeletePending.hit;
     termDeletePending = null;
     if (data.ok) {
+      hits = hits.filter((item) => !(item.type === "TB" && hit && item.tbGuid === hit.tbGuid && String(item.entryId) === String(hit.entryId)));
+      if (state.selectedHit >= hits.length) state.selectedHit = Math.max(0, hits.length - 1);
+      renderHits();
+      scheduleTermHighlights();
       toast("术语条目已删除");
       const seg = segments[state.current];
-      if (seg) loadHitsForSegment(seg, state.current);
+      if (seg) {
+        try { await window.serapiHost.invokeEngineApi("refreshRowCacheByRow", [seg.no]); } catch (_) {}
+        loadHitsForSegment(seg, state.current);
+      }
     } else {
       toast("删除失败：" + String(data.err || "memoQ 拒绝"));
     }
@@ -1582,6 +1654,10 @@ async function loadHitsForSegment(seg, index) {
   if (workspaceSource !== "engine-listRows") return;
   const host = window.serapiHost;
   if (!host || !host.invokeEngineApi || !host.sidecar) return;
+  const seq = ++hitsLoadSeq;
+  hits = [];
+  state.selectedHit = 0;
+  renderHits();
   try {
     // memoQ's new hits endpoint is bound to the active editor row. Selecting a
     // row only in the workspace is not enough; activate it in memoQ first.
@@ -1601,12 +1677,13 @@ async function loadHitsForSegment(seg, index) {
     if (!raw) return;
     const normalized = await host.sidecar.call("workspace.normalize_hits", { raw });
     if (!normalized || !normalized.ok || !normalized.result || !normalized.result.ok) return;
-    if (segments[index] !== seg) return;
+    if (seq !== hitsLoadSeq || segments[index] !== seg || state.current !== index) return;
     hits = normalized.result.hits || [];
     const arHit = buildAutoreplaceHit(seg, hits);
     if (arHit) hits = [arHit, ...hits];
     state.selectedHit = 0;
     renderHits();
+    scheduleTermHighlights();
   } catch (_) {}
 }
 
@@ -2278,10 +2355,16 @@ function initOverlays() {
     deleteTagRule(parts[0], Number(parts[1]));
   });
   document.querySelector("#assetCaptureSave")?.addEventListener("click", saveAssetCapture);
+  document.querySelector("#confirmCancel")?.addEventListener("click", () => finishConfirm(false));
+  document.querySelector("#confirmOk")?.addEventListener("click", () => finishConfirm(true));
+  document.querySelector("#confirmOverlay")?.addEventListener("click", (event) => {
+    if (event.target === event.currentTarget) finishConfirm(false);
+  });
   document.querySelectorAll("#concordanceOverlay, #helpOverlay, #assetCaptureOverlay, #assetsPanelOverlay, #tagRulesOverlay, #termOverlay").forEach((overlay) => {
     overlay.addEventListener("click", (e) => { if (e.target === overlay) overlay.hidden = true; });
   });
   document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && confirmResolver) { e.preventDefault(); finishConfirm(false); return; }
     if (e.key === "Escape") {
       closeConcordance();
       const help = document.querySelector("#helpOverlay");
@@ -2879,6 +2962,29 @@ function applyUiConfig(config) {
   if (typeof segments !== "undefined" && segments.length) renderEditor(segments[state.current]);
 }
 
+let confirmResolver = null;
+function appConfirm(options) {
+  const overlay = document.querySelector("#confirmOverlay");
+  if (!overlay) return Promise.resolve(false);
+  const opts = options || {};
+  document.querySelector("#confirmTitle").textContent = String(opts.title || "确认操作");
+  document.querySelector("#confirmBody").textContent = String(opts.body || "");
+  document.querySelector("#confirmOk").textContent = String(opts.okText || "确定");
+  overlay.hidden = false;
+  return new Promise((resolve) => {
+    if (confirmResolver) confirmResolver(false);
+    confirmResolver = resolve;
+  });
+}
+
+function finishConfirm(value) {
+  const overlay = document.querySelector("#confirmOverlay");
+  if (overlay) overlay.hidden = true;
+  const resolve = confirmResolver;
+  confirmResolver = null;
+  if (resolve) resolve(!!value);
+}
+
 function closeHitMenu() {
   const menu = document.querySelector("#hitMenu");
   if (menu) menu.hidden = true;
@@ -2945,11 +3051,20 @@ function initHitMenu() {
     }
     if (action === "edit") { openTermEdit(hit.tbGuid, hit.entryId, hit); return; }
     if (action === "delete") {
-      if (!window.confirm("从术语库删除这个条目？\n\n此操作不可撤销。")) return;
+      const ok = await appConfirm({
+        title: "删除术语条目？",
+        body: "这个条目会从当前术语库移除。\n此操作不可撤销。",
+        okText: "删除",
+      });
+      if (!ok) return;
       const req = nextTermReq();
-      termDeletePending = { req };
+      termDeletePending = { req, hit };
       try {
-        await window.serapiHost.invokeEngineApi("termDeleteReq", [req, { tbGuid: hit.tbGuid, entryId: hit.entryId }]);
+        const reply = await window.serapiHost.invokeEngineApi("termDeleteReq", [req, { tbGuid: hit.tbGuid, entryId: hit.entryId }]);
+        if (!reply || !reply.ok) {
+          termDeletePending = null;
+          toast("删除失败：" + String(reply && (reply.error || reply.value && reply.value.err) || "memoQ 拒绝"));
+        }
       } catch (err) {
         termDeletePending = null;
         toast("删除失败：" + String(err && err.message || err));
@@ -3018,12 +3133,9 @@ function moveTargetCaret(delta) {
     placeCaretInTarget(lines[nextIndex], offset);
     return true;
   }
-  const nextSegmentIndex = state.current + delta;
-  if (nextSegmentIndex < 0 || nextSegmentIndex >= segments.length) return false;
-  selectSegment(segments[nextSegmentIndex].no);
-  const target = document.querySelector(delta > 0 ? "#codePane .target-text" : "#codePane .code-row:last-child .target-text");
-  if (target) placeCaretInTarget(target, offset);
-  return true;
+  // Only move between lines inside the current editor row. Never switch
+  // segments from arrow keys; segment changes remain explicit (click/list).
+  return false;
 }
 
 document.addEventListener("keydown", (event) => {
@@ -3185,8 +3297,8 @@ async function saveUiConfig(patch) {
 function initSettings() {
   const overlay = document.querySelector("#settings");
   if (!overlay) return;
-  document.querySelector("#settingsClose").addEventListener("click", () => { overlay.hidden = true; });
-  overlay.addEventListener("click", (e) => { if (e.target === overlay) overlay.hidden = true; });
+  document.querySelector("#settingsClose").addEventListener("click", () => { overlay.hidden = true; clearSettingHighlight(); });
+  overlay.addEventListener("click", (e) => { if (e.target === overlay) { overlay.hidden = true; clearSettingHighlight(); } });
   document.querySelectorAll("#outerTheme button").forEach((btn) => {
     btn.addEventListener("click", () => saveUiConfig({ outer_theme: btn.dataset.outer }));
   });
@@ -3253,23 +3365,23 @@ function initSettings() {
   renderSettingsState();
 }
 
-let settingFlashTimer = null;
+function clearSettingHighlight() {
+  document.querySelectorAll(".setting-row.setting-highlight").forEach((row) => row.classList.remove("setting-highlight"));
+}
+
 function openSettings(highlightId) {
   const overlay = document.querySelector("#settings");
   if (!overlay) return;
   overlay.hidden = false;
   renderSettingsState();
   initQaSettings();
+  clearSettingHighlight();
   if (highlightId) {
     setTimeout(() => {
       const row = document.getElementById(highlightId);
       if (!row) return;
       row.scrollIntoView({ block: "center", behavior: "smooth" });
-      row.classList.remove("setting-highlight");
-      void row.offsetWidth;
       row.classList.add("setting-highlight");
-      clearTimeout(settingFlashTimer);
-      settingFlashTimer = setTimeout(() => row.classList.remove("setting-highlight"), 1400);
     }, 30);
   }
 }

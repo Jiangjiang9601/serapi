@@ -873,11 +873,41 @@ body::before {
 .qa-card .qa-toggles { padding: 14px 0 4px; gap: 8px; }
 .qa-card .qa-toggle { min-height: 30px; padding: 5px 12px; font-size: 11px; }
 .setting-row.setting-highlight {
-  animation: setting-flash 1.3s ease;
   border-radius: 8px;
   background: var(--jade-soft);
+  box-shadow: inset 3px 0 0 var(--jade);
 }
-@keyframes setting-flash {
-  0%, 100% { background: transparent; }
-  15%, 60% { background: var(--jade-soft); }
+
+
+/* in-app confirmation (replaces native window.confirm) */
+.confirm {
+  position: fixed; inset: 0; z-index: 80; display: grid; place-items: center;
+  background: rgba(233, 227, 216, .56); backdrop-filter: blur(16px);
+}
+.confirm[hidden] { display: none; }
+.confirm-card {
+  width: min(390px, calc(100vw - 48px)); padding: 20px 22px 16px;
+  border: 1px solid var(--line); border-radius: 16px; background: var(--panel);
+  box-shadow: 0 22px 60px rgba(50, 38, 26, .18);
+}
+.confirm-title { font-size: 16px; font-weight: 700; color: var(--ink); }
+.confirm-body { margin-top: 8px; color: var(--muted); font-size: 12px; line-height: 1.6; white-space: pre-wrap; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.confirm-actions .ghost-btn, .confirm-actions .danger-btn {
+  min-width: 72px; min-height: 32px; padding: 0 14px; border-radius: 8px;
+  font: 600 12px/1 var(--sans); cursor: pointer;
+}
+.confirm-actions .danger-btn { border: 1px solid #b4463e; background: #b4463e; color: #fff; }
+.confirm-actions .danger-btn:hover { background: #9f3b34; }
+body.dark .confirm { background: rgba(18, 21, 21, .74); }
+body.dark .confirm-card { background: #202425; border-color: rgba(255,255,255,.12); }
+
+/* TB terms highlighted in source and target without mutating editable DOM */
+::highlight(serapi-term-src) {
+  background-color: rgba(47, 111, 214, .13);
+  text-decoration: underline 1px rgba(47, 111, 214, .45);
+}
+::highlight(serapi-term-tgt) {
+  background-color: rgba(47, 111, 214, .18);
+  text-decoration: underline 1px rgba(47, 111, 214, .55);
 }

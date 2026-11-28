@@ -340,6 +340,16 @@
     <div class="settings-foot">设置写入本地；关闭窗口即生效。</div>
   </div>
 </div>
+<div class="confirm" id="confirmOverlay" hidden>
+  <div class="confirm-card" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="confirm-title" id="confirmTitle"></div>
+    <div class="confirm-body" id="confirmBody"></div>
+    <div class="confirm-actions">
+      <button class="ghost-btn" id="confirmCancel">取消</button>
+      <button class="danger-btn" id="confirmOk">确定</button>
+    </div>
+  </div>
+</div>
 <div class="hit-menu" id="hitMenu" hidden>
   <button data-hit-action="edit">编辑术语</button>
   <button data-hit-action="copy-src">复制原文</button>

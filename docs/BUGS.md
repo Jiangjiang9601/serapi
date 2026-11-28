@@ -77,3 +77,8 @@
 | 设置面板臃肿、QA 规则无扩展空间 | 交互结构 | `qaRulesEdit` 独立质量检查窗口；`docs/SMOKE.md` E13 |
 | 更多菜单与设置重复且无目标 | 导航重复 | 更多菜单项 `data-setting` + 高亮设置行；`docs/SMOKE.md` E13 |
 | TB 详情只有编辑按钮，没有右键菜单 | 交互缺口 | 命中条/详情右键菜单；`docs/SMOKE.md` E13 |
+
+| 删除术语后 TM/TB 仍显示对应条目、切段不更新 | 集成缓存/竞态：旧命中与旧行缓存覆盖 | `workspace/app.js` hitsLoadSeq + refreshRowCacheByRow；`docs/SMOKE.md` E14 |
+| 删除术语用原生 window.confirm | UI 一致性 | `#confirmOverlay` 项目内弹窗；`docs/SMOKE.md` E14 |
+| 原文/译文无 TB 术语高亮 | 功能缺口 | CSS Custom Highlight API；`docs/SMOKE.md` E14 |
+| ↑/↓ 在单行段会切换段 | 交互错误 | `moveTargetCaret` 只做编辑框行导航；`docs/SMOKE.md` E14 |
