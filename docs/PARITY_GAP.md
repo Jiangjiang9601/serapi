@@ -54,7 +54,7 @@
 | P2 | 段信息完整度 | 旧版上下文 ID、原始 ID、注释；新版隐藏无意义 ID | speaker/maxLen/preview extras、注释文本已接；新编辑器 contextId/originalId 由 memoQ 不提供 | 仅环境无字段 |
 | P2 | 窗口背景/视觉资产 | 支持窗口背景、主题生命周期 | 设置内可选择/清除自定义窗口背景图（data URL，本地保存）；主题生命周期完整资产仍未接 | 背景可用，主题资产待补 |
 | P2 | 更新/签名/安装 | 更新提示、安装包；签名按发布配置 | 未签名；SignPath 待审批 | 发布信任链待补 |
-| P2 | 真实 SSO / Cookie 跨升级 | 持久登录 | Chromium sessionData 已移到可写的 exe 目录 `SerapiSession`（native Cookies 可落盘）；登录 session cookie 会提升为 30 天持久；JSON 快照仍是兜底。强制结束进程后 native 登录未恢复，正常退出/安装升级仍需真机验证 | 用户级凭据目录仍受 ACL 限制；已保住 exe 目录内持久化路径 |
+| P2 | 真实 SSO / Cookie 跨升级 | 持久登录 | Chromium sessionData 在可写 exe 目录 `SerapiSession`；正常退出前 `flushStore`；已实测移除 JSON 快照后仍能凭 native Cookies 恢复登录。强制结束进程仍可能丢，JSON 快照兜底 | 已解决正常退出场景；安装升级最终冒烟待做 |
 
 ## 快捷键差异
 

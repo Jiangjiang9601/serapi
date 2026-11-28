@@ -74,6 +74,7 @@ let sidecar = null;
 let sidecarReady = false;
 let tray = null;
 let isQuitting = false;
+let cookieFlushDone = false;
 const SINGLE_INSTANCE_DISABLED = process.env.SERAPI_DISABLE_SINGLE_INSTANCE === '1';
 const FALLBACK_LOCK = path.join(process.env.LOCALAPPDATA || path.join(__dirname, '.profile'), 'Serapi', 'instance.lock');
 let fallbackLocked = false;
@@ -1179,6 +1180,8 @@ app.whenReady().then(async () => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
+  const gracefulQuitMs = Number(process.env.SERAPI_GRACEFUL_QUIT_MS || 0);
+  if (gracefulQuitMs > 0) setTimeout(() => { app.quit(); }, gracefulQuitMs);
 });
 
 app.on('window-all-closed', () => {
@@ -1196,7 +1199,16 @@ app.on('will-quit', () => {
   try { globalShortcut.unregisterAll(); } catch (_) {}
   if (tray) { try { tray.destroy(); } catch (_) {} tray = null; }
 });
-app.on('before-quit', () => {
+app.on('before-quit', (event) => {
   isQuitting = true;
   if (sidecar) sidecar.close();
+  if (cookieFlushDone) return;
+  cookieFlushDone = true;
+  // Force Chromium's Network/Cookies store to disk before the process exits.
+  try {
+    event.preventDefault();
+    session.fromPartition('persist:serapi').cookies.flushStore()
+      .catch(() => {})
+      .finally(() => { app.quit(); });
+  } catch (_) {}
 });
