@@ -6,6 +6,9 @@ Branch: `electron-migration` (main untouched)
 
 - Electron 30.5.1 host with Workspace + Engine BrowserViews
 - Real memoQ login-page bridge injection verified (`bridge-ready`)
+- Real F9 verified on a real tag-bearing row (source 4, target 0 → inserted 1, token rebuilt)
+- Personal dictionary capture verified locally; sidecar falls back to workspace library
+- Connect button boot crash fixed (restored workspace functions)
 - Real test-document read chain verified: `listRows` 5 段, `readSegment`, `segmentInfo`,
   TM/TB hits, context, auto-return to workspace, selection, `Ctrl+R` refresh
 - Same-site memoQ `window.open` project/document links are kept inside the Engine
