@@ -51,7 +51,7 @@ sessionData 与单实例分支（见下），**M1-M3 需在合并后的代码上
 | M1 | `npm run dist:mac` | 产出 arm64 dmg + zip；`Serapi.app/Contents/Resources/sidecar/serapi-sidecar` 是 Mach-O arm64，无 `.exe` | ☑ 作者本机（合并前代码） |
 | M2 | 从 `dist/mac-arm64/Serapi.app` 启动 | 工作区渲染，打包 sidecar ping/version 成功，日志无真实 URL/账号/正文 | ☑ 作者本机（合并前代码） |
 | M3 | 合成 Engine fixture + `npm start` | `bridge-ready`、`ENGINE_SMOKE: ready`；profile 在 `~/Library/Application Support/Serapi`，**session 在 `…/Serapi/session`（不在 .app 内）** | ☐ 待复测（合并改动了 sessionData 路径） |
-| M4 | 首次打开 dmg/zip 解压的 `.app` | Gatekeeper 提示可控；右键 → 打开后可启动 | ☐ 未验证（作者本机构建未打 quarantine，Gatekeeper 流程未被触发） |
+| M4 | 首次打开 dmg/zip 解压的 `.app`（先打 `com.apple.quarantine`，再走完首次打开流程） | 记录实际弹窗类型、能否用「右键 → 打开」通过，并贴 `codesign -dv` / `spctl --assess` 输出 | ☐ 未验证（作者构建无 quarantine，流程未触发；`spctl` 失败属预期，见下） |
 | M5 | 单实例、托盘、关窗隐藏、重新打开 | 关窗隐藏后从 Dock 重新打开能唤回窗口，仍是单进程 | ☑ 作者用户真机复测（首轮不通过，修 `activate` 后通过） |
 | M6 | 官方 memoQ 登录页 → 打开测试文档 | 登录态与 cookie 持久化；刷新/软导航后 bridge 重新注入；`listRows`/`readSegment`/`tmHits` 形状正确 | ☐ 待真机验证 |
 | M7 | 保存 → 确认 → 刷新回读 | 写策略通过后才写；会话过期/跟踪修改/只读/锁定按预期拒绝；原生状态与左栏一致 | ☐ 待真机验证 |
@@ -61,6 +61,12 @@ sessionData 与单实例分支（见下），**M1-M3 需在合并后的代码上
 （mac target / icon / arm64 产物名 / `.command` 启动器）、`electron/tests/host-contract.js`（宿主接线与
 `activate` 唤回）、`electron/tests/sidecar-contract.js`（sidecar 协议），外加 `tests/run_all.py --full`。
 M4-M8 未跑前不得在任何文档或 release notes 里声称通过。
+
+M4 的前置状态（贡献者 2026-11-29 实测）：bundle 未封装签名，二进制只有链接器 ad-hoc 签名，
+`spctl --assess` 报 `code has no resources but signature indicates they must be present`，
+所以用户看到的是「签名损坏」型提示，而不是「无法验证开发者」。M4 只看两件事：
+①提示是否变回可解释的那一类；②「右键 → 打开」能否启动。
+`spctl --assess` 通过**不是** M4 的目标——未公证的 ad-hoc 产物不可能通过。ad-hoc 封装签放跟进分支。
 
 
 ## E12 TB 详情 / 右键 / 方向键 / UI 打磨（2026-11-29）
