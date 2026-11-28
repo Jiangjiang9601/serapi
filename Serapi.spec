@@ -49,6 +49,8 @@ datas = [
     ("bridge/terms_model.js", "bridge"),
     ("bridge/terms_api.js", "bridge"),
     ("bridge/page_rules.json", "bridge"),
+    ("bridge/i18n.js", "bridge"),
+    ("i18n", "i18n"),         # locales.json + <locale>/<namespace>.json
     ("assets", "assets"),       # 窗口 / 任务栏图标
 ]
 # qfluentwidgets 自带 QSS / 图片资源

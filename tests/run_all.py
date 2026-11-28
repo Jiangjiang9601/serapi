@@ -28,6 +28,7 @@ FAST_PY = {
     "test_editor_backend.py",
     "test_editor_session.py",
     "test_hit_coordinator.py",
+    "test_i18n.py",
     "test_incremental_sync.py",
     "test_overlay_coordinator.py",
     # 静态守卫：秒级纯扫描，必须在每次提交前都跑（失败要发生在便宜的位置）。
