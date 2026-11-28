@@ -6,6 +6,7 @@ const root = path.resolve(__dirname, '..');
 const app = fs.readFileSync(path.join(root, 'workspace', 'app.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'workspace', 'index.html'), 'utf8');
 const allow = JSON.parse(fs.readFileSync(path.join(root, 'engine-api-allowlist.json'), 'utf8'));
+const autoreplace = fs.readFileSync(path.join(root, 'workspace', 'autoreplace.js'), 'utf8');
 
 assert.ok(app.includes('function insertHit('), 'hit insertion wired');
 assert.ok(app.includes('function openConcordance('), 'concordance overlay wired');
@@ -23,6 +24,8 @@ assert.ok(html.includes('id="concordanceOverlay"'), 'concordance overlay markup 
 assert.ok(html.includes('id="helpOverlay"'), 'shortcut help overlay markup present');
 assert.ok(allow.methods.includes('concordanceReq'), 'concordance engine API allowed');
 assert.ok(allow.methods.includes('openFindReplace'), 'find/replace engine API allowed');
+assert.match(autoreplace, /buildCandidate/, 'Japanese variable replacement helper present');
+assert.match(app, /buildAutoreplaceHit/, 'AR enhanced hit wired');
 assert.ok(allow.methods.includes('filterReq'), 'native filter API allowed');
 assert.ok(app.includes('function scheduleNativeFilter('), 'workspace drives native memoQ filter');
 assert.ok(app.includes('function runUpdateCheck('), 'workspace update check wired');

@@ -804,7 +804,7 @@ function renderHits() {
   $("#hitList").innerHTML = list.length ? list.map((h, i) => {
     const idx = hits.indexOf(h);
     return `<div class="hit ${idx === state.selectedHit ? "selected" : ""}" data-index="${idx}" tabindex="0">
-      <div class="hit-rate ${h.type === "TB" ? "tb" : ""}">${h.type === "TB" ? "TB" : h.rate}</div>
+      <div class="hit-rate ${h.type === "TB" ? "tb" : (h.type === "AR" ? "ar" : "")}">${h.type === "TB" || h.type === "AR" ? h.type : h.rate}</div>
       <div><div class="hit-src">${esc(h.src)}</div><div class="hit-tgt">${esc(h.tgt)}</div></div></div>`;
   }).join("") : '<div class="rail-empty">当前段没有记忆或术语命中</div>';
   $$("#hitList .hit").forEach((el) => {
@@ -1194,6 +1194,30 @@ async function initQaSettings() {
   renderQaSettings();
 }
 
+function buildAutoreplaceHit(seg, hitList) {
+  if (!window.SerapiAutoreplace || !seg) return null;
+  const currentSource = String(seg.src || "").trim();
+  if (!currentSource) return null;
+  const candidates = (Array.isArray(hitList) ? hitList : [])
+    .filter((hit) => hit && hit.type === "TM" && hit.src && hit.tgt)
+    .sort((a, b) => Number(b.rate || 0) - Number(a.rate || 0));
+  for (const hit of candidates) {
+    try {
+      const built = window.SerapiAutoreplace.buildCandidate(currentSource, String(hit.src), String(hit.tgt));
+      if (!built) continue;
+      return {
+        type: "AR",
+        rate: hit.rate,
+        src: String(hit.src),
+        tgt: built.target,
+        meta: "Serapi 增强 · 变量替换",
+        changes: built.changes,
+      };
+    } catch (_) {}
+  }
+  return null;
+}
+
 async function loadHitsForSegment(seg, index) {
   if (workspaceSource !== "engine-listRows") return;
   const host = window.serapiHost;
@@ -1215,6 +1239,8 @@ async function loadHitsForSegment(seg, index) {
     if (!normalized || !normalized.ok || !normalized.result || !normalized.result.ok) return;
     if (segments[index] !== seg) return;
     hits = normalized.result.hits || [];
+    const arHit = buildAutoreplaceHit(seg, hits);
+    if (arHit) hits = [arHit, ...hits];
     state.selectedHit = 0;
     renderHits();
   } catch (_) {}

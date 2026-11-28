@@ -774,3 +774,6 @@ body.workspace-empty .statusbar { opacity: .35; }
   border: 1px solid var(--line); border-radius: 7px; background: var(--panel);
   color: var(--muted); padding: 5px 4px; font-size: 10px; outline: none;
 }
+
+
+.hit-rate.ar { color: #7c3aed; background: rgba(124, 58, 237, .10); font-size: 9px; }
