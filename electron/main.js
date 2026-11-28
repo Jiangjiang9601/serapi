@@ -9,6 +9,7 @@ const { SidecarClient } = require('./sidecar-client');
 const ENGINE_API = require('./engine-api-allowlist.json').methods;
 const path = require('node:path');
 const fs = require('node:fs');
+const os = require('node:os');
 
 // The profile must live under LocalAppData. On this machine the roaming
 // AppData profile cannot be used by Chromium's network sandbox (access denied),
@@ -85,6 +86,40 @@ const ENGINE_FIXTURE_MODE = process.env.SERAPI_ENGINE_FIXTURE === '1';
 const ENGINE_FIXTURE_API_MODE = process.env.SERAPI_ENGINE_FIXTURE_API === '1';
 const ENGINE_SHOW_ON_START = process.env.SERAPI_ENGINE_SHOW === '1';
 const ENGINE_API_ALLOWED = new Set(ENGINE_API);
+const CONFIG_PATH = process.env.SERAPI_CONFIG_PATH
+  || path.join(os.homedir(), '.memodesk', 'app.json');
+
+function readAppConfig() {
+  try {
+    const data = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
+    return data && typeof data === 'object' ? data : {};
+  } catch (_) { return {}; }
+}
+
+function writeAppConfig(config) {
+  const dir = path.dirname(CONFIG_PATH);
+  fs.mkdirSync(dir, { recursive: true });
+  const tmp = CONFIG_PATH + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(config, null, 1), 'utf8');
+  try {
+    fs.renameSync(tmp, CONFIG_PATH);
+  } catch (_) {
+    fs.writeFileSync(CONFIG_PATH, JSON.stringify(config, null, 1), 'utf8');
+    try { fs.unlinkSync(tmp); } catch (_) {}
+  }
+}
+
+function publicAppConfig(config) {
+  return {
+    memoq_url: config.memoq_url || '',
+    server_history: config.server_history || [],
+    server_names: config.server_names || {},
+    outer_theme: config.outer_theme || 'teal',
+    editor_theme: config.editor_theme || 'green',
+    editor_font_size: config.editor_font_size || 16,
+    editor_line_style: config.editor_line_style || 'zebra',
+  };
+}
 
 function viewBounds() {
   const [width, height] = win.getContentSize();
@@ -408,6 +443,63 @@ function createWindow() {
   });
 }
 
+
+ipcMain.handle('config:remember', (_event, params) => {
+  console.log('[serapi] config:remember invoked', JSON.stringify(params));
+  const raw = String((params && params.url) || '').trim();
+  let parsed;
+  try { parsed = new URL(raw); } catch (_) { return { ok: false, error: 'invalid-url' }; }
+  if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) {
+    console.log('[serapi] config fallback invalid url');
+    return { ok: false, error: 'invalid-url' };
+  }
+  const name = String((params && params.name) || '').trim().slice(0, 120);
+  const config = readAppConfig();
+  const history = Array.isArray(config.server_history) ? config.server_history.filter(Boolean) : [];
+  const filtered = history.filter((u) => u !== raw);
+  filtered.unshift(raw);
+  config.memoq_url = raw;
+  config.server_history = filtered;
+  config.server_names = config.server_names && typeof config.server_names === 'object' ? config.server_names : {};
+  if (name) config.server_names[raw] = name;
+  else delete config.server_names[raw];
+  try {
+    writeAppConfig(config);
+    console.log('[serapi] config fallback saved');
+    return { ok: true, config: publicAppConfig(config) };
+  } catch (err) {
+    console.error('[serapi] config fallback failed:', err && err.code, String(err && err.message || err).slice(0, 160));
+    return { ok: false, error: 'save-failed', detail: String(err && err.message || err).slice(0, 160) };
+  }
+});
+
+ipcMain.handle('config:update-ui', (_event, patch) => {
+  const data = patch && typeof patch === 'object' ? patch : {};
+  const config = readAppConfig();
+  if ('outer_theme' in data) {
+    if (!['teal', 'blue', 'violet', 'warm', 'dark'].includes(data.outer_theme)) {
+      return { ok: false, error: 'bad-outer-theme' };
+    }
+    config.outer_theme = data.outer_theme;
+  }
+  if ('editor_line_style' in data) {
+    if (!['zebra', 'focus'].includes(data.editor_line_style)) {
+      return { ok: false, error: 'bad-line-style' };
+    }
+    config.editor_line_style = data.editor_line_style;
+  }
+  if ('editor_font_size' in data) {
+    const size = Number(data.editor_font_size);
+    if (!Number.isFinite(size)) return { ok: false, error: 'bad-font-size' };
+    config.editor_font_size = Math.max(12, Math.min(28, Math.round(size)));
+  }
+  try {
+    writeAppConfig(config);
+    return { ok: true, config: publicAppConfig(config) };
+  } catch (err) {
+    return { ok: false, error: 'save-failed', detail: String(err && err.message || err).slice(0, 160) };
+  }
+});
 ipcMain.handle('engine:show', () => { setEngineVisible(true); return true; });
 ipcMain.on('engine:bridge', (_event, payload) => {
   try {

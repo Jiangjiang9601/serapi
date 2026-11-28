@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('serapiHost', {
   sidecar: {
     call: (method, params) => ipcRenderer.invoke('sidecar:call', String(method), params || {}),
   },
+  rememberServer: (url, name) => ipcRenderer.invoke('config:remember', { url, name }),
+  updateUiConfig: (patch) => ipcRenderer.invoke('config:update-ui', patch || {}),
   onEngineEvent: (handler) => {
     if (typeof handler !== 'function') return () => {};
     const listener = (_event, payload) => handler(payload);

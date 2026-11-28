@@ -665,6 +665,9 @@ async function saveUiConfig(patch) {
     const reply = await host.sidecar.call("config.update", patch);
     if (reply && reply.ok && reply.result && reply.result.ok) {
       applyUiConfig(reply.result.config || { ...uiConfig, ...patch });
+    } else if (host.updateUiConfig) {
+      const fallback = await host.updateUiConfig(patch);
+      if (fallback && fallback.ok && fallback.config) applyUiConfig(fallback.config);
     }
   } catch (_) {}
 }
@@ -745,9 +748,16 @@ async function initWelcome() {
     btn.textContent = "连接中…";
     try {
       const saved = await host.sidecar.call("config.remember_server", { url: raw });
-      if (!saved || !saved.ok || !saved.result || !saved.result.ok) {
-        error.textContent = "服务器地址保存失败，请检查配置权限。";
-        return;
+      let savedOk = !!(saved && saved.ok && saved.result && saved.result.ok);
+      if (!savedOk && host.rememberServer) {
+        const fallback = await host.rememberServer(raw);
+        savedOk = !!(fallback && fallback.ok);
+      }
+      if (!savedOk) {
+        // Some Windows profiles deny writes to ~/.memodesk. Do not block the
+        // actual connection for a persistence failure; warn and continue.
+        error.textContent = "";
+        toast("服务器地址未能保存，但本次连接继续");
       }
       const loaded = await host.loadEngine(raw);
       if (!loaded || !loaded.ok) {
