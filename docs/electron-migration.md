@@ -144,20 +144,21 @@ Electron main
 - Tag 规则、快捷键编辑；
 - 真实登录冒烟与 cookie 持久化。
 
-### Step 5 — PyQt 退场（未开始）
+### Step 5 — PyQt 退场（按用户决定保留 legacy，不要求删除）
 - 移除 QWebEngine/Qt 面板/QSS/Fluent；
 - Electron 托盘、全局快捷键、文件选择、单实例、更新器；
 - 打包、签名、升级路径；
 - 旧版回退开关保留一个版本，稳定后删除。
 
-**写路径骨架（2026-11-28，待真机验证）**
+**写路径（2026-11-28，真机已验证一次）**
 
 - `Ctrl+S` 保存 / `Ctrl+Enter` 保存并确认；
 - Workspace 调 sidecar `write.decide`（复用 `app/write_policy.py`）；
 - 策略通过后调 Engine `writeSegment` / `confirmSegment`；
 - 含 tag 的段暂不允许从 Web 编辑器写回（避免丢 tag / 假修订）；
 - 合成 fixture 已跑通保存回执：`electron/preview-write-fixture.png`；
-- **真实 memoQ 写回、确认状态回读、WritePolicy 真机回归未完成。**
+- 真机测试文档已验证一次：`writeSegment` 成功 → 标记可回读 → `confirmSegment` 后状态推进 → 恢复原文成功，标记未残留；
+- 本轮只覆盖“可写、无跟踪修改”的测试段；跟踪修改/只读/锁定/会话过期待补测。
 
 **打包骨架（2026-11-28）**
 
@@ -192,12 +193,13 @@ Electron main
 
 **未完成**
 
-- 真实登录/项目页；
-- 真实写回后回读与状态校验；
-- 保存失败/会话过期/跟踪修改的真实冒烟；
-- PyQt 移除；
-- 托盘/单实例/双实例聚焦的真机交互验证；
-- 更新器、签名。
+- 真实登录/文档读取链已验证（脱敏记录在 `docs/SMOKE.md` E1–E3）；
+- Cookie 持久化：本机 Chromium profile 未落盘 `Network/Cookies`，重启需重新登录；
+- 跟踪修改/只读/锁定/会话过期的真实写策略回归；
+- SSO 弹窗、刷新后 bridge 重注入、项目切换；
+- 托盘/关闭到托盘/单实例/第二实例聚焦的真机交互验证；
+- 更新器、签名；
+- PyQt 源码按用户决定保留为 legacy，不阻塞交付。
 
 ## 4. 当前已知风险
 

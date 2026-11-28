@@ -6,6 +6,12 @@ Branch: `electron-migration` (main untouched)
 
 - Electron 30.5.1 host with Workspace + Engine BrowserViews
 - Real memoQ login-page bridge injection verified (`bridge-ready`)
+- Real test-document read chain verified: `listRows` 5 段, `readSegment`, `segmentInfo`,
+  TM/TB hits, context, auto-return to workspace, selection, `Ctrl+R` refresh
+- Real write chain verified once on a disposable test segment: `writeSegment` →
+  marker read-back → `confirmSegment` (status advanced) → original target restored;
+  no marker left behind
+- Last write smoke did change that test segment's status; text was restored
 - Web welcome/account surface, server history, config persistence
 - Web settings: theme, editor font size, line style
 - Workspace real-data path: listRows → sidecar normalize
@@ -13,18 +19,18 @@ Branch: `electron-migration` (main untouched)
 - QA via existing `lint.js`, segment info, TM/TB hits, context, selected-word dictionary
 - Write path skeleton: `Ctrl+S` / `Ctrl+Enter` → sidecar WritePolicy → Engine writeSegment
 - Python sidecar with JSON-lines RPC; no PyQt imports
-- PyInstaller one-file sidecar; packaged app launches and talks to it
+- PyInstaller one-directory sidecar; packaged app launches and talks to it
 - Electron builder `--dir` and zip; unsigned zip ~111 MB
 - Single instance, tray, global `Ctrl+Shift+W`
 - Host / sidecar / packaging contract tests; L0 75/75; L1 PASS
 
 ## Only remaining
 
-1. Real memoQ login and open a document.
-2. Validate real `listRows` / `readSegment` / `segmentInfo` / `tmHits` / context shapes.
-3. Validate real save → confirm → reload; session expiry, tracking, read-only.
-4. Validate SSO popups, cookies across restart, refresh injection.
-5. Validate tray / close-to-tray / second-instance on a normal desktop.
+1. Cookie persistence: this machine's Chromium profile cannot write `Network/Cookies`,
+   so a restart requires logging in again. Treat as environment/profile bug.
+2. Validate tracking / read-only / locked documents (real write policy variants).
+3. Validate SSO popups, refresh injection, and project switching.
+4. Validate tray / close-to-tray / second-instance on a normal desktop.
 
 PyQt/Qt source is intentionally kept in this branch as the legacy fallback and
 test baseline. The packaged Electron artifact does not depend on it.

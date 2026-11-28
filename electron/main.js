@@ -15,6 +15,11 @@ const os = require('node:os');
 // AppData profile cannot be used by Chromium's network sandbox (access denied),
 // which crashed the host before the window appeared.
 app.setPath('userData', path.join(process.env.LOCALAPPDATA || path.join(__dirname, '.profile'), 'Serapi'));
+const remoteDebugPort = String(process.env.SERAPI_REMOTE_DEBUG || '').trim();
+if (/^\d+$/.test(remoteDebugPort)) {
+  app.commandLine.appendSwitch('remote-debugging-port', remoteDebugPort);
+  app.commandLine.appendSwitch('remote-allow-origins', '*');
+}
 app.commandLine.appendSwitch('disable-features', 'NetworkServiceSandbox,CalculateNativeWinOcclusion');
 app.disableHardwareAcceleration();
 
@@ -206,6 +211,31 @@ async function injectBridge() {
     if (!bridgeBundle) bridgeBundle = buildBundle(APP_DIR);
     await engine.webContents.executeJavaScript(bridgeBundle, true);
     console.log('[serapi] engine bridge injected');
+    if (process.env.SERAPI_REAL_DIAG === '1') {
+      setTimeout(async () => {
+        try {
+          const caps = await invokeEngineApi('capabilities', []);
+          const value = caps && caps.value ? caps.value : {};
+          const features = value.features || {};
+          const reasons = value.reasons || {};
+          const safe = {
+            editor: value.editor || null,
+            features: Object.fromEntries(Object.keys(features).map((k) => [k, !!features[k]])),
+            reasons: Object.fromEntries(Object.keys(reasons).map((k) => [k, String(reasons[k] || '').slice(0, 80)])),
+          };
+          console.log('[serapi] real diag capabilities', JSON.stringify(safe));
+          const rows = await invokeEngineApi('listRows', []);
+          console.log('[serapi] real diag listRows', JSON.stringify({
+            ok: !!(rows && rows.ok), valueOk: !!(rows && rows.value && rows.value.ok),
+            rows: rows && rows.value && Array.isArray(rows.value.rows) ? rows.value.rows.length : -1,
+            err: rows && rows.value && rows.value.err ? String(rows.value.err).slice(0, 100) : '',
+          }));
+        } catch (err) {
+          console.error('[serapi] real diag failed:', err);
+        }
+      }, 4500);
+    }
+
     const smokeApi = process.env.SERAPI_ENGINE_INVOKE;
     if (smokeApi) {
       const result = await invokeEngineApi(smokeApi, []);

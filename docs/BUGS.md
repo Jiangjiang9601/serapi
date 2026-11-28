@@ -30,3 +30,13 @@
 - 根因类别固定为：产物完整性 / API 语义 / 集成崩溃 / 逻辑错误。
 - 离线可复现的必须写回归测试；不能离线复现的必须写 `docs/SMOKE.md`，并在交付说明中列出“待用户真机”。
 - fixture 必须脱敏；真实响应样本不得包含真实项目/文档 GUID、正文、用户名。
+
+
+## 2026-11-28 Electron 迁移真机问题（脱敏）
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 登录并打开文档后工作区仍是演示数据，不自动切回 | 启动快照早于真实文档加载；缺少 listRows 轮询与自动切回 | `docs/SMOKE.md` E1；`electron/workspace/app.js` 的 `refreshWorkspaceFromEngine` / `pollEngineForRealRows` |
+| 服务器地址保存失败会阻断连接 | 打包 sidecar 写 profile 被 ACL 拒绝 | `docs/SMOKE.md` E1 已知边界；sidecar `config.remember_server` 失败后主进程兜底 + 前端继续连接 |
+| 重启后需重新登录 memoQ | 本机 Chromium profile 的 `Network/Cookies` 未落盘（会话级登录） | `docs/SMOKE.md` E4；待修复 |
+| 文档打开后需自动隐藏 Engine | 读链完成但未切换回 Workspace | `docs/SMOKE.md` E1；真实写回/确认验证见 E3 |
