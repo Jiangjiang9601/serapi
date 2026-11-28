@@ -41,6 +41,7 @@ const NET_LOG_PATH = String(process.env.SERAPI_NET_LOG || '').trim();
 // saved cookie snapshot, and the run must not overwrite the real snapshot.
 const ISOLATED_PROFILE = process.env.SERAPI_ISOLATED_PROFILE === '1';
 const { buildPayload } = require('./i18n');
+const { normalize: normalizeError } = require('./error-codes');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -74,6 +75,13 @@ if (PERF_ENABLED) {
   } catch (err) {
     console.error('[serapi] perf log init failed:', err && err.code, PERF_LOG_PATH);
   }
+}
+
+// Renderer-visible sidecar failures carry {code, params, detail} so the workspace
+// can map them to electron.error.<code> and fall back to the generic entry.
+function errorPayload(input) {
+  const info = normalizeError(input);
+  return { code: info.code || 'sidecar-error', params: info.params, detail: info.detail };
 }
 
 // Keep the Chromium profile in the platform's user-data area. Windows uses
@@ -1672,14 +1680,14 @@ ipcMain.on('i18n:catalog', (event) => {
 });
 ipcMain.handle('sidecar:call', async (_event, method, params) => {
   const name = String(method || '');
-  if (!sidecar) return { ok: false, error: 'sidecar-not-started' };
+  if (!sidecar) return { ok: false, error: errorPayload('sidecar-not-started') };
   try {
     const result = await sidecar.call(name, params || {});
     if (process.env.SERAPI_DEBUG === '1') console.log('[serapi] sidecar call', name, result && result.ok === false ? 'fail' : 'ok');
     return { ok: true, result };
   } catch (err) {
     if (process.env.SERAPI_DEBUG === '1') console.log('[serapi] sidecar call', name, 'error', String(err.message || err));
-    return { ok: false, error: String(err.message || err) };
+    return { ok: false, error: errorPayload(err) };
   }
 });
 ipcMain.on('perf:enabled', (event) => { event.returnValue = PERF_ENABLED ? 1 : 0; });
