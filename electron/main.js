@@ -340,16 +340,111 @@ function addEngineTab(url, title, activate) {
   return tab;
 }
 
+function detachEngineView(view) {
+  if (!view || !win || win.isDestroyed()) return;
+  try { view.setBounds({ x: -10000, y: -10000, width: 1, height: 1 }); } catch (_) {}
+  try { win.removeBrowserView(view); } catch (_) {}
+}
+
+function attachEngineView(view) {
+  if (!view || !win || win.isDestroyed() || !engineVisible) return;
+  try { win.addBrowserView(view); } catch (_) {}
+  try { view.setBounds(engineAreaBounds()); view.webContents.focus(); } catch (_) {}
+}
+
+function switchEngineView(view) {
+  if (!view || view === engine) return;
+  detachEngineView(engine);
+  engine = view;
+  engineInjected = !!view.__serapiInjected;
+  engineBridgeReady = !!view.__serapiBridgeReady;
+  engineLastLoadOk = !!view.__serapiLoadOk;
+  attachEngineView(engine);
+  resizeViews();
+}
+
+function createExtraEngineView(tab) {
+  const view = new BrowserView({
+    webPreferences: {
+      preload: path.join(__dirname, 'engine-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      partition: 'persist:serapi',
+    },
+  });
+  tab.view = view;
+  view.__serapiTabId = tab.id;
+  if (NET_LOG_PATH) attachEngineBodyLog(view.webContents, path.resolve(NET_LOG_PATH));
+  const startUrl = String(tab.url || ENGINE_URL || '');
+  if (startUrl) view.webContents.loadURL(startUrl).catch(() => {});
+  else view.webContents.loadFile(ENGINE_FIXTURE_API_MODE ? ENGINE_FIXTURE_API : (ENGINE_FIXTURE_MODE ? ENGINE_FIXTURE : path.join(__dirname, 'engine', 'blank.html')));
+  view.webContents.on('did-finish-load', () => { view.__serapiLoadOk = true; if (view === engine) { engineLastLoadOk = true; maybeFinishSmoke(); } });
+  view.webContents.on('did-fail-load', (_e, code, desc, _url, isMainFrame) => {
+    if (isMainFrame === false || Number(code) === -3) return;
+    view.__serapiLoadOk = false;
+    if (view !== engine) return;
+    engineLastLoadOk = false;
+    const message = describeLoadError(code, desc);
+    console.error('[serapi] engine load failed:', code, String(desc || '').slice(0, 80));
+    sendWorkspaceEvent({ type: 'engine-nav-failed', data: { code: Number(code), desc: String(desc || '').slice(0, 120), message } });
+    setEngineVisible(false);
+  });
+  view.webContents.on('dom-ready', () => { if (view === engine) injectBridge(view); });
+  view.webContents.on('did-stop-loading', () => { try { scheduleCookieSave(profileForSession()); } catch (_) {} });
+  view.webContents.on('did-start-navigation', () => {
+    view.__serapiInjected = false; view.__serapiBridgeReady = false;
+    if (view === engine) { engineInjected = false; engineBridgeReady = false; }
+  });
+  view.webContents.on('page-title-updated', (_event, title) => {
+    if (!title) return;
+    tab.title = String(title).slice(0, 80);
+    if (view === engine) broadcastTabs();
+  });
+  view.webContents.on('did-navigate', (_event, url) => {
+    if (/^https?:/.test(String(url || ''))) { tab.url = String(url); if (view === engine) broadcastTabs(); }
+  });
+  view.webContents.setWindowOpenHandler((details) => {
+    try {
+      const target = new URL(String(details.url || ''));
+      const current = new URL(view.webContents.getURL());
+      if (!['http:', 'https:'].includes(target.protocol)) return { action: 'deny' };
+      const sameSite = target.host === current.host || target.host.endsWith('.' + current.host);
+      if (sameSite) { view.webContents.loadURL(target.toString()); return { action: 'deny' }; }
+      return { action: 'allow', overrideBrowserWindowOptions: { parent: win, width: 560, height: 760, minWidth: 380, minHeight: 480, autoHideMenuBar: true, title: 'memoQ 登录', webPreferences: { partition: 'persist:serapi', contextIsolation: true, nodeIntegration: false, sandbox: true } } };
+    } catch (_) {}
+    return { action: 'deny' };
+  });
+  view.webContents.on('before-input-event', (event, input) => {
+    if (view !== engine || input.type !== 'keyDown') return;
+    const key = String(input.key || '').toLowerCase();
+    if (key === 'escape') { event.preventDefault(); setEngineVisible(false); return; }
+    if (!input.control) return;
+    if (key === 'tab') {
+      event.preventDefault();
+      cycleEngineTab(input.shift ? -1 : 1);
+      return;
+    }
+    if (key === 't' && !input.shift) {
+      event.preventDefault();
+      const next = addEngineTab(view.webContents.getURL(), 'memoQ', false);
+      activateEngineTab(next.id);
+      return;
+    }
+    if (key === 'w' && !input.shift) { event.preventDefault(); closeEngineTab(activeTabId); return; }
+    if (key === 'w' && input.shift) { event.preventDefault(); setEngineVisible(false); }
+  });
+  return view;
+}
+
 function activateEngineTab(id) {
   const tab = engineTabs.find((item) => item.id === id);
-  if (!tab || !engine) return false;
+  if (!tab) return false;
   activeTabId = tab.id;
-  const currentUrl = engine.webContents.getURL();
-  // Same URL: keep the live page state instead of reloading. Different project
-  // URLs still load in the shared view (state is documented as best-effort).
-  if (tab.url && tab.url !== currentUrl) {
-    engine.webContents.loadURL(tab.url).catch(() => {});
-  }
+  let view = tab.view && !tab.view.webContents.isDestroyed() ? tab.view : null;
+  if (!view) view = createExtraEngineView(tab);
+  switchEngineView(view);
+  if (!view.__serapiInjected && shouldInject(view.webContents.getURL())) injectBridge(view).catch(() => {});
   broadcastTabs();
   return true;
 }
@@ -365,10 +460,16 @@ function closeEngineTab(id) {
   const index = engineTabs.findIndex((item) => item.id === id);
   if (index < 0) return false;
   if (engineTabs.length <= 1) return false;
+  const closing = engineTabs[index];
+  const wasActive = activeTabId === id;
   engineTabs.splice(index, 1);
-  if (activeTabId === id) {
+  if (closing.view && !closing.view.webContents.isDestroyed()) {
+    if (closing.view === engine) detachEngineView(engine);
+    try { closing.view.webContents.destroy(); } catch (_) {}
+  }
+  if (wasActive) {
     const next = engineTabs[Math.max(0, index - 1)] || engineTabs[0];
-    if (next) { activeTabId = next.id; if (next.url) engine.webContents.loadURL(next.url).catch(() => {}); }
+    if (next) activateEngineTab(next.id);
   }
   broadcastTabs();
   return true;
@@ -566,7 +667,7 @@ function createViews() {
       setEngineVisible(false);
     }
   });
-  engine.webContents.on('did-start-navigation', () => { engineInjected = false; engineBridgeReady = false; });
+  engine.webContents.on('did-start-navigation', () => { engineInjected = false; engineBridgeReady = false; engine.__serapiInjected = false; engine.__serapiBridgeReady = false; });
   engine.webContents.on('page-title-updated', (_event, title) => {
     const tab = activeEngineTab();
     if (tab && title) { tab.title = String(title).slice(0, 80); broadcastTabs(); }
@@ -575,7 +676,9 @@ function createViews() {
     const tab = activeEngineTab();
     if (tab && /^https?:/.test(String(url || ''))) { tab.url = String(url); broadcastTabs(); }
   });
-  addEngineTab(ENGINE_URL, 'memoQ', true);
+  const initialTab = addEngineTab(ENGINE_URL, 'memoQ', true);
+  initialTab.view = engine;
+  engine.__serapiTabId = initialTab.id;
   createTabStrip();
   // Do not attach the engine view until needed; keeps it out of the workspace.
   resizeViews();
@@ -683,14 +786,16 @@ function shouldInject(url) {
   return /^https?:\/\//.test(url);
 }
 
-async function injectBridge() {
-  if (!engine || engineInjected) return;
-  const url = engine.webContents.getURL();
+async function injectBridge(targetView) {
+  const target = targetView || engine;
+  if (!target || target.__serapiInjected) return;
+  const url = target.webContents.getURL();
   if (!shouldInject(url)) return;
-  engineInjected = true;
+  target.__serapiInjected = true;
+  if (target === engine) engineInjected = true;
   try {
     if (!bridgeBundle) bridgeBundle = buildBundle(APP_DIR);
-    await engine.webContents.executeJavaScript(bridgeBundle, true);
+    await target.webContents.executeJavaScript(bridgeBundle, true);
     console.log('[serapi] engine bridge injected');
     if (process.env.SERAPI_REAL_DIAG === '1') {
       setTimeout(async () => {
@@ -723,7 +828,8 @@ async function injectBridge() {
       console.log('[serapi] engine invoke', smokeApi, JSON.stringify(result).slice(0, 300));
     }
   } catch (err) {
-    engineInjected = false;
+    target.__serapiInjected = false;
+    if (target === engine) engineInjected = false;
     console.error('[serapi] engine bridge injection failed:', err);
   }
 }
@@ -1250,6 +1356,7 @@ ipcMain.on('engine:bridge', (_event, payload) => {
     lastEngineEvent = { type: parsed.type || '', time: Date.now() };
     if (parsed.type === 'bridge-ready') {
       engineBridgeReady = true;
+      if (engine) engine.__serapiBridgeReady = true;
       console.log('[serapi] engine bridge ready');
       maybeFinishSmoke();
     }

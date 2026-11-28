@@ -136,6 +136,9 @@ assert.match(didFailBody, /Number\(code\) === -3/, 'ERR_ABORTED (redirect/refres
 assert.match(didFailBody, /engine-nav-failed/, 'main forwards a nav-failure event to the workspace');
 assert.match(didFailBody, /setEngineVisible\(false\)/, 'a failed navigation returns to the welcome screen');
 assert.match(main, /require\('\.\/engine-errors'\)/, 'main maps Chromium error codes through one helper');
+assert.match(main, /function createExtraEngineView/, 'each Engine tab can own a separate BrowserView');
+assert.match(main, /function switchEngineView/, 'Engine tab switching swaps the active BrowserView');
+assert.ok(!/engine\.webContents\.loadURL\(tab\.url\)/.test(main), 'switching tabs does not reload the shared view');
 assert.match(main, /host:project-info/, 'main exposes real project info to the workspace');
 assert.match(main, /api\/translation.*\/info/, 'project info uses the editor translation info endpoint');
 assert.match(preload, /projectInfo:/, 'preload exposes projectInfo to the workspace');
