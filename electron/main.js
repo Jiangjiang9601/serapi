@@ -17,6 +17,13 @@ function installSafeConsole() {
 installSafeConsole();
 const { buildBundle } = require('./bridge-inject');
 const { SidecarClient } = require('./sidecar-client');
+const {
+  getUserDataPath,
+  getFallbackLockPath,
+  getPackagedSidecarPath,
+  resolveDevelopmentPython,
+  isExecutablePath,
+} = require('./platform-paths');
 const ENGINE_API = require('./engine-api-allowlist.json').methods;
 const path = require('node:path');
 const fs = require('node:fs');
@@ -24,17 +31,28 @@ const os = require('node:os');
 const net = require('node:net');
 const https = require('node:https');
 
-// The profile must live under LocalAppData. On this machine the roaming
-// AppData profile cannot be used by Chromium's network sandbox (access denied),
-// which crashed the host before the window appeared.
-app.setPath('userData', path.join(process.env.LOCALAPPDATA || path.join(__dirname, '.profile'), 'Serapi'));
-// Chromium's own cookie/network store must live in a writable directory. The
-// LocalAppData profile is ACL-denied on this machine, while the install/exe
-// directory is writable and survives in-place upgrades. Keep an env override
-// for testing; otherwise probe the exe-local session directory.
+// Keep the Chromium profile in the platform's user-data area. Windows uses
+// LocalAppData; macOS/Linux use Electron's normal per-user application-data path.
+const USER_DATA_PATH = getUserDataPath({
+  platform: process.platform,
+  env: process.env,
+  appDataPath: app.getPath('appData'),
+  appDir: __dirname,
+});
+app.setPath('userData', USER_DATA_PATH);
+// Chromium's own cookie/network store must live in a writable directory. On
+// Windows the LocalAppData profile is ACL-denied on this machine, while the
+// install/exe directory is writable and survives in-place upgrades. macOS must
+// not use the exe directory: process.execPath sits inside Serapi.app, so writing
+// there breaks the bundle signature and loses the session on upgrade. Keep an
+// env override for testing; otherwise probe the platform directory.
 function chooseSessionDataDir() {
   const override = String(process.env.SERAPI_SESSION_DIR || '').trim();
-  const candidate = override ? path.resolve(override) : path.join(path.dirname(process.execPath), 'SerapiSession');
+  const candidate = override
+    ? path.resolve(override)
+    : (process.platform === 'win32'
+      ? path.join(path.dirname(process.execPath), 'SerapiSession')
+      : path.join(USER_DATA_PATH, 'session'));
   try {
     fs.mkdirSync(candidate, { recursive: true });
     const probe = path.join(candidate, '.write-probe');
@@ -52,8 +70,10 @@ if (/^\d+$/.test(remoteDebugPort)) {
   app.commandLine.appendSwitch('remote-debugging-port', remoteDebugPort);
   app.commandLine.appendSwitch('remote-allow-origins', '*');
 }
-app.commandLine.appendSwitch('disable-features', 'NetworkServiceSandbox,CalculateNativeWinOcclusion');
-app.disableHardwareAcceleration();
+if (process.platform === 'win32') {
+  app.commandLine.appendSwitch('disable-features', 'NetworkServiceSandbox,CalculateNativeWinOcclusion');
+  app.disableHardwareAcceleration();
+}
 
 let win = null;
 let workspace = null;
@@ -76,7 +96,7 @@ let tray = null;
 let isQuitting = false;
 let cookieFlushDone = false;
 const SINGLE_INSTANCE_DISABLED = process.env.SERAPI_DISABLE_SINGLE_INSTANCE === '1';
-const FALLBACK_LOCK = path.join(process.env.LOCALAPPDATA || path.join(__dirname, '.profile'), 'Serapi', 'instance.lock');
+const FALLBACK_LOCK = getFallbackLockPath(USER_DATA_PATH);
 let fallbackLocked = false;
 
 function acquireFallbackLock() {
@@ -116,7 +136,15 @@ if (!gotSingleInstanceLock && !SINGLE_INSTANCE_DISABLED) {
 if (!gotSingleInstanceLock && !SINGLE_INSTANCE_DISABLED
     && process.env.SERAPI_STRICT_SINGLE_INSTANCE === '1') app.quit();
 
-const INSTANCE_PIPE = '\\\\.\\pipe\\serapi-single-instance';
+// The named-pipe election is a Windows-only fallback: some Windows profiles deny
+// Chromium's singleton lock file, and a Windows named pipe vanishes with the
+// process. POSIX has no equivalent guarantee: a unix socket file survives a
+// crash, so the next launch would see EADDRINUSE, fail to connect, and quit as if
+// another instance were running. macOS enforces single instance in the OS anyway
+// (a relaunch only fires 'activate'), so keep this Windows-only.
+const INSTANCE_PIPE = process.platform === 'win32'
+  ? '\\\\.\\pipe\\serapi-single-instance'
+  : '';
 let instancePipeServer = null;
 
 function acquireInstancePipe() {
@@ -632,29 +660,35 @@ function maybeFinishSmoke() {
 }
 
 function startSidecar() {
-  const packagedExe = app.isPackaged
-    ? path.join(process.resourcesPath, 'sidecar', 'serapi-sidecar.exe')
-    : '';
-  if (packagedExe && fs.existsSync(packagedExe)) {
+  if (app.isPackaged) {
+    const executable = getPackagedSidecarPath(process.resourcesPath, process.platform);
+    if (!fs.existsSync(executable)) {
+      console.error('[serapi] packaged sidecar not found:', executable);
+      return;
+    }
     sidecar = new SidecarClient({
-      python: packagedExe,
+      python: executable,
       args: [],
-      cwd: path.dirname(packagedExe),
+      cwd: path.dirname(executable),
       onLog: (line) => console.log(line),
     });
     sidecar.start();
     console.log('[serapi] sidecar: packaged');
   } else {
-    const python = process.env.SERAPI_PYTHON
-      || path.join(__dirname, '..', '.venv314', 'Scripts', 'python.exe');
-    if (!fs.existsSync(python)) {
+    const repoDir = path.join(__dirname, '..');
+    const python = resolveDevelopmentPython({
+      repoDir,
+      platform: process.platform,
+      env: process.env,
+    });
+    if (isExecutablePath(python) && !fs.existsSync(python)) {
       console.error('[serapi] sidecar python not found:', python);
       return;
     }
     sidecar = new SidecarClient({
       python,
       script: path.join(__dirname, 'sidecar.py'),
-      cwd: path.join(__dirname, '..'),
+      cwd: repoDir,
       onLog: (line) => console.log(line),
     });
   }
@@ -679,6 +713,11 @@ function showWindow() {
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
+  // macOS needs the app itself brought forward; on Windows/Linux the window
+  // focus above is enough and stealing app focus would fight the OS.
+  if (process.platform === 'darwin') {
+    try { app.focus({ steal: true }); } catch (_err) {}
+  }
 }
 
 function showWorkspace() {
@@ -691,9 +730,23 @@ function showEngine() {
   setEngineVisible(true);
 }
 
+function trayIcon() {
+  // macOS draws the status item at 22pt. Both files below are the Serapi mark
+  // rendered from workspace/icon-a.svg, the same artwork the bundle icon and the
+  // in-app brand use, so nothing here can drift into a second identity.
+  // Windows keeps the original 32px tile, which matches its app icon.
+  if (process.platform !== 'darwin') {
+    return nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon-32.png'));
+  }
+  const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray-mac-22.png'));
+  const hi = nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray-mac-44.png'));
+  if (!hi.isEmpty()) icon.addRepresentation({ scaleFactor: 2, buffer: hi.toPNG() });
+  return icon;
+}
+
 function createTray() {
   try {
-    const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon-32.png'));
+    const icon = trayIcon();
     tray = new Tray(icon);
     tray.setToolTip('Serapi');
     tray.setContextMenu(Menu.buildFromTemplate([
@@ -759,7 +812,12 @@ function cookieCandidates() {
   try { out.push(path.join(app.getPath('userData'), 'cookies.json')); } catch (_) {}
   try { out.push(path.join(app.getPath('documents'), 'Serapi', 'cookies.json')); } catch (_) {}
   try { out.push(path.join(os.homedir(), '.serapi', 'cookies.json')); } catch (_) {}
-  try { out.push(path.join(path.dirname(process.execPath), 'serapi-cookies.json')); } catch (_) {}
+  // The exe-local snapshot only makes sense on Windows, where the LocalAppData
+  // profile can be ACL-denied. On macOS process.execPath lives inside the .app
+  // bundle and must not be written to.
+  if (process.platform === 'win32') {
+    try { out.push(path.join(path.dirname(process.execPath), 'serapi-cookies.json')); } catch (_) {}
+  }
   try { out.push(path.join(os.tmpdir(), 'serapi-cookies.json')); } catch (_) {}
   return out;
 }
@@ -1193,7 +1251,7 @@ ipcMain.handle('host:capture', async (_event, target) => {
 });
 
 app.whenReady().then(async () => {
-  if (!SINGLE_INSTANCE_DISABLED && !(await acquireInstancePipe())) {
+  if (!SINGLE_INSTANCE_DISABLED && INSTANCE_PIPE && !(await acquireInstancePipe())) {
     app.quit();
     return;
   }
@@ -1218,7 +1276,12 @@ app.whenReady().then(async () => {
     console.error('[serapi] global shortcut failed:', err);
   }
   app.on('activate', () => {
+    // macOS single-instance is enforced by the OS: launching the app again
+    // while it runs does not spawn a second process and does not fire
+    // 'second-instance', it just activates this one. Closing the window only
+    // hides it, so a reopen has to show it back or the app looks dead.
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    else showWindow();
   });
   const gracefulQuitMs = Number(process.env.SERAPI_GRACEFUL_QUIT_MS || 0);
   if (gracefulQuitMs > 0) setTimeout(() => { app.quit(); }, gracefulQuitMs);

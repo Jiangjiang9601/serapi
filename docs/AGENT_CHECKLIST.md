@@ -73,7 +73,7 @@
 ## 8. 文档与账本纪律（2026-11-29 起）
 
 - [ ] **PR 必须写分叉点**：`.github/pull_request_template.md` 要求填「分叉点 commit / base tip / 落后提交数」；落后 >10 个提交先 rebase 再请求 review
-- [ ] **账本有守卫**：`python tests/test_process_guards.py`（已进 L0）。HEAD 提交含修复词 + 改到宿主/桥接代码 + 没改 `docs/BUGS.md` → 失败；本机无 git 时打印 SKIP，不阻塞
+- [ ] **账本有守卫**：`python tests/test_process_guards.py`。L0 里只提醒（自动化分不清「新 bug」和「已有条目的同类修补」）；严格模式 `--strict`，或一次性安装钩子 `git config core.hooksPath .githooks` 让提交时直接挡住。本机无 git 时打印 SKIP，不阻塞
 - [ ] **冒烟结果只有两种**：`☑ 通过` / `☐ 未验证`。环境没触发（未打 quarantine、没有第二实例、没有真实服务器）一律算 `☐`，备注里写清为什么没触发
 - [ ] **文档里的命令必须整段可复制**：生成、打包、图标、导出这类步骤要给成「复制 → 粘贴 → 成功」的完整脚本；跨平台不可执行的（`iconutil`、`sips`）单独放 `scripts/` 并标注平台，禁止只写散文步骤
 

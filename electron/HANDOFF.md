@@ -32,7 +32,8 @@ Branch: `electron-migration` (main untouched)
 - PyInstaller one-directory sidecar; packaged app launches and talks to it
 - Electron builder `--dir` and zip; unsigned zip ~111 MB
 - Single instance, tray, global `Ctrl+Shift+W`
-- Host / sidecar / packaging contract tests; L0 75/75; L1 PASS
+- Host / platform / sidecar / workspace / packaging contract tests; L1 PASS
+- macOS arm64 packaging: dmg + zip, `Serapi.icns`, `.command` launcher, platform-specific profile and extension-less Mach-O sidecar; five Electron contract guards, packaged sidecar ping/version PASS on Python 3.14.10 (author's machine)
 
 ## Only remaining
 
@@ -41,6 +42,8 @@ Branch: `electron-migration` (main untouched)
 2. Validate tracking / read-only / locked documents (real write policy variants).
 3. Validate SSO popups, refresh injection, and project switching.
 4. Validate tray / close-to-tray / second-instance on a normal desktop.
+5. macOS arm64: unsigned dmg/zip first launch + Gatekeeper flow, menu-bar icon in
+   light/dark, and Developer ID signing/notarization.
 
 PyQt/Qt source is intentionally kept in this branch as the legacy fallback and
 test baseline. The packaged Electron artifact does not depend on it.
@@ -69,7 +72,18 @@ npm run dist:zip
 npm start -- --no-sandbox
 ```
 
-This machine needs `SERAPI_DISABLE_SINGLE_INSTANCE=1` for capture/dev because
+Development on macOS:
+
+```bash
+python3 -m venv .venv314
+.venv314/bin/python3 -m pip install pyinstaller
+cd electron
+npm install
+npm start               # no --no-sandbox / singleton workaround needed
+npm run dist:mac
+```
+
+This Windows machine needs `SERAPI_DISABLE_SINGLE_INSTANCE=1` for capture/dev because
 the LocalAppData singleton lock file is denied by ACLs.
 
 ## Safety

@@ -1,0 +1,17 @@
+#!/bin/sh
+# Serapi pre-commit guard: a fix that touches host/bridge code must also touch
+# docs/BUGS.md (AGENTS.md rule 4). See tests/test_process_guards.py.
+#
+# Opt-in per clone:
+#     git config core.hooksPath .githooks
+#
+# Bypass for a genuinely non-bug change:
+#     git commit --no-verify
+cd "$(git rev-parse --show-toplevel)" || exit 0
+
+PY=".venv314/Scripts/python.exe"
+[ -x "$PY" ] || PY=".venv314/bin/python3"
+[ -x "$PY" ] || PY="python3"
+[ -x "$PY" ] || PY="python"
+
+exec "$PY" tests/test_process_guards.py --staged

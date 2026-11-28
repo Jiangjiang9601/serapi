@@ -39,3 +39,25 @@
 3. 在译文某行中间放置光标，双击 TM/TB 命中插入：文本必须落在光标处，不能落到段首。
 4. 语境卡说话人显示为与其它 UI Tag 一致的小胶囊（mono 小字、浅底、边框）。
 5. 核对 Ctrl+数字编号与命中行 `1..N` 编号一致。
+
+
+## M1-M8 macOS arm64 Electron 宿主（2026-11-29，随 PR #1 合入）
+
+来源：PR #1 作者在 Apple silicon 上的结果（commit `123a803`）。合并时改动了 macOS 的
+sessionData 与单实例分支（见下），**M1-M3 需在合并后的代码上再复测一次**。
+
+| # | 操作 | 预期 | 结果 |
+|---|---|---|---|
+| M1 | `npm run dist:mac` | 产出 arm64 dmg + zip；`Serapi.app/Contents/Resources/sidecar/serapi-sidecar` 是 Mach-O arm64，无 `.exe` | ☑ 作者本机（合并前代码） |
+| M2 | 从 `dist/mac-arm64/Serapi.app` 启动 | 工作区渲染，打包 sidecar ping/version 成功，日志无真实 URL/账号/正文 | ☑ 作者本机（合并前代码） |
+| M3 | 合成 Engine fixture + `npm start` | `bridge-ready`、`ENGINE_SMOKE: ready`；profile 在 `~/Library/Application Support/Serapi`，**session 在 `…/Serapi/session`（不在 .app 内）** | ☐ 待复测（合并改动了 sessionData 路径） |
+| M4 | 首次打开 dmg/zip 解压的 `.app` | Gatekeeper 提示可控；右键 → 打开后可启动 | ☐ 未验证（作者本机构建未打 quarantine，Gatekeeper 流程未被触发） |
+| M5 | 单实例、托盘、关窗隐藏、重新打开 | 关窗隐藏后从 Dock 重新打开能唤回窗口，仍是单进程 | ☑ 作者用户真机复测（首轮不通过，修 `activate` 后通过） |
+| M6 | 官方 memoQ 登录页 → 打开测试文档 | 登录态与 cookie 持久化；刷新/软导航后 bridge 重新注入；`listRows`/`readSegment`/`tmHits` 形状正确 | ☐ 待真机验证 |
+| M7 | 保存 → 确认 → 刷新回读 | 写策略通过后才写；会话过期/跟踪修改/只读/锁定按预期拒绝；原生状态与左栏一致 | ☐ 待真机验证 |
+| M8 | 菜单栏图标在浅色/深色菜单栏下 | 图标清晰可辨；点击图标能唤回窗口 | ☐ 待真机验证（当前用彩色图标而非 Template Image，见 docs/REVIEW_PR-1.md M2/M3） |
+
+守卫：`electron/tests/platform-contract.js`（平台路径与 sidecar 命名）、`electron/tests/packaging-contract.js`
+（mac target / icon / arm64 产物名 / `.command` 启动器）、`electron/tests/host-contract.js`（宿主接线与
+`activate` 唤回）、`electron/tests/sidecar-contract.js`（sidecar 协议），外加 `tests/run_all.py --full`。
+M4-M8 未跑前不得在任何文档或 release notes 里声称通过。

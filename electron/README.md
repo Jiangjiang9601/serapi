@@ -130,6 +130,8 @@ the launcher supplies it and clears `ELECTRON_RUN_AS_NODE`.
 
 ## Build
 
+Windows:
+
 ```powershell
 npm install
 npm run build:sidecar   # one-directory Python sidecar (requires .venv314 + pyinstaller)
@@ -137,18 +139,92 @@ npm run dist:dir        # unpacked app in dist/win-unpacked
 npm run dist:zip        # unsigned distributable zip
 ```
 
+macOS (arm64, built and smoke-tested on Apple silicon):
+
+```bash
+python3 -m venv .venv314          # repo-root venv; .venv314/bin/python3 is auto-detected
+.venv314/bin/python3 -m pip install pyinstaller
+cd electron
+npm install
+npm run dist:mac:dir   # unpacked dist/mac-arm64/Serapi.app
+npm run dist:mac       # dist/Serapi-<version>-arm64-mac.dmg + .zip
+```
+
+To start the unpacked app from Finder, double-click the repository-root
+`start-serapi.command` (already `chmod +x`). For source development, `npm start`
+works on macOS without `--no-sandbox` or `SERAPI_DISABLE_SINGLE_INSTANCE=1`.
+
+The sidecar binary is platform-specific: `serapi-sidecar.exe` on Windows,
+extension-less Mach-O on macOS. PyInstaller data paths use the host platform
+separator. macOS builds are unsigned (no Developer ID certificate); Gatekeeper
+requires right-click → Open on first launch of the zip/dmg build.
+
 Packaged layout:
 
 ```text
 resources/
 ├─ app/                    bridge scripts + page_rules
 ├─ sidecar/                one-directory Python sidecar
-│  └─ serapi-sidecar.exe
+│  └─ serapi-sidecar(.exe)
 └─ app.asar                workspace/engine/main/preload
 ```
 
-The NSIS portable target is currently blocked on this machine by an NSIS mmap
+### Icon assets
+
+There is one Serapi mark: `workspace/icon-a.svg` (the same file the in-app brand
+and the design prototype use). Everything else is derived from it, so the Dock
+icon, the menu bar icon and the brand inside the window cannot drift apart:
+
+| file | derived from | used by |
+|---|---|---|
+| `assets/Serapi.icns` | `icon-a.svg` at 16…1024 | macOS bundle icon (`build.mac.icon`) |
+| `assets/tray-mac-22.png`, `tray-mac-44.png` | same, at 22 and 44 px | macOS status item |
+| `assets/icon-32.png`, `icon-64.png`, `icon-256.png` | upstream raster set | Windows tray + Windows packaging |
+
+Regenerating the macOS icons after an artwork change (macOS only: `iconutil`):
+
+```bash
+bash electron/scripts/build-icons.sh
+```
+
+The script renders `icon-a.svg` at every size the .icns needs, builds
+`Serapi.iconset`, converts it with `iconutil`, and re-exports the 22/44 px status
+item. It exists so this step stays reproducible: when it was prose, the honest
+failure mode was a third artwork set appearing in a later PR.
+
+Do not add a second artwork set: the earlier macOS bundle icon was a different
+design, and having two identities in one binary is what made the tray and the
+Dock icon disagree.
+
+Note: Electron docs ask for a *Template Image* for the macOS status item
+(`…Template.png` + `…Template@2x.png`, 144 dpi) so the OS can invert it for the
+light/dark menu bar. The current tray assets are the colored mark; switching them
+to a derived silhouette is tracked in `docs/REVIEW_PR-1.md` M2 and
+`docs/SMOKE.md` M8 (needs a real desktop to judge).
+
+The Windows NSIS portable target is currently blocked by an NSIS mmap
 failure; use the zip target for now.
+
+## Profile locations
+
+`electron/platform-paths.js` picks the per-user data directory per platform
+and `tests/platform-contract.js` guards the mapping:
+
+- Windows: `%LOCALAPPDATA%\Serapi` (roaming AppData is rejected by Chromium's
+  network sandbox on the development machine)
+- macOS: `~/Library/Application Support/Serapi`
+- Linux: `$XDG_CONFIG_HOME/Serapi` or `~/.config/Serapi`
+
+The Chromium session/cookie directory (`app.setPath('sessionData', …)`) follows
+the same split but is not the same directory:
+
+- Windows: `SerapiSession` next to the executable (the LocalAppData profile can be
+  ACL-denied there, and the install directory stays writable across upgrades)
+- macOS/Linux: `<userData>/session`, i.e. `~/Library/Application Support/Serapi/session`.
+  Never inside `Serapi.app`: writing into the bundle breaks its signature and the
+  session is lost on the next upgrade.
+
+`SERAPI_SESSION_DIR` overrides the session directory for tests.
 
 ## Host shell
 
@@ -168,23 +244,21 @@ failure; use the zip target for now.
 
 A synthetic page verifies the injection pipeline without a memoQ server:
 
-```powershell
-$env:SERAPI_ENGINE_FIXTURE="1"
-$env:SERAPI_ENGINE_SHOW="1"
-$env:SERAPI_CAPTURE="preview-electron.png"
-$env:SERAPI_CAPTURE_ENGINE="preview-engine-fixture.png"
-npm start -- --no-sandbox
+```bash
+SERAPI_ENGINE_FIXTURE=1 SERAPI_ENGINE_SHOW=1 SERAPI_ENGINE_SMOKE=1 \
+SERAPI_SMOKE_EXIT=1 SERAPI_CAPTURE=preview-electron.png npm start
 ```
 
-Expected main-process log: `[serapi] engine event: bridge-ready`.
-Screenshot: `preview-engine-fixture.png`.
+Expected main-process log: `[serapi] engine event: bridge-ready` and
+`ENGINE_SMOKE: ready`. On the Windows dev machine append `--no-sandbox`;
+macOS does not need it.
 
 The fixture contains no project data, credentials or real server URL.
 
 ## Not done yet
 
 - Real memoQ login/project navigation and cookie persistence verification.
-- Reverse bridge channel (main/Python calling `window.__md.api.*`).
 - SSO popups, downloads, certificate errors and proxy parity.
-- Python sidecar and actual data wiring.
+- macOS tray / second-instance / close-to-tray interaction on a real desktop.
+- Signed macOS builds (dmg/zip are unsigned; no auto-update path yet).
 - PyQt removal.

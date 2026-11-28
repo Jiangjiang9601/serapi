@@ -285,7 +285,7 @@ M5 的「关窗后重开窗口不回来」是明确的真机 bug，PR 修了、�
 
 > **落地情况（2026-11-29）**：6.1–6.7 已全部落进仓库，不再是建议：
 > `tests/test_platform_guards.py`（6.2 + 6.7）、`tests/platform_guard_allowlist.json`（存量欠账，只减不增）、
-> `tests/test_process_guards.py`（6.4，`--selftest` 可离线自证）、`tests/run_all.py` 的 `FAST_PY`（两条守卫进 L0）、
+> `tests/test_process_guards.py`（6.4，`--selftest` 可离线自证；L0 里只提醒，严格模式 `--strict`，`.githooks/pre-commit` 可在提交时阻断）、`tests/run_all.py` 的 `FAST_PY`（两条守卫进 L0）、
 > `.github/pull_request_template.md`（6.1）、`docs/AGENT_CHECKLIST.md` 第 7/8 节（6.3 / 6.5 / 6.6 / 6.7）、
 > `docs/SMOKE.md` 结果口径（6.5）、`docs/BUGS.md` 说明（6.4）。
 

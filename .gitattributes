@@ -1,0 +1,6 @@
+# Keep shell entry points LF + executable across checkouts. Windows has
+# core.autocrlf=true, and a CRLF bash script fails on macOS with
+# "bad interpreter: /bin/bash^M".
+*.sh        text eol=lf
+*.command   text eol=lf
+.githooks/* text eol=lf
