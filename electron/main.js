@@ -56,20 +56,40 @@ app.setPath('userData', USER_DATA_PATH);
 // not use the exe directory: process.execPath sits inside Serapi.app, so writing
 // there breaks the bundle signature and loses the session on upgrade. Keep an
 // env override for testing; otherwise probe the platform directory.
-function chooseSessionDataDir() {
-  const override = String(process.env.SERAPI_SESSION_DIR || '').trim();
-  const candidate = override
-    ? path.resolve(override)
-    : (process.platform === 'win32'
-      ? path.join(path.dirname(process.execPath), 'SerapiSession')
-      : path.join(USER_DATA_PATH, 'session'));
+function isWritableDir(candidate) {
   try {
     fs.mkdirSync(candidate, { recursive: true });
     const probe = path.join(candidate, '.write-probe');
     fs.writeFileSync(probe, 'ok');
     fs.unlinkSync(probe);
-    return candidate;
-  } catch (_) { return ''; }
+    return true;
+  } catch (_) { return false; }
+}
+
+function chooseSessionDataDir() {
+  const override = String(process.env.SERAPI_SESSION_DIR || '').trim();
+  if (override) {
+    const resolved = path.resolve(override);
+    return isWritableDir(resolved) ? resolved : '';
+  }
+  // Never put the Chromium profile under process.execPath: on Windows dev that
+  // is node_modules/electron/dist, so builds copied SerapiSession into the
+  // package and failed on locked Cookies-journal files. Prefer the real user
+  // profile first, then app-data/Documents fallbacks; exe-local is only a last
+  // resort for portable builds.
+  const candidates = process.platform === 'win32'
+    ? [
+      path.join(USER_DATA_PATH, 'session'),
+      path.join(String(process.env.APPDATA || ''), 'Serapi', 'session'),
+      path.join(os.homedir(), 'Documents', 'Serapi', 'session'),
+      path.join(path.dirname(process.execPath), 'SerapiSession'),
+    ]
+    : [path.join(USER_DATA_PATH, 'session')];
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    if (isWritableDir(candidate)) return candidate;
+  }
+  return '';
 }
 const sessionDataDir = chooseSessionDataDir();
 if (sessionDataDir) {

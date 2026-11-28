@@ -218,3 +218,12 @@ M4 的前置状态（贡献者 2026-11-29 实测）：bundle 未封装签名，�
 3. 在两个 tab 分别确认/编辑段落后再切换，确认状态互不覆盖。
 4. Ctrl+W 关闭当前 tab，应切到相邻 tab；Esc 收起 Engine，工作区保持当前段。
 5. 关闭最后一个 tab 应被拒绝，至少保留一个 Engine 页面。
+
+
+## E27 打包后启动冒烟（2026-11-29）
+
+1. `cd electron && npm run dist:dir`；打包后 `dist/win-unpacked/resources/app.asar` 存在且不含 `SerapiSession`。
+2. 从 `dist/win-unpacked` 运行 `run-serapi.cmd`（内部 `--no-sandbox`）：工作区、Engine tab 条、sidecar 均启动。
+3. 检查 `%LOCALAPPDATA%\Serapi\session` 或回退目录出现，且 `electron/node_modules/electron/dist` 不再被写入新 profile。
+4. 打包版登录一次，退出后从 `run-serapi.cmd` 重开：应保持登录；删除 profile 目录后回到登录页。
+5. 打包版打开长文档：段列表、过滤、Tag 页、TM/TB 命中与源码版一致。
