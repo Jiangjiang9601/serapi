@@ -1017,6 +1017,63 @@ function tbDetailHtml(h) {
   return html;
 }
 
+function diffTokens(text) {
+  const value = String(text || "");
+  if (!value) return [];
+  try {
+    if (typeof Intl !== "undefined" && Intl.Segmenter) {
+      const segmenter = new Intl.Segmenter("ja", { granularity: "word" });
+      const parts = Array.from(segmenter.segment(value), (item) => item.segment);
+      if (parts.length <= 220) return parts;
+    }
+  } catch (_) {}
+  return Array.from(value);
+}
+
+function lcsDiff(a, b) {
+  const n = a.length;
+  const m = b.length;
+  const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const ops = [];
+  let i = 0;
+  let j = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) { ops.push({ t: "equal", v: a[i] }); i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) { ops.push({ t: "del", v: a[i] }); i++; }
+    else { ops.push({ t: "add", v: b[j] }); j++; }
+  }
+  while (i < n) { ops.push({ t: "del", v: a[i++] }); }
+  while (j < m) { ops.push({ t: "add", v: b[j++] }); }
+  return ops;
+}
+
+function tmDiffHtml(hit) {
+  const seg = segments[state.current];
+  if (!seg || !hit || hit.type !== "TM") return "";
+  const current = String(seg.src || "");
+  const candidate = String(hit.src || "");
+  if (!current || !candidate) return "";
+  const ops = lcsDiff(diffTokens(current), diffTokens(candidate));
+  if (!ops.some((op) => op.t !== "equal")) {
+    return `<div class="tm-diff"><div class="tm-diff-head"><b>原文差异</b><span>与当前原文一致</span></div></div>`;
+  }
+  const currentHtml = ops.filter((op) => op.t !== "add").map((op) =>
+    op.t === "del" ? `<span class="diff-add">${esc(op.v)}</span>` : `<span class="diff-equal">${esc(op.v)}</span>`).join("");
+  const candidateHtml = ops.filter((op) => op.t !== "del").map((op) =>
+    op.t === "add" ? `<span class="diff-del">${esc(op.v)}</span>` : `<span class="diff-equal">${esc(op.v)}</span>`).join("");
+  return `<div class="tm-diff">
+    <div class="tm-diff-head"><b>原文差异</b><span>当前 vs TM</span></div>
+    <div class="diff-line"><b>当前</b>${currentHtml || "—"}</div>
+    <div class="diff-line"><b>TM</b>${candidateHtml || "—"}</div>
+    <div class="diff-legend"><span class="diff-add">当前独有</span><span class="diff-del">TM 独有</span></div>
+  </div>`;
+}
+
 function renderHitDetail() {
   const h = hits[state.selectedHit];
   if (!h) { $("#hitDetail").innerHTML = ""; return; }
@@ -1025,6 +1082,7 @@ function renderHitDetail() {
   $("#hitDetail").innerHTML = `<div class="detail-title"><span class="detail-rate">${h.type === "TB" ? "TB" : (h.type === "AR" ? "AR" : h.rate)}</span><span>${typeLabel}</span></div>
     <div class="detail-meta">${esc(h.meta)}</div>
     <div class="detail-segments"><div><span>原文</span><p>${esc(h.src)}</p></div><div><span>译文</span><p>${esc(h.tgt)}</p></div></div>
+    ${h.type === "TM" ? tmDiffHtml(h) : ""}
     ${detail}
     <div class="detail-actions"><b>双击插入</b><span>·</span><span>Ctrl+数字快捷插入</span>${h.type === "TB" && h.tbGuid && h.entryId ? `<span class="spacer"></span><span>右键编辑/删除</span>` : ""}</div>`;
   if (h.type === "TB" && h.tbGuid && h.entryId) requestTbDetail(h);

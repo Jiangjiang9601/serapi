@@ -924,3 +924,16 @@ body.dark .confirm-card { background: #202425; border-color: rgba(255,255,255,.1
   background-color: rgba(47, 111, 214, .18);
   text-decoration: underline 1px rgba(47, 111, 214, .55);
 }
+
+
+/* TM source diff in the right rail */
+.tm-diff { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--line-soft); }
+.tm-diff-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.tm-diff-head b { color: var(--body); font-size: 10px; }
+.tm-diff-head span { color: var(--faint); font-size: 8px; }
+.diff-line { color: var(--muted); font-size: 9.5px; line-height: 1.65; margin-top: 2px; overflow-wrap: anywhere; }
+.diff-line b { display: inline-block; width: 30px; color: var(--faint); font: 600 8px var(--mono); }
+.diff-equal { color: var(--body); }
+.diff-add { color: #1e6645; background: #dff1e4; border-radius: 2px; }
+.diff-del { color: #963933; background: #f8e1df; border-radius: 2px; text-decoration: line-through; }
+.diff-legend { display: flex; gap: 8px; margin-top: 4px; font-size: 8px; color: var(--faint); }

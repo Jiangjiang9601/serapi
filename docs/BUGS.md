@@ -86,3 +86,5 @@
 | 浏览器用户名密码可登录，Serapi Engine 返回 400 | 兼容性/会话：Electron Chromium 124、旧 UA、旧 CSRF 缓存 | `electron/main.js` UA Chrome/158；Engine 缓存/CSRF 清理后待真机登录验证 |
 
 | Serapi 登录 400 | 兼容性/会话：旧 UA + 旧 CSRF/缓存 | 已换 Chrome/158 UA 并清理 Engine 缓存/CSRF；真机用户名密码登录成功（2026-11-29） |
+
+| 删除术语提示 `missing api` | 集成缺口：termDeleteReq 只加到 allowlist，未暴露到 window.__md.api | `workspace-contract` 断言 termDeleteReq；重启后 Engine API 类型为 function |

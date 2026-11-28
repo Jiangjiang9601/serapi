@@ -576,9 +576,8 @@
     window.__md.api.termDetailReq = function (req, params) {
       return newTermsApi().termDetail(req, params);
     };
-    window.__md.api.termEditReq = function (req, params) {
-      return newTermsApi().termEdit(req, params);
-    };
+    window.__md.api.termEditReq = function (req, params) { return newTermsApi().termEdit(req, params); };
+    window.__md.api.termDeleteReq = function (req, params) { return newTermsAdd().termDeleteReq(req, params); };
 
     /* ---- Ctrl+Q 快速添加术语 ----
        与 Ctrl+E 不同：不打开编辑浮层，直接复用旧 QTermService：

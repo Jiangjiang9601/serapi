@@ -35,6 +35,8 @@ assert.ok(app.includes('moveTargetCaret'), 'arrow keys navigate target lines');
 assert.ok(app.includes('tbShowLanguages'), 'TB detail display settings present');
 assert.ok(app.includes('qaRulesEdit'), 'QA rules open in a dedicated editor window');
 assert.ok(app.includes('termHighlightTerms'), 'TB terms highlight source and target');
+assert.ok(app.includes('tmDiffHtml'), 'TM detail shows source diff');
+assert.ok(app.includes('termDeleteReq'), 'term delete API is wired');
 assert.ok(app.includes('appConfirm'), 'destructive actions use in-app confirmation');
 assert.ok(app.includes('hitsLoadSeq'), 'stale hit responses are ignored');
 assert.ok(app.includes('moveTargetCaret'), 'arrow keys only navigate editor lines');
