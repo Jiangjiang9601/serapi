@@ -1461,6 +1461,8 @@ function localPersonalLookup(word) {
 let dictTimer = null;
 
 async function lookupSelectedWord(word) {
+  const lookupText = String(word || "").trim();
+  if (lookupText) rememberAssetQuery(lookupText);
   const host = window.serapiHost;
   const section = document.querySelector("#dictSection");
   if (!host || !host.sidecar || !section) return;
@@ -1820,6 +1822,37 @@ function deleteTagRule(key, index) {
   renderTagRulesEditor();
 }
 
+const ASSET_HISTORY_KEY = "serapi:assetHistory";
+
+function readAssetHistory() {
+  try {
+    const data = JSON.parse(localStorage.getItem(ASSET_HISTORY_KEY) || "[]");
+    return Array.isArray(data) ? data.filter((x) => typeof x === "string" && x.trim()).slice(0, 20) : [];
+  } catch (_) { return []; }
+}
+
+function rememberAssetQuery(word) {
+  const text = String(word || "").trim();
+  if (!text) return;
+  const next = [text, ...readAssetHistory().filter((item) => item !== text)].slice(0, 20);
+  try { localStorage.setItem(ASSET_HISTORY_KEY, JSON.stringify(next)); } catch (_) {}
+  renderAssetHistory();
+}
+
+function renderAssetHistory() {
+  const host = document.querySelector("#assetsHistory");
+  if (!host) return;
+  const items = readAssetHistory();
+  host.hidden = !items.length;
+  host.innerHTML = items.map((word) => `<button type="button" data-history-word="${esc(word)}">${esc(word)}</button>`).join("");
+  host.querySelectorAll("[data-history-word]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const search = document.querySelector("#assetsSearch");
+      if (search) { search.value = btn.dataset.historyWord; renderAssetsPanel(); search.focus(); }
+    });
+  });
+}
+
 let selectedAssetIndex = -1;
 let assetEditTerm = null;
 
@@ -1887,6 +1920,7 @@ function openAssetsPanel() {
   if (!overlay) return;
   selectedAssetIndex = -1;
   overlay.hidden = false;
+  renderAssetHistory();
   renderAssetsPanel();
   document.querySelector("#assetsSearch").focus();
 }

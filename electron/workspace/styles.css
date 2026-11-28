@@ -784,3 +784,11 @@ body::before {
   background-image: var(--window-bg-image, none);
   background-size: cover; background-position: center; opacity: .16;
 }
+
+
+.assets-history { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 24px 10px; }
+.assets-history button {
+  border: 1px solid var(--line); border-radius: 999px; background: transparent;
+  color: var(--muted); font-size: 10px; padding: 3px 8px; cursor: pointer;
+}
+.assets-history button:hover { color: var(--jade); border-color: var(--jade); }
