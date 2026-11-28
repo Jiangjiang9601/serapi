@@ -99,7 +99,9 @@ async function loadEngineSnapshot() {
             project: { name: "memoQ", file: "", languages: "", progress: null },
           });
           if (normalized && normalized.ok && normalized.result) {
-            return applySnapshot(normalized.result);
+            const applied = applySnapshot(normalized.result);
+            if (applied && host.hideEngine) host.hideEngine();
+            return applied;
           }
         }
       }
@@ -497,6 +499,8 @@ async function refreshWorkspaceFromEngine() {
         updateDataSource();
         loadSegmentDetail(state.current);
         engineRefreshTries = 0;
+        if (host.hideEngine) host.hideEngine();
+        toast(`memoQ 文档已就绪：${segments.length} 段`);
         return true;
       }
     }
@@ -510,6 +514,22 @@ async function refreshWorkspaceFromEngine() {
     engineRefreshTimer = setTimeout(refreshWorkspaceFromEngine, 3000);
   }
   return false;
+}
+
+let engineDataPollTimer = null;
+
+async function pollEngineForRealRows() {
+  if (workspaceSource === "engine-listRows") return;
+  const host = window.serapiHost;
+  if (!host || !host.info) return;
+  try {
+    const info = await host.info();
+    if (info && info.engineVisible) {
+      const ok = await refreshWorkspaceFromEngine();
+      if (ok) return;
+    }
+  } catch (_) {}
+  engineDataPollTimer = setTimeout(pollEngineForRealRows, 3000);
 }
 
 function initEngineEvents() {
@@ -902,6 +922,7 @@ async function bootWorkspace() {
   initSettings();
   initEngineEvents();
   scheduleEngineRefresh(2500);
+  pollEngineForRealRows();
   initDictionarySelection();
   loadSegmentDetail(state.current);
 }
