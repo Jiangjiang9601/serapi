@@ -2999,6 +2999,7 @@ const filterText = document.querySelector("#filterText");
 const filterRegex = document.querySelector("#filterRegex");
 const filterDirection = document.querySelector("#filterDirection");
 let nativeFilterTimer = null;
+let nativeFilterSeq = 0;
 
 function setNativeFilterInfo(text) {
   const el = document.querySelector("#filterInfo");
@@ -3024,18 +3025,54 @@ async function refreshAfterNativeFilter() {
   await syncNativeFilterInfo();
 }
 
+// filterReq/clearFilterReq are asynchronous and return {pending:true} before
+// memoQ's grid has settled. Poll listRows until the native filtered flag flips,
+// then refresh the workspace, instead of racing a fixed timer.
+async function waitNativeFilterState(expectFiltered, seq) {
+  const host = window.serapiHost;
+  if (!host || !host.invokeEngineApi) return false;
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    if (seq !== nativeFilterSeq) return false;
+    try {
+      const listed = await host.invokeEngineApi("listRows", []);
+      const value = (listed && listed.value) || {};
+      if (value.ok && !!value.filtered === !!expectFiltered
+          && (!expectFiltered || Number.isFinite(Number(value.total)))) {
+        const total = Number(value.total);
+        if (expectFiltered) {
+          setNativeFilterInfo(`memoQ 筛选：${Number.isFinite(total) ? total.toLocaleString() : "…"} 段`);
+          if (!total) { toast("memoQ 筛选：没有匹配段"); return true; }
+        } else {
+          setNativeFilterInfo("");
+        }
+        await refreshWorkspaceFromEngine();
+        if (expectFiltered) {
+          const refreshed = await host.invokeEngineApi("listRows", []);
+          const rv = (refreshed && refreshed.value) || {};
+          const finalTotal = Number(rv.total);
+          if (Number.isFinite(finalTotal)) setNativeFilterInfo(`memoQ 筛选：${finalTotal.toLocaleString()} 段`);
+        }
+        return true;
+      }
+    } catch (_) {}
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  return false;
+}
+
 function scheduleNativeFilter() {
   clearTimeout(nativeFilterTimer);
+  const seq = ++nativeFilterSeq;
   nativeFilterTimer = setTimeout(async () => {
     const host = window.serapiHost;
     if (!host || !host.invokeEngineApi || workspaceSource !== "engine-listRows") return;
+    if (seq !== nativeFilterSeq) return;
     const query = String(state.filterText || "").trim();
     const direction = state.filterDirection === "target" ? "target" : "source";
     try {
       if (!query) {
         await host.invokeEngineApi("clearFilterReq", []);
-        setNativeFilterInfo("");
-        setTimeout(() => { refreshAfterNativeFilter().catch(() => {}); }, 500);
+        await waitNativeFilterState(false, seq);
         return;
       }
       const reply = await host.invokeEngineApi("filterReq", [
@@ -3045,7 +3082,7 @@ function scheduleNativeFilter() {
         !!state.filterRegex,
       ]);
       if (!reply || !reply.ok) toast("memoQ 过滤失败：" + String(reply && (reply.error || reply.value && reply.value.err) || "unknown"));
-      setTimeout(() => { refreshAfterNativeFilter().catch(() => {}); }, 700);
+      await waitNativeFilterState(true, seq);
     } catch (err) {
       toast("memoQ 过滤失败：" + String(err && err.message || err));
     }

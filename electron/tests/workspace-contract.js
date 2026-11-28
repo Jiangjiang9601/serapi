@@ -47,6 +47,8 @@ assert.ok(allow.methods.includes('refreshRowCacheByRow'), 'status refresh can by
 assert.ok(app.includes('已确认第'), 'Ctrl+Enter confirm jumps to the next unlocked row');
 assert.ok(app.includes('hit-filter-count'), 'TM/TB/AR filter counts rendered');
 assert.ok(app.includes('function syncNativeFilterInfo'), 'native filter count refreshes the filter bar');
+assert.ok(app.includes('function waitNativeFilterState'), 'native filter waits for memoQ to settle before refreshing');
+assert.ok(app.includes('nativeFilterSeq'), 'native filter drops stale async results');
 assert.ok(app.includes('function refreshAfterNativeFilter'), 'native filter refreshes rows after filtering');
 assert.ok(html.includes('filterInfo'), 'filter bar has a native filter count slot');
 assert.ok(app.includes('host.projectInfo'), 'page header prefers real project metadata');
