@@ -1259,9 +1259,13 @@ app.whenReady().then(async () => {
   // QWebEngineProfile used by the current PyQt app. It will be shared by the
   // workspace and the memoQ engine View.
   const profile = session.fromPartition('persist:serapi');
+  // Keep the UA consistent with the actual Chromium build. A spoofed version
+  // mismatch (UA 158 vs Chromium 156 client hints) makes memoQ reject login.
+  const chromiumVersion = String(process.versions.chrome || '').trim();
+  const chromeUa = chromiumVersion || '158.0.0.0';
   profile.setUserAgent(
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
-    + '(KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'
+    + '(KHTML, like Gecko) Chrome/' + chromeUa + ' Safari/537.36'
   );
   await restoreSessionCookies(profile);
   try { profile.cookies.on('changed', () => scheduleCookieSave(profile)); } catch (_) {}
