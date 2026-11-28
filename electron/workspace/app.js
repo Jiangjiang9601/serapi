@@ -1734,13 +1734,23 @@ async function loadHitsForSegment(seg, index) {
     const started = await host.invokeEngineApi("tmHitsReq", [seg.no]);
     if (!started || !started.ok) return;
     let raw = null;
-    for (let attempt = 0; attempt < 10; attempt++) {
-      await new Promise((resolve) => setTimeout(resolve, 120));
-      const polled = await host.invokeEngineApi("tmHitsPoll", []);
-      if (!polled || !polled.ok || !polled.value) continue;
-      raw = polled.value;
-      const status = typeof raw === "string" ? (() => { try { return JSON.parse(raw).status; } catch (_) { return ""; } })() : raw.status;
-      if (status === "done") break;
+    // memoQ can take several seconds on a cold row / long document. The old
+    // 1.2s budget left the hit pane permanently empty even though the endpoint
+    // did return results later. Poll up to 6s, then retry the request once.
+    for (let round = 0; round < 2 && !raw; round += 1) {
+      if (round) {
+        const retried = await host.invokeEngineApi("tmHitsReq", [seg.no]);
+        if (!retried || !retried.ok) return;
+      }
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 180));
+        const polled = await host.invokeEngineApi("tmHitsPoll", []);
+        if (!polled || !polled.ok || !polled.value) continue;
+        const candidate = polled.value;
+        const status = typeof candidate === "string" ? (() => { try { return JSON.parse(candidate).status; } catch (_) { return ""; } })() : candidate.status;
+        if (status === "done") { raw = candidate; break; }
+        if (status === "error" || status === "failed") return;
+      }
     }
     if (!raw) return;
     const normalized = await host.sidecar.call("workspace.normalize_hits", { raw });
