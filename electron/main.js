@@ -130,7 +130,6 @@ function acquireInstancePipe() {
 
 const PRELOAD = path.join(__dirname, 'preload.js');
 const WORKSPACE_ENTRY = path.join(__dirname, 'workspace', 'index.html');
-const ENGINE_ENTRY = path.join(__dirname, 'engine', 'placeholder.html');
 const ENGINE_FIXTURE = path.join(__dirname, 'engine', 'fixture.html');
 const ENGINE_FIXTURE_API = path.join(__dirname, 'engine', 'fixture-api.html');
 const APP_DIR = app.isPackaged ? path.join(process.resourcesPath, 'app') : path.join(__dirname, '..', 'app');
@@ -218,7 +217,7 @@ function createViews() {
   if (ENGINE_URL) {
     engine.webContents.loadURL(ENGINE_URL);
   } else {
-    engine.webContents.loadFile(ENGINE_FIXTURE_API_MODE ? ENGINE_FIXTURE_API : (ENGINE_FIXTURE_MODE ? ENGINE_FIXTURE : ENGINE_ENTRY));
+    engine.webContents.loadFile(ENGINE_FIXTURE_API_MODE ? ENGINE_FIXTURE_API : (ENGINE_FIXTURE_MODE ? ENGINE_FIXTURE : path.join(__dirname, 'engine', 'blank.html')));
   }
   engine.webContents.on('did-finish-load', () => { engineLastLoadOk = true; maybeFinishSmoke(); });
   engine.webContents.on('did-fail-load', (_e, code, desc) => {
