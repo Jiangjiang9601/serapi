@@ -84,3 +84,14 @@
 4. 真实 SSO、Cookie 稳定存储、签名与安装器。
 
 > 注：Tag 内联位置、语境角色字号、speaker 聚合、拒绝/复制/过滤栏都已在源码实现，尚未打包；按当前“高频更新阶段只跑源码”的要求，不在本轮反复出包。
+
+
+## 源码冒烟
+
+开发窗口带 `SERAPI_REMOTE_DEBUG=9224` 启动后运行：
+
+```powershell
+npm run smoke:source
+```
+
+覆盖：实时段、header 语言、Tag 构建器、设置/更新、术语库读取、过滤、AR、资产历史、Engine bridge、Engine tab 条。

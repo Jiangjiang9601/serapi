@@ -12,7 +12,8 @@
     "dist:dir": "electron-builder --dir",
     "dist": "electron-builder --win portable",
     "dist:zip": "electron-builder --win zip",
-    "dist:installer": "electron-builder --win nsis"
+    "dist:installer": "electron-builder --win nsis",
+    "smoke:source": "node tests/source-smoke.js"
   },
   "devDependencies": {
     "electron": "30.5.1",
