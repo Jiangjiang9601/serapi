@@ -22,6 +22,8 @@ assert.equal(pkg.devDependencies.electron, '30.5.1', 'Electron version is pinned
 assert.ok(fs.existsSync(path.join(root, 'engine', 'placeholder.html')), 'engine placeholder exists');
 
 assert.match(main, /BrowserWindow/, 'main creates a BrowserWindow');
+assert.match(main, /installSafeConsole/, 'main has an EPIPE-safe console wrapper');
+assert.match(main, /process\.stdout\.on\('error'/, 'main swallows broken stdout pipe errors');
 assert.match(main, /BrowserView/, 'main creates BrowserViews');
 assert.match(main, /engine:show/, 'main exposes engine:show IPC');
 assert.match(main, /engine:hide/, 'main exposes engine:hide IPC');

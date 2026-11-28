@@ -4,6 +4,17 @@
 // memoQ URL and inject the existing bridge.
 
 const { app, BrowserWindow, BrowserView, ipcMain, session, Tray, Menu, nativeImage, globalShortcut, dialog, shell } = require('electron');
+function installSafeConsole() {
+  for (const level of ['log', 'info', 'warn', 'error', 'debug']) {
+    const original = console[level] ? console[level].bind(console) : () => {};
+    console[level] = (...args) => {
+      try { original(...args); } catch (_) {}
+    };
+  }
+  try { process.stdout.on('error', () => {}); } catch (_) {}
+  try { process.stderr.on('error', () => {}); } catch (_) {}
+}
+installSafeConsole();
 const { buildBundle } = require('./bridge-inject');
 const { SidecarClient } = require('./sidecar-client');
 const ENGINE_API = require('./engine-api-allowlist.json').methods;
