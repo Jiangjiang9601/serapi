@@ -1261,7 +1261,7 @@ app.whenReady().then(async () => {
   const profile = session.fromPartition('persist:serapi');
   profile.setUserAgent(
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
-    + '(KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36'
+    + '(KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'
   );
   await restoreSessionCookies(profile);
   try { profile.cookies.on('changed', () => scheduleCookieSave(profile)); } catch (_) {}

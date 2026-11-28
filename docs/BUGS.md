@@ -82,3 +82,5 @@
 | 删除术语用原生 window.confirm | UI 一致性 | `#confirmOverlay` 项目内弹窗；`docs/SMOKE.md` E14 |
 | 原文/译文无 TB 术语高亮 | 功能缺口 | CSS Custom Highlight API；`docs/SMOKE.md` E14 |
 | ↑/↓ 在单行段会切换段 | 交互错误 | `moveTargetCaret` 只做编辑框行导航；`docs/SMOKE.md` E14 |
+
+| 浏览器用户名密码可登录，Serapi Engine 返回 400 | 兼容性/会话：Electron Chromium 124、旧 UA、旧 CSRF 缓存 | `electron/main.js` UA Chrome/158；Engine 缓存/CSRF 清理后待真机登录验证 |
