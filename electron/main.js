@@ -39,6 +39,10 @@ app.disableHardwareAcceleration();
 let win = null;
 let workspace = null;
 let engine = null;
+let tabStrip = null;
+const engineTabs = [];
+let activeTabId = '';
+let engineTabSeq = 0;
 let engineVisible = false;
 let autoReturnArmed = true;
 let engineAutoClose = true;
@@ -130,6 +134,9 @@ function acquireInstancePipe() {
 }
 
 const PRELOAD = path.join(__dirname, 'preload.js');
+const TABSTRIP_PRELOAD = path.join(__dirname, 'tabstrip-preload.js');
+const TABSTRIP_ENTRY = path.join(__dirname, 'tabstrip', 'index.html');
+const TABSTRIP_HEIGHT = 36;
 const WORKSPACE_ENTRY = path.join(__dirname, 'workspace', 'index.html');
 const ENGINE_FIXTURE = path.join(__dirname, 'engine', 'fixture.html');
 const ENGINE_FIXTURE_API = path.join(__dirname, 'engine', 'fixture-api.html');
@@ -184,7 +191,83 @@ function resizeViews() {
   if (!win || win.isDestroyed()) return;
   const bounds = viewBounds();
   if (workspace) workspace.setBounds(bounds);
-  if (engine) engine.setBounds(engineVisible ? bounds : { x: -10000, y: -10000, width: 1, height: 1 });
+  if (tabStrip) tabStrip.setBounds(engineVisible ? tabStripBounds() : { x: -10000, y: -10000, width: 1, height: 1 });
+  if (engine) engine.setBounds(engineVisible ? engineAreaBounds() : { x: -10000, y: -10000, width: 1, height: 1 });
+}
+
+function activeEngineTab() {
+  return engineTabs.find((tab) => tab.id === activeTabId) || null;
+}
+
+function tabPayload() {
+  return {
+    active: activeTabId,
+    tabs: engineTabs.map((tab) => ({ id: tab.id, title: tab.title || 'memoQ', url: tab.url || '' })),
+  };
+}
+
+function broadcastTabs() {
+  if (!tabStrip || tabStrip.webContents.isDestroyed()) return;
+  try { tabStrip.webContents.send('tabs:updated', tabPayload()); } catch (_) {}
+}
+
+function addEngineTab(url, title, activate) {
+  engineTabSeq += 1;
+  const tab = { id: 'tab-' + engineTabSeq, url: String(url || ''), title: String(title || 'memoQ') };
+  engineTabs.push(tab);
+  if (activate !== false) activeTabId = tab.id;
+  broadcastTabs();
+  return tab;
+}
+
+function activateEngineTab(id) {
+  const tab = engineTabs.find((item) => item.id === id);
+  if (!tab || !engine) return false;
+  activeTabId = tab.id;
+  if (tab.url) {
+    engine.webContents.loadURL(tab.url).catch(() => {});
+  }
+  broadcastTabs();
+  return true;
+}
+
+function closeEngineTab(id) {
+  const index = engineTabs.findIndex((item) => item.id === id);
+  if (index < 0) return false;
+  if (engineTabs.length <= 1) return false;
+  engineTabs.splice(index, 1);
+  if (activeTabId === id) {
+    const next = engineTabs[Math.max(0, index - 1)] || engineTabs[0];
+    if (next) { activeTabId = next.id; if (next.url) engine.webContents.loadURL(next.url).catch(() => {}); }
+  }
+  broadcastTabs();
+  return true;
+}
+
+function createTabStrip() {
+  tabStrip = new BrowserView({
+    webPreferences: {
+      preload: TABSTRIP_PRELOAD,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      partition: 'persist:serapi',
+    },
+  });
+  tabStrip.setBackgroundColor('#f3f1eb');
+  tabStrip.webContents.on('did-finish-load', () => broadcastTabs());
+  tabStrip.webContents.loadFile(TABSTRIP_ENTRY);
+}
+
+function tabStripBounds() {
+  const [width] = win.getContentSize();
+  return { x: 0, y: 0, width, height: TABSTRIP_HEIGHT };
+}
+
+function engineAreaBounds() {
+  const bounds = viewBounds();
+  if (!engineVisible) return bounds;
+  return { x: 0, y: TABSTRIP_HEIGHT, width: bounds.width, height: Math.max(1, bounds.height - TABSTRIP_HEIGHT) };
 }
 
 function createViews() {
@@ -302,6 +385,16 @@ function createViews() {
     }
   });
   engine.webContents.on('did-start-navigation', () => { engineInjected = false; engineBridgeReady = false; });
+  engine.webContents.on('page-title-updated', (_event, title) => {
+    const tab = activeEngineTab();
+    if (tab && title) { tab.title = String(title).slice(0, 80); broadcastTabs(); }
+  });
+  engine.webContents.on('did-navigate', (_event, url) => {
+    const tab = activeEngineTab();
+    if (tab && /^https?:/.test(String(url || ''))) { tab.url = String(url); broadcastTabs(); }
+  });
+  addEngineTab(ENGINE_URL, 'memoQ', true);
+  createTabStrip();
   // Do not attach the engine view until needed; keeps it out of the workspace.
   resizeViews();
 }
@@ -367,12 +460,21 @@ function setEngineVisible(visible) {
   if (visible === engineVisible) return;
   engineVisible = visible;
   if (visible) {
+    if (tabStrip) {
+      try { win.addBrowserView(tabStrip); } catch (_) {}
+      tabStrip.setBounds(tabStripBounds());
+    }
     win.addBrowserView(engine);
-    engine.setBounds(viewBounds());
+    engine.setBounds(engineAreaBounds());
     engine.webContents.focus();
+    broadcastTabs();
   } else {
     engine.setBounds({ x: -10000, y: -10000, width: 1, height: 1 });
     win.removeBrowserView(engine);
+    if (tabStrip) {
+      tabStrip.setBounds({ x: -10000, y: -10000, width: 1, height: 1 });
+      try { win.removeBrowserView(tabStrip); } catch (_) {}
+    }
     workspace.webContents.focus();
   }
 }
@@ -740,6 +842,22 @@ ipcMain.handle('config:update-ui', (_event, patch) => {
   }
 });
 ipcMain.handle('engine:show', () => { autoReturnArmed = false; setEngineVisible(true); return true; });
+ipcMain.handle('tabs:list', () => tabPayload());
+ipcMain.handle('tabs:create', () => {
+  const tab = addEngineTab(engine ? engine.webContents.getURL() : '', 'memoQ', false);
+  activateEngineTab(tab.id);
+  setEngineVisible(true);
+  return tabPayload();
+});
+ipcMain.handle('tabs:activate', (_event, id) => {
+  activateEngineTab(String(id || ''));
+  setEngineVisible(true);
+  return tabPayload();
+});
+ipcMain.handle('tabs:close', (_event, id) => {
+  closeEngineTab(String(id || ''));
+  return tabPayload();
+});
 ipcMain.handle('engine:auto-close', (_event, enabled) => { engineAutoClose = enabled !== false; return true; });
 ipcMain.on('engine:bridge', (_event, payload) => {
   try {
@@ -768,8 +886,11 @@ ipcMain.handle('engine:load', (_event, rawUrl) => {
   }
   if (parsed.username || parsed.password) return { ok: false, error: 'credentials-in-url' };
   autoReturnArmed = true;
+  const active = activeEngineTab();
+  if (active) active.url = url;
   engine.webContents.loadURL(url);
   setEngineVisible(true);
+  broadcastTabs();
   return { ok: true, url };
 });
 async function invokeEngineLint(payload) {
