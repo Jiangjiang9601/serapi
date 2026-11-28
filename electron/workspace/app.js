@@ -1486,13 +1486,95 @@ async function pollEngineForRealRows() {
   engineDataPollTimer = setTimeout(pollEngineForRealRows, 3000);
 }
 
+function resetHeaderPlaceholder() {
+  const projectEl = document.querySelector(".crumb-project");
+  const fileEl = document.querySelector(".crumb-file");
+  const langEl = document.querySelector(".crumb .lang");
+  const sep = document.querySelector(".crumb svg");
+  if (projectEl) projectEl.textContent = "memoQ";
+  if (fileEl) { fileEl.textContent = ""; fileEl.style.display = "none"; }
+  if (langEl) { langEl.textContent = ""; langEl.style.display = "none"; }
+  if (sep) sep.style.display = "none";
+  refreshPageMeta();
+}
+
+let statusSyncTimer = null;
+let statusSyncInFlight = false;
+
+function scheduleStatusSync(delay) {
+  clearTimeout(statusSyncTimer);
+  statusSyncTimer = setTimeout(syncRowStatuses, delay || 1800);
+}
+
+async function syncRowStatuses() {
+  const host = window.serapiHost;
+  if (!host || !host.invokeEngineApi || !host.sidecar || statusSyncInFlight) {
+    scheduleStatusSync(2200);
+    return;
+  }
+  if (workspaceSource !== "engine-listRows") { scheduleStatusSync(2200); return; }
+  statusSyncInFlight = true;
+  try {
+    const listed = await host.invokeEngineApi("listRows", []);
+    if (listed && listed.ok && listed.value && listed.value.ok && Array.isArray(listed.value.rows)) {
+      const normalized = await host.sidecar.call("workspace.normalize", {
+        rows: listed.value.rows,
+        project: { name: "memoQ", file: "", languages: "", progress: null },
+      });
+      const next = normalized && normalized.ok && normalized.result ? normalized.result.segments : null;
+      if (Array.isArray(next)) {
+        for (const incoming of next) {
+          const seg = segments.find((x) => String(x.key) === String(incoming.key) || Number(x.no) === Number(incoming.no));
+          if (!seg || !incoming.status || incoming.status === seg.status) continue;
+          if (statusRank(incoming.status) < statusRank(seg.status)) continue;
+          seg.status = incoming.status;
+          pendingRowStatus.set(String(seg.key), { status: incoming.status, until: Date.now() + 5000 });
+          const row = document.querySelector(`#segList .seg[data-no="${seg.no}"]`);
+          if (row) {
+            row.dataset.status = seg.status;
+            const badge = row.querySelector(".badge");
+            if (badge) { badge.className = "badge " + (statusClass[seg.status] || ""); badge.textContent = statusLabels[seg.status] || seg.status; }
+          }
+        }
+        const current = segments[state.current];
+        if (current) {
+          $("#targetState").textContent = statusLabels[current.status] || current.status;
+          $("#statusNote").textContent = `第 ${current.no} 段 · ${statusLabels[current.status] || current.status}`;
+        }
+      }
+    }
+  } catch (_) {}
+  statusSyncInFlight = false;
+  scheduleStatusSync(1600);
+}
+
+let detailSyncTimer = null;
+let detailSyncInFlight = false;
+
+function scheduleDetailSync(delay) {
+  clearTimeout(detailSyncTimer);
+  detailSyncTimer = setTimeout(async () => {
+    if (detailSyncInFlight || workspaceSource !== "engine-listRows") return;
+    const seg = segments[state.current];
+    if (!seg) return;
+    detailSyncInFlight = true;
+    try {
+      seg._detailLoaded = false;
+      await loadSegmentDetail(state.current);
+    } catch (_) {}
+    detailSyncInFlight = false;
+  }, delay || 700);
+}
+
 function initEngineEvents() {
   const host = window.serapiHost;
   if (!host || !host.onEngineEvent) return;
   host.onEngineEvent((event) => {
     if (!event) return;
     if (event.type === "bridge-ready" || event.type === "rows-updated" || event.type === "row-changed") {
-      if (event.type === "bridge-ready") refreshPageMeta();
+      if (event.type === "bridge-ready" || event.type === "rows-updated") refreshPageMeta();
+      scheduleStatusSync(250);
+      scheduleDetailSync(750);
       engineRefreshTries = 0;
       scheduleEngineRefresh(event.type === "bridge-ready" ? 1200 : 500);
       return;
@@ -1992,7 +2074,9 @@ async function bootWorkspace() {
   renderHits();
   initSplitter();
   loadBuildInfo();
-  refreshPageMeta();
+  resetHeaderPlaceholder();
+  scheduleStatusSync(1800);
+  setInterval(() => { if (workspaceSource === "engine-listRows") refreshPageMeta(); }, 5000);
   initWelcome();
   initSettings();
   initOverlays();

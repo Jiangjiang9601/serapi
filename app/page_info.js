@@ -50,8 +50,10 @@
           var v = String(n.textContent || '').replace(/\s+/g, ' ').trim();
           if (v && v.length <= 32 && langs.indexOf(v) < 0 && langs.length < 3) langs.push(v);
         });
-        return { ok: true, title: t.slice(0, 200), project: (p[0] || '').slice(0, 120),
-                 file: (p[1] || '').slice(0, 120), languages: langs };
+        var project = p[1] ? p[0] : '';
+        var file = p[1] || p[0] || '';
+        return { ok: true, title: t.slice(0, 200), project: project.slice(0, 120),
+                 file: file.slice(0, 120), languages: langs };
       } catch (e) { return { ok: false, err: String(e && e.message || e) }; }
     }
 
