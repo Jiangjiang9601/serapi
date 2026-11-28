@@ -5,6 +5,7 @@ let qaIssues = [];
 let hits = [];
 let projectInfo = {};
 let workspaceSource = "synthetic";
+let dataSourceAnnounced = false;
 let qaConfig = null;
 let uiConfig = { outer_theme: "teal", editor_font_size: 16, editor_line_style: "zebra" };
 
@@ -13,6 +14,37 @@ const statusLabels = {
   rejected: "拒绝", untranslated: "未译", draft: "草稿"
 };
 const statusClass = { confirmed: "confirmed", edited: "edited", reviewer1: "r1", reviewer2: "r2", rejected: "rejected", untranslated: "untranslated", draft: "edited" };
+
+function updateDataSource() {
+  const el = document.querySelector("#dataSource");
+  if (!el) return;
+  if (workspaceSource === "engine-listRows") {
+    el.textContent = `数据：memoQ 实时 · ${segments.length} 段`;
+    el.classList.add("live");
+    if (!dataSourceAnnounced) {
+      dataSourceAnnounced = true;
+      toast(`已加载 memoQ 实时数据：${segments.length} 段`);
+    }
+  } else {
+    el.textContent = "数据：演示";
+    el.classList.remove("live");
+  }
+}
+
+async function loadBuildInfo() {
+  const host = window.serapiHost;
+  const el = document.querySelector("#buildInfo");
+  if (!host || !host.info || !el) return;
+  try {
+    const info = await host.info();
+    if (info && info.version && info.build) {
+      const stamp = String(info.build);
+      const local = new Date(stamp);
+      el.textContent = `Electron ${info.version} · ${local.toLocaleString("zh-CN", { hour12: false })}`;
+      el.title = `app.asar mtime: ${stamp}`;
+    }
+  } catch (_) {}
+}
 
 function applySnapshot(snapshot) {
   if (!snapshot || !Array.isArray(snapshot.segments) || !snapshot.segments.length) return false;
@@ -47,6 +79,7 @@ function applySnapshot(snapshot) {
     document.querySelector("#dictMeaning").textContent = dictionary.meaning || "";
     document.querySelector(".dict-source").textContent = dictionary.source || "个人库";
   }
+  updateDataSource();
   return true;
 }
 
@@ -428,11 +461,68 @@ function initDictionarySelection() {
   });
 }
 
+let engineRefreshTimer = null;
+let engineRefreshTries = 0;
+let engineRefreshInFlight = false;
+
+function scheduleEngineRefresh(delay = 700) {
+  clearTimeout(engineRefreshTimer);
+  engineRefreshTimer = setTimeout(refreshWorkspaceFromEngine, delay);
+}
+
+async function refreshWorkspaceFromEngine() {
+  const host = window.serapiHost;
+  if (!host || !host.invokeEngineApi || !host.sidecar || engineRefreshInFlight) return false;
+  engineRefreshInFlight = true;
+  try {
+    const listed = await host.invokeEngineApi("listRows", []);
+    if (listed && listed.ok && listed.value && listed.value.ok
+        && Array.isArray(listed.value.rows) && listed.value.rows.length) {
+      const preservedKey = segments[state.current] ? segments[state.current].key : "";
+      const normalized = await host.sidecar.call("workspace.normalize", {
+        rows: listed.value.rows,
+        project: { name: "memoQ", file: "", languages: "", progress: null },
+      });
+      if (normalized && normalized.ok && normalized.result) {
+        applySnapshot(normalized.result);
+        if (preservedKey) {
+          const idx = segments.findIndex((seg) => seg.key === preservedKey);
+          if (idx >= 0) state.current = idx;
+        }
+        renderSegmentList();
+        renderContext();
+        renderEditor(segments[state.current]);
+        renderQA();
+        renderHits();
+        updateDataSource();
+        loadSegmentDetail(state.current);
+        engineRefreshTries = 0;
+        return true;
+      }
+    }
+  } catch (_) {}
+  finally {
+    engineRefreshInFlight = false;
+  }
+  engineRefreshTries += 1;
+  if (engineRefreshTries < 40) {
+    clearTimeout(engineRefreshTimer);
+    engineRefreshTimer = setTimeout(refreshWorkspaceFromEngine, 3000);
+  }
+  return false;
+}
+
 function initEngineEvents() {
   const host = window.serapiHost;
   if (!host || !host.onEngineEvent) return;
   host.onEngineEvent((event) => {
-    if (!event || event.type !== "preview-context") return;
+    if (!event) return;
+    if (event.type === "bridge-ready" || event.type === "rows-updated" || event.type === "row-changed") {
+      engineRefreshTries = 0;
+      scheduleEngineRefresh(event.type === "bridge-ready" ? 1200 : 500);
+      return;
+    }
+    if (event.type !== "preview-context") return;
     const data = event.data || {};
     if (!data.ok || !Array.isArray(data.rows) || !segments[state.current]) return;
     applyContextRows(data.rows, segments[state.current].no, segments[state.current].src);
@@ -781,7 +871,10 @@ async function initWelcome() {
 document.addEventListener("keydown", (e) => {
   const ctrl = e.ctrlKey || e.metaKey;
   if (!ctrl) return;
-  if (e.key.toLowerCase() === "s") {
+  if (e.key.toLowerCase() === "r") {
+    e.preventDefault();
+    refreshWorkspaceFromEngine();
+  } else if (e.key.toLowerCase() === "s") {
     e.preventDefault();
     saveCurrentSegment(false);
   } else if (e.key === "Enter") {
@@ -804,9 +897,11 @@ async function bootWorkspace() {
   renderQA();
   renderHits();
   initSplitter();
+  loadBuildInfo();
   initWelcome();
   initSettings();
   initEngineEvents();
+  scheduleEngineRefresh(2500);
   initDictionarySelection();
   loadSegmentDetail(state.current);
 }

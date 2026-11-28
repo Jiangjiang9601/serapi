@@ -609,6 +609,7 @@ ipcMain.handle('host:info', () => ({
   engineVisible,
   engineUrl: engine ? engine.webContents.getURL() : '',
   lastEngineEvent,
+  build: (() => { try { return fs.statSync(app.getAppPath()).mtime.toISOString(); } catch (_) { return 'dev'; } })(),
   engineBridgeReady,
   sidecarReady,
 }));
