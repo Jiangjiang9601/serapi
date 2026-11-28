@@ -52,7 +52,7 @@ def _default_config():
         "server_names": {},
         "outer_theme": "teal",
         "editor_theme": "green",
-        "tag_display": "short",
+        "tag_display": "long",
     }
 
 
@@ -106,7 +106,7 @@ def _public_config(cfg):
         "editor_theme": cfg.get("editor_theme") or "green",
         "editor_font_size": cfg.get("editor_font_size") or 16,
         "editor_line_style": cfg.get("editor_line_style") or "zebra",
-        "tag_display": cfg.get("tag_display") or "short",
+        "tag_display": cfg.get("tag_display") or "long",
     }
 
 
@@ -312,11 +312,19 @@ def _tokens_to_runs(tokens):
             label = ""
             if isinstance(display, dict):
                 label = str(display.get("text") or "")
-            label = label or str(token.get("name") or "tag")
+            elif isinstance(display, str):
+                label = display
+            name = str(token.get("name") or (token.get("attrs") or {}).get("name") or "")
+            if name == "mq:ch" or label == "br":
+                # memoQ represents a newline as a tag. In the Web editor it must
+                # become a real paragraph boundary, not a visible capsule.
+                lines.append([])
+                continue
+            label = label or name or "tag"
             lines[-1].append({
                 "t": "tag",
                 "label": label,
-                "name": str(token.get("name") or (token.get("attrs") or {}).get("name") or ""),
+                "name": name,
                 "token": token,
             })
     return lines or [[]]

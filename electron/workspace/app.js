@@ -7,7 +7,7 @@ let projectInfo = {};
 let workspaceSource = "synthetic";
 let dataSourceAnnounced = false;
 let qaConfig = null;
-let uiConfig = { outer_theme: "teal", editor_theme: "green", editor_font_size: 16, editor_line_style: "zebra", tag_display: "short" };
+let uiConfig = { outer_theme: "teal", editor_theme: "green", editor_font_size: 16, editor_line_style: "zebra", tag_display: "long" };
 
 const statusLabels = {
   confirmed: "已确认", edited: "编辑", reviewer1: "R1", reviewer2: "R2",
@@ -238,11 +238,11 @@ function tokensToRuns(tokens) {
       if (last && last.t === "text") last.v += v;
       else lines[lines.length - 1].push({ t: "text", v });
     } else if (token.t === "tag") {
-      const display = token.display || {};
-      const label = String((display && display.text) || token.label || token.name || "tag");
-      lines[lines.length - 1].push({
-        t: "tag", label, name: String(token.name || ""), token,
-      });
+      const display = token.display;
+      const label = String((display && display.text) || (typeof display === "string" ? display : "") || token.label || token.name || "tag");
+      const name = String(token.name || (token.attrs && token.attrs.name) || "");
+      if (name === "mq:ch" || label === "br") { lines.push([]); continue; }
+      lines[lines.length - 1].push({ t: "tag", label, name, token });
     }
   }
   return lines.length ? lines : [[]];
@@ -265,12 +265,49 @@ function tagPillClass(run) {
   return "tag-default";
 }
 
+function tagOutputOf(token) {
+  if (!token || typeof token !== "object") return "";
+  for (const box of [token.attrs, token]) {
+    if (!box || typeof box !== "object") continue;
+    for (const key of ["output", "id"]) {
+      const value = box[key];
+      if (value !== undefined && value !== null && String(value).trim() !== "") return String(value).trim();
+    }
+  }
+  return "";
+}
+
+function tagValueOf(token) {
+  const attrs = token && token.attrs;
+  if (!attrs || typeof attrs !== "object") return "";
+  let raw = attrs.attributes;
+  const items = Array.isArray(raw) ? raw : (raw && typeof raw === "object" ? Object.values(raw) : []);
+  let val = "";
+  let display = "";
+  for (const item of items) {
+    if (!item || typeof item !== "object") continue;
+    const key = String(item.name || "").toLowerCase();
+    let value = item.value;
+    if (value && typeof value === "object") value = value.value;
+    const text = value === undefined || value === null ? "" : String(value);
+    if (!text) continue;
+    if (key === "val" && !val) val = text;
+    else if (key === "displaytext" && !display) display = text;
+  }
+  return (val || display || "").replace(/\r?\n/g, "↵").slice(0, 48);
+}
+
 function tagDisplayLabel(run) {
-  if (uiConfig.tag_display === "long") return run.label || run.name || "tag";
   const token = run.token || {};
-  const id = token.id == null ? "" : String(token.id);
-  if (id) return "#" + id;
-  return String(run.name || run.label || "tag").replace(/^mq:/, "");
+  const output = tagOutputOf(token);
+  const fallback = String(run.label || run.name || "tag").replace(/^mq:/, "");
+  if (uiConfig.tag_display === "short") {
+    return output ? "#" + output : fallback.slice(0, 8);
+  }
+  const value = tagValueOf(token) || (fallback !== String(token.name || "") ? fallback : "");
+  const prefix = output ? "#" + output : "";
+  const text = [prefix, value || fallback].filter(Boolean).join(" ");
+  return text || "tag";
 }
 
 function renderTagPill(run) {

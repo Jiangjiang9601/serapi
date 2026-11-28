@@ -123,7 +123,7 @@ function publicAppConfig(config) {
     editor_theme: config.editor_theme || 'green',
     editor_font_size: config.editor_font_size || 16,
     editor_line_style: config.editor_line_style || 'zebra',
-    tag_display: config.tag_display || 'short',
+    tag_display: config.tag_display || 'long',
   };
 }
 
