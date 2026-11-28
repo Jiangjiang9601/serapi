@@ -346,21 +346,32 @@ function tagSignature(token) {
 async function insertNextTag() {
   const host = window.serapiHost;
   const seg = segments[state.current];
-  if (!host || !host.invokeEngineApi || !seg) return;
+  if (!host || !seg) return;
   if (workspaceSource !== "engine-listRows") { toast("当前是演示数据"); return; }
-  const reply = await host.invokeEngineApi("listTags", [seg.no]);
-  if (!reply || !reply.ok || !reply.value || !reply.value.ok) {
-    toast("无法读取 Tag：" + String((reply && (reply.error || (reply.value && reply.value.err))) || "未知错误"));
-    return;
+  const sourceRuns = [];
+  for (const line of runsFor(seg, "src")) for (const run of line) if (run.t === "tag" && run.token) sourceRuns.push(run.token);
+  const targetRuns = [];
+  for (const line of runsFor(seg, "tgt")) for (const run of line) if (run.t === "tag" && run.token) targetRuns.push(run.token);
+  let sourceTags = sourceRuns;
+  let targetTags = targetRuns;
+  if (!sourceTags.length) {
+    // Fallback for older sidecars that do not expose token runs.
+    const reply = await host.invokeEngineApi("listTags", [seg.no]);
+    if (!reply || !reply.ok || !reply.value || !reply.value.ok) {
+      toast("无法读取 Tag：" + String((reply && (reply.error || (reply.value && reply.value.err))) || "未知错误"));
+      return;
+    }
+    sourceTags = reply.value.sourceTags || [];
+    targetTags = reply.value.tags || [];
   }
   const have = {};
-  for (const token of reply.value.tags || []) {
+  for (const token of targetTags) {
     const sig = tagSignature(token);
     have[sig] = (have[sig] || 0) + 1;
   }
   let missing = null;
   let remaining = 0;
-  for (const token of reply.value.sourceTags || []) {
+  for (const token of sourceTags) {
     const sig = tagSignature(token);
     if (sig === "newline:mq:ch") continue;
     if (have[sig] > 0) { have[sig] -= 1; continue; }
@@ -370,7 +381,7 @@ async function insertNextTag() {
   if (!missing) { toast("没有缺少的 Tag"); return; }
   const converted = { ...missing, t: "tag", tagKind: missing.kind || missing.tagKind || "empty" };
   const display = missing.display || (missing.attrs && missing.attrs.displayText) || missing.name || "tag";
-  const run = { t: "tag", label: String(display), name: String(missing.name || ""), token: converted };
+  const run = { t: "tag", label: String(typeof display === "object" ? (display.text || "") : display), name: String(missing.name || ""), token: converted };
   const html = renderTagPill(run);
   const target = activeTargetText();
   if (!target) { toast("请先点进译文行"); return; }
@@ -388,123 +399,6 @@ async function insertNextTag() {
   saveDraftSoon(seg);
   $("#statusNote").textContent = `已插入 Tag · 还剩 ${Math.max(0, remaining - 1)} 个`;
   if (autosaveNote()) autosaveNote().textContent = "草稿保存中…";
-}
-
-function codeRows(seg, qaLine = -1) {
-  const count = Math.max(seg.srcLines.length, seg.tgtLines.length, runsFor(seg, "src").length, runsFor(seg, "tgt").length);
-  const rows = [];
-  for (let i = 0; i < count; i++) {
-    const classes = ["code-row"];
-    if (i === state.currentLine) classes.push("current");
-    if (i === qaLine) classes.push("qa-row");
-    const srcRuns = runsFor(seg, "src")[i] || [];
-    const tgtRuns = runsFor(seg, "tgt")[i] || [];
-    rows.push(`<div class="${classes.join(" ")}" data-line="${i}">
-      <div class="line-no">${String(i + 1).padStart(2, "0")}</div>
-      <div class="line-text source-text">${renderRuns(srcRuns)}</div>
-      <div class="row-divider"></div>
-      <div class="line-no">${String(i + 1).padStart(2, "0")}</div>
-      <div class="line-text target-text" contenteditable="true" spellcheck="false">${renderRuns(tgtRuns)}</div>
-    </div>`);
-  }
-  return rows.join("");
-}
-
-function renderEditor(seg) {
-  $("#editorRow").textContent = "第 " + seg.no + " 段";
-  $("#editorKey").textContent = seg.key;
-  const srcChars = (seg.src || "").length;
-  const tgtChars = (seg.tgt || "").length;
-  $("#editorStat").textContent = `${seg.srcLines.length} 行 · ${srcChars} / ${tgtChars} 字`;
-  $("#codePane").innerHTML = codeRows(seg, qaIssues[0] ? qaIssues[0].line : -1);
-  const qaLine = qaIssues.find((q) => q.severity === "error");
-  if (qaLine) {
-    const row = $("#codePane").querySelector(`.code-row[data-line="${qaLine.line}"]`);
-    const text = row && row.querySelector(".target-text");
-    if (text && !text.querySelector(".tag-pill") && text.textContent.includes(qaLine.match)) {
-      text.innerHTML = esc(text.textContent).replace(qaLine.match, `<span class="qa-mark">${qaLine.match}</span>`);
-    }
-  }
-  $$("#codePane .target-text").forEach((el) => el.addEventListener("input", () => {
-    $("#statusNote").textContent = "草稿 · 有未保存修改";
-    $("#targetState").textContent = "草稿";
-    seg._dirty = true;
-    seg.tgtLines = draftLinesFromDom();
-    seg.tgt = seg.tgtLines.join(" ");
-    saveDraftSoon(seg);
-  }));
-  $$("#codePane .code-row").forEach((row) => {
-    row.addEventListener("click", () => {
-      state.currentLine = Number(row.dataset.line);
-      $$("#codePane .code-row.current").forEach((r) => r.classList.remove("current"));
-      row.classList.add("current");
-    });
-  });
-  $("#targetState").textContent = statusLabels[seg.status];
-  $("#infoSpeaker").textContent = seg.speaker || "—";
-  $("#infoContext").textContent = seg.contextId || "—";
-  $("#infoComments").textContent = Number.isFinite(seg.comments) ? seg.comments : "—";
-  $("#infoLocked").textContent = seg.locked ? "是" : "—";
-  document.querySelector("#statusCurrent").textContent =
-    `${seg.no} / ${segments.length ? segments[segments.length - 1].no : seg.no}`;
-  document.querySelector("#railId").textContent = "#" + seg.no;
-}
-
-function renderQA() {
-  const errors = qaIssues.filter((q) => q.severity === "error").length;
-  const warnings = qaIssues.filter((q) => q.severity === "warn").length;
-  $("#qaCount").textContent = qaIssues.length;
-  const severity = $("#qaSeverity");
-  severity.innerHTML = qaIssues.length
-    ? `${errors ? '<i class="dot error"></i>' + errors + " 错误 " : ""}${warnings ? '<i class="dot warn"></i>' + warnings + " 警告" : ""}`
-    : "无问题";
-  $("#qaList").innerHTML = qaIssues.length ? qaIssues.map((q, i) => `<div class="qa-item ${q.severity}" data-index="${i}" tabindex="0">
-    <div class="qa-icon">!</div><div class="qa-line">${q.line + 1}</div>
-    <div><div class="qa-rule">${q.rule}</div><div class="qa-msg">${esc(q.msg)}</div></div></div>`).join("") : '<div class="rail-empty">当前段没有质量问题</div>';
-  $$("#qaList .qa-item").forEach((el) => {
-    el.addEventListener("click", () => focusQA(Number(el.dataset.index)));
-    el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); focusQA(Number(el.dataset.index)); } });
-  });
-}
-
-function visibleHits() { return state.hitFilter === "all" ? hits : hits.filter((h) => h.type === state.hitFilter); }
-
-function renderHits() {
-  const list = visibleHits();
-  $("#hitCount").textContent = list.length;
-  $("#hitList").innerHTML = list.length ? list.map((h, i) => {
-    const idx = hits.indexOf(h);
-    return `<div class="hit ${idx === state.selectedHit ? "selected" : ""}" data-index="${idx}" tabindex="0">
-      <div class="hit-rate ${h.type === "TB" ? "tb" : ""}">${h.type === "TB" ? "TB" : h.rate}</div>
-      <div><div class="hit-src">${esc(h.src)}</div><div class="hit-tgt">${esc(h.tgt)}</div></div></div>`;
-  }).join("") : '<div class="rail-empty">当前段没有记忆或术语命中</div>';
-  $$("#hitList .hit").forEach((el) => {
-    const choose = () => selectHit(Number(el.dataset.index));
-    el.addEventListener("click", choose);
-    el.addEventListener("dblclick", (e) => { e.preventDefault(); insertHit(Number(el.dataset.index)); });
-    el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(); } });
-  });
-  renderHitDetail();
-}
-
-function selectHit(index) {
-  state.selectedHit = index;
-  renderHits();
-}
-function renderHitDetail() {
-  const h = hits[state.selectedHit];
-  if (!h) { $("#hitDetail").innerHTML = ""; return; }
-  $("#hitDetail").innerHTML = `<div class="detail-title"><span class="detail-rate">${h.type === "TB" ? "TB" : h.rate}</span><span>${h.type === "TB" ? "术语库命中" : "TM 命中"}</span></div>
-    <div class="detail-meta">${esc(h.meta)}</div>
-    <div class="detail-segments"><div><span>原文</span><p>${esc(h.src)}</p></div><div><span>译文</span><p>${esc(h.tgt)}</p></div></div>
-    <div class="detail-actions"><b>双击插入</b><span>·</span><span>Ctrl+数字快捷插入</span></div>`;
-}
-
-function activeTargetText() {
-  const active = document.activeElement;
-  if (active && active.classList && active.classList.contains("target-text")) return active;
-  return document.querySelector("#codePane .code-row.current .target-text")
-    || document.querySelector("#codePane .target-text");
 }
 
 function insertTextAtTarget(text) {
@@ -592,23 +486,19 @@ async function saveAssetCapture() {
   const term = String((document.querySelector("#assetTerm") || {}).value || "").trim();
   const translation = String((document.querySelector("#assetTranslation") || {}).value || "").trim();
   if (!term || !translation) { toast("词条和释义都不能为空"); return; }
-  if (!host || !host.sidecar) { toast("sidecar 未就绪"); return; }
-  try {
-    const reply = await host.sidecar.call("dictionary.add", {
-      term,
-      translation,
-      reading: String((document.querySelector("#assetReading") || {}).value || "").trim(),
-      note: String((document.querySelector("#assetNote") || {}).value || "").trim(),
-    });
-    if (reply && reply.ok && reply.result && reply.result.ok) {
-      document.querySelector("#assetCaptureOverlay").hidden = true;
-      toast("已加入个人词库（仅本机）");
-    } else {
-      toast("入库失败：" + String((reply && (reply.result && reply.result.error || reply.error)) || "未知错误"));
-    }
-  } catch (err) {
-    toast("入库失败：" + String(err && err.message || err).slice(0, 100));
+  const reading = String((document.querySelector("#assetReading") || {}).value || "").trim();
+  const note = String((document.querySelector("#assetNote") || {}).value || "").trim();
+  if (!saveLocalPersonal({ term, translation, reading, note })) {
+    toast("个人词库保存失败");
+    return;
   }
+  if (host && host.sidecar) {
+    // Best effort mirror for the Python asset service; the workspace local
+    // library is the source of truth when the profile is ACL-restricted.
+    host.sidecar.call("dictionary.add", { term, translation, reading, note }).catch(() => {});
+  }
+  document.querySelector("#assetCaptureOverlay").hidden = true;
+  toast("已加入个人词库（本机）");
 }
 
 async function openFindReplace() {
@@ -752,12 +642,59 @@ async function loadContextForSegment(seg, index) {
   } catch (_) {}
 }
 
+const PERSONAL_KEY = "serapi:personal";
+
+function localPersonalEntries() {
+  try {
+    const data = JSON.parse(localStorage.getItem(PERSONAL_KEY) || "[]");
+    return Array.isArray(data) ? data : [];
+  } catch (_) { return []; }
+}
+
+function saveLocalPersonal(entry) {
+  const entries = localPersonalEntries();
+  const term = String(entry.term || "").trim();
+  const translation = String(entry.translation || "").trim();
+  if (!term || !translation) return false;
+  let item = entries.find((x) => String(x.term || "") === term);
+  if (!item) {
+    item = { term, reading: "", translations: [], created: Date.now() };
+    entries.push(item);
+  }
+  if (entry.reading) item.reading = String(entry.reading).trim();
+  item.translations = item.translations || [];
+  item.translations.unshift({ text: translation, note: String(entry.note || "").trim() });
+  try { localStorage.setItem(PERSONAL_KEY, JSON.stringify(entries)); return true; } catch (_) { return false; }
+}
+
+function localPersonalLookup(word) {
+  const needle = String(word || "").trim();
+  if (!needle) return null;
+  const entry = localPersonalEntries().find((item) => String(item.term || "") === needle);
+  if (!entry) return null;
+  const translation = (entry.translations && entry.translations[0]) || null;
+  if (!translation) return null;
+  return {
+    word: entry.term,
+    hit: { name: "个人词库（本机）", entries: [String(translation.text || "") + (translation.note ? " · " + translation.note : "")] },
+  };
+}
+
 let dictTimer = null;
 
 async function lookupSelectedWord(word) {
   const host = window.serapiHost;
   const section = document.querySelector("#dictSection");
   if (!host || !host.sidecar || !section) return;
+  const local = localPersonalLookup(word);
+  if (local) {
+    document.querySelector("#dictTerm").textContent = local.word;
+    document.querySelector("#dictReading").textContent = "";
+    document.querySelector("#dictMeaning").textContent = local.hit.entries[0];
+    document.querySelector("#dictSection .dict-source").textContent = local.hit.name;
+    section.hidden = false;
+    return;
+  }
   try {
     const reply = await host.sidecar.call("dictionary.query", { word });
     const result = reply && reply.ok ? reply.result : null;
