@@ -145,6 +145,8 @@ async function loadBuildInfo() {
 function applySnapshot(snapshot) {
   if (!snapshot || !Array.isArray(snapshot.segments) || !snapshot.segments.length) return false;
   document.body.classList.remove("workspace-empty");
+  const welcome = document.querySelector("#welcome");
+  if (welcome) welcome.hidden = true;
   segments = snapshot.segments;
   contextLines = Array.isArray(snapshot.contextLines) ? snapshot.contextLines : [];
   qaIssues = Array.isArray(snapshot.qa) ? snapshot.qa : [];
@@ -2296,6 +2298,11 @@ async function bootWorkspace() {
   await loadWorkspaceSnapshot();
   if (!segments.length) {
     await initWelcome(true);
+    initSettings();
+    initOverlays();
+    initEngineEvents();
+    scheduleEngineRefresh(1200);
+    pollEngineForRealRows();
     return;
   }
   renderSegmentList();

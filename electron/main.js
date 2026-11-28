@@ -201,8 +201,17 @@ function createViews() {
       console.log('[workspace console]', level, String(message).slice(0, 300), line || '', source || '');
     });
   }
-  workspace.webContents.loadFile(WORKSPACE_ENTRY,
+  const loadWorkspaceEntry = () => workspace.webContents.loadFile(WORKSPACE_ENTRY,
     process.env.SERAPI_WORKSPACE_ONLY === '1' ? { query: { workspace: '1' } } : undefined);
+  if (app.isPackaged) {
+    loadWorkspaceEntry();
+  } else {
+    // During source-only iteration Chromium may serve stale app.js/styles from
+    // the file:// cache. Clear only the HTTP cache; cookies stay intact.
+    workspace.webContents.session.clearCache()
+      .catch(() => {})
+      .then(loadWorkspaceEntry);
+  }
   win.addBrowserView(workspace);
 
   engine = new BrowserView({
