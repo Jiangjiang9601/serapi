@@ -38,7 +38,7 @@ if (process.platform !== 'win32') {
 }
 
 const files = build.files || [];
-for (const required of ['main.js', 'platform-paths.js', 'preload.js', 'i18n.js', 'engine-preload.js', 'workspace/**', 'engine/**', 'assets/**']) {
+for (const required of ['main.js', 'platform-paths.js', 'preload.js', 'engine-preload.js', 'i18n.js', 'error-codes.js', 'workspace/**', 'engine/**', 'assets/**']) {
   assert.ok(files.includes(required), `packaged files must include ${required}`);
 }
 // Every local module main.js requires must be in the allowlist. A required

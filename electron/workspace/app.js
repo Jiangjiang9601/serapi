@@ -4148,9 +4148,10 @@ async function saveCurrentSegment(confirm) {
     });
     const decision = decisionReply && decisionReply.ok ? decisionReply.result : null;
     if (!decision || !decision.ok || !decision.allowed) {
-      toast((decision && (decision.reason || decision.error)) || "写入被策略阻止");
+      toast((decision && (decision.reason || toastError(decision.error))) || "写入被策略阻止");
       return;
     }
+<<<<<<< HEAD
     if (shouldWrite) {
       const write = await host.invokeEngineApi("writeSegment", [tokens, seg.key]);
       if (!write || !write.ok || !write.value || !write.value.ok) {
@@ -4161,6 +4162,13 @@ async function saveCurrentSegment(confirm) {
     if (!confirm) {
       // 等只读状态刷新先落地，避免旧缓存快照把刚写入的行短暂显示回旧状态。
       engineRefreshQuietUntil = Math.max(engineRefreshQuietUntil, Date.now() + 900);
+=======
+    const write = await host.invokeEngineApi("writeSegment", [tokens, seg.key]);
+    if (!write || !write.ok || !write.value || !write.value.ok) {
+      const failure = write && (write.value && write.value.err || write.error);
+      toast("写回失败：" + toastError(failure));
+      return;
+>>>>>>> 0544701 (i18n: sidecar 错误码 → electron.error.<code> 渲染层映射与通用兜底)
     }
     if (confirm) {
       // Confirm with the exact rowId used by writeSegment. Passing only rowNo
@@ -4235,7 +4243,7 @@ async function saveCurrentSegment(confirm) {
       }, 1100);
     }
   } catch (err) {
-    toast("写入失败：" + String(err && err.message || err));
+    toast("写入失败：" + toastError(err));
   }
 }
 
@@ -6122,6 +6130,14 @@ $$("[data-action]").forEach((el) => el.addEventListener("click", async () => {
 }));
 $("#openDict").addEventListener("click", () => lookupCurrentWord());
 
+// Sidecar failures reach the toast as a code; show the localized text (electron.error.<code>).
+function toastError(input) {
+  const i18n = window.serapiI18n;
+  if (i18n && typeof i18n.error === "function") return i18n.error(input);
+  const raw = input && typeof input === "object" ? (input.code || input.error || input.message) : input;
+  return String(raw || "");
+}
+
 function toast(text) {
   const el = $("#toast"); el.textContent = text; el.classList.add("show");
   clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("show"), 1800);
@@ -7333,7 +7349,7 @@ async function initWelcome(forceShow) {
       }
       const loaded = await host.loadEngine(raw);
       if (!loaded || !loaded.ok) {
-        error.textContent = "无法打开 memoQ： " + ((loaded && loaded.error) || "unknown");
+        error.textContent = "无法打开 memoQ： " + toastError(loaded && loaded.error);
         return;
       }
       el.hidden = true;
