@@ -92,3 +92,11 @@
 | Engine 页面打不开时用户只看到空白/无提示（DNS、证书、拒绝连接都一样） | 集成崩溃：`did-fail-load` 只写 console，欢迎页在 `loadEngine` 返回时已隐藏 | `electron/engine-errors.js` 错误码映射 + `electron/tests/host-contract.js`（isMainFrame/ERR_ABORTED/通知事件断言）+ `docs/SMOKE.md` E17 |
 | 打包 allowlist 缺 `external-engine.js`、`engine-errors.js`，包内启动 `require` 直接失败 | 产物完整性：`build.files` 手写清单跟不上 `main.js` 的 require | `electron/tests/packaging-contract.js` 按 `main.js` 的 `require('./…')` 扫描 `build.files` + `docs/SMOKE.md` E17 |
 | 升级后登录失败，memoQ 页面显示“服务器不可用”；登录 POST 返回 400 | 兼容性/会话：旧 Chromium profile + 旧 cookie/CSRF 快照跨大版本失效（干净 profile 同一请求 200） | 自动迁移：`userData/profile-version.json` + `clearStaleLoginState`（保留 localStorage）；`electron/tests/host-contract.js` 迁移断言；`登录诊断-干净环境.cmd` / `重置登录环境.cmd` / `reset-login.command`；`docs/SMOKE.md` E18 |
+
+
+## 2026-11-29 登录/打包回归
+
+- **旧 profile 导致登录 400**：Chromium 大版本变化后旧 cookie/CSRF 失效。守卫：profile marker 存在且大版本变化时只清登录态；marker 改存可写 session 目录；无 marker 不再清登录。见 `electron/main.js`、`electron/tests/host-contract.js`。
+- **旧 Cookie 快照反复污染登录**：快照改为 `SerapiSession/cookies.json`，随 profile 目录重置；旧机器级快照启动时删除，不再读取。见 `electron/tests/host-contract.js`。
+- **打包复制运行中 profile 失败**：Chromium profile 不再放在 `node_modules/electron/dist`，优先用户数据目录；`electron-builder` 升级到 26.18.0。
+- **多标签切换 reload**：每个 Engine tab 独立 BrowserView，关闭只销毁自己的 view；守卫见 `electron/tests/host-contract.js`。
