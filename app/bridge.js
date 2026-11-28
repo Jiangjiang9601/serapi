@@ -5,7 +5,6 @@
 (function () {
   if (window.__md) return;
   window.__md = { ready: false, api: {}, _cbs: {}, _lastRowKey: '' };
-
   function log(s) { try { console.log('[serapi] ' + s); } catch (e) {} }
 
   new QWebChannel(qt.webChannelTransport, function (channel) {
@@ -815,6 +814,7 @@
         window.__md.push('row-changed', { editor: kind, key: key });
       }
     }, 300);
+    window.__md.api.pageMeta = function () { return newPageApi().pageMeta(); };
     window.__md.ready = true;
     window.__md.push('bridge-ready', { url: location.href, t: Date.now() });
     try { window.__mdRowStatus.observe(function (ids) { for (var i = 0; i < (ids || []).length; i++) { try { newRefreshRowCache(ids[i]); } catch (e) {} } setTimeout(function () { window.__md.push('rows-updated', { source: 'dom-status' }); }, 260); }); } catch (e) {}

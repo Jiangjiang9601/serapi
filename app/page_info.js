@@ -40,7 +40,22 @@
       } catch (e) { return { ok: false, err: 'documentStats ERR ' + e.message }; }
     }
 
-    return { ping, detect, documentStats };
+    function pageMeta() {
+      try {
+        var t = String(document.title || '').trim();
+        var p = t.split(/\s+[|·–—-]\s+/).map(function (x) { return String(x || '').trim(); })
+          .filter(function (x) { return x && !/memoq|webtrans/i.test(x); });
+        var langs = [];
+        document.querySelectorAll('[class*="language-pair"],[data-testid*="language-pair"]').forEach(function (n) {
+          var v = String(n.textContent || '').replace(/\s+/g, ' ').trim();
+          if (v && v.length <= 32 && langs.indexOf(v) < 0 && langs.length < 3) langs.push(v);
+        });
+        return { ok: true, title: t.slice(0, 200), project: (p[0] || '').slice(0, 120),
+                 file: (p[1] || '').slice(0, 120), languages: langs };
+      } catch (e) { return { ok: false, err: String(e && e.message || e) }; }
+    }
+
+    return { ping, detect, documentStats, pageMeta };
   }
   window.__mdPageInfo = { create: create };
 })();

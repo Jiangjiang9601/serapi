@@ -2,6 +2,7 @@
   "methods": [
     "ping",
     "capabilities",
+    "pageMeta",
     "fingerprint",
     "debugState",
     "editorState",

@@ -19,4 +19,5 @@ contextBridge.exposeInMainWorld('serapiHost', {
     return () => ipcRenderer.removeListener('engine:event', listener);
   },
   info: () => ipcRenderer.invoke('host:info'),
+  checkUpdate: () => ipcRenderer.invoke('host:check-update'),
 });

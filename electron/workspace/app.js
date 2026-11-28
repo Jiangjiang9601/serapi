@@ -105,6 +105,27 @@ function updateDataSource() {
   }
 }
 
+async function refreshPageMeta() {
+  const host = window.serapiHost;
+  if (!host || !host.invokeEngineApi) return;
+  try {
+    const reply = await host.invokeEngineApi("pageMeta", []);
+    const meta = reply && reply.ok && reply.value && reply.value.ok ? reply.value : null;
+    if (!meta) return;
+    const project = String(meta.project || "memoQ").trim() || "memoQ";
+    const file = String(meta.file || "").trim();
+    const lang = Array.isArray(meta.languages) && meta.languages.length ? String(meta.languages[0]).trim() : "";
+    const projectEl = document.querySelector(".crumb-project");
+    const fileEl = document.querySelector(".crumb-file");
+    const langEl = document.querySelector(".crumb .lang");
+    const sep = document.querySelector(".crumb svg");
+    if (projectEl) projectEl.textContent = project;
+    if (fileEl) { fileEl.textContent = file; fileEl.style.display = file ? "" : "none"; }
+    if (langEl) { langEl.textContent = lang; langEl.style.display = lang ? "" : "none"; }
+    if (sep) sep.style.display = file ? "" : "none";
+  } catch (_) {}
+}
+
 async function loadBuildInfo() {
   const host = window.serapiHost;
   const el = document.querySelector("#buildInfo");
@@ -1456,6 +1477,7 @@ function initEngineEvents() {
   host.onEngineEvent((event) => {
     if (!event) return;
     if (event.type === "bridge-ready" || event.type === "rows-updated" || event.type === "row-changed") {
+      if (event.type === "bridge-ready") refreshPageMeta();
       engineRefreshTries = 0;
       scheduleEngineRefresh(event.type === "bridge-ready" ? 1200 : 500);
       return;
@@ -1622,6 +1644,12 @@ $$("[data-action]").forEach((el) => el.addEventListener("click", async () => {
     openSettings();
   } else if (action === "Tag 规则") {
     openTagRules();
+  } else if (action === "检查更新") {
+    if (!window.serapiHost || !window.serapiHost.checkUpdate) { toast("更新检查不可用"); return; }
+    const update = await window.serapiHost.checkUpdate();
+    if (!update || !update.ok) toast("检查更新失败：" + String(update && update.error || "网络不可用"));
+    else if (update.newer) toast(`发现新版本 ${update.latest}（当前 ${update.current}）`);
+    else toast(`已是最新版本 ${update.current}`);
   } else if (action === "快捷键") {
     document.querySelector("#helpOverlay").hidden = false;
   } else if (action === "查找替换") {
@@ -1949,6 +1977,7 @@ async function bootWorkspace() {
   renderHits();
   initSplitter();
   loadBuildInfo();
+  refreshPageMeta();
   initWelcome();
   initSettings();
   initOverlays();

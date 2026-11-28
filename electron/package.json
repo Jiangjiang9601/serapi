@@ -1,6 +1,6 @@
 {
   "name": "serapi-electron",
-  "version": "0.1.0",
+  "version": "2.0.0",
   "private": true,
   "description": "Serapi Electron desktop host (migration branch)",
   "main": "main.js",
@@ -11,7 +11,8 @@
     "build:sidecar": "node scripts/build-sidecar.cjs",
     "dist:dir": "electron-builder --dir",
     "dist": "electron-builder --win portable",
-    "dist:zip": "electron-builder --win zip"
+    "dist:zip": "electron-builder --win zip",
+    "dist:installer": "electron-builder --win nsis"
   },
   "devDependencies": {
     "electron": "30.5.1",
@@ -60,6 +61,14 @@
         "from": "extra/run-serapi.cmd",
         "to": "run-serapi.cmd"
       }
-    ]
+    ],
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Serapi"
+    }
   }
 }

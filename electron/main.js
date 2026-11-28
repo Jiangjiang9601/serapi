@@ -3,7 +3,7 @@
 // The engine View is only attached when requested; later steps load the real
 // memoQ URL and inject the existing bridge.
 
-const { app, BrowserWindow, BrowserView, ipcMain, session, Tray, Menu, nativeImage, globalShortcut } = require('electron');
+const { app, BrowserWindow, BrowserView, ipcMain, session, Tray, Menu, nativeImage, globalShortcut, dialog, shell } = require('electron');
 const { buildBundle } = require('./bridge-inject');
 const { SidecarClient } = require('./sidecar-client');
 const ENGINE_API = require('./engine-api-allowlist.json').methods;
@@ -11,6 +11,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const net = require('node:net');
+const https = require('node:https');
 
 // The profile must live under LocalAppData. On this machine the roaming
 // AppData profile cannot be used by Chromium's network sandbox (access denied),
@@ -523,6 +524,7 @@ function createTray() {
           'document.querySelector("[data-action=\"设置\"]")?.click(); true', true
         ).catch(() => {});
       } },
+      { label: '检查更新', click: () => { checkForUpdates(true); } },
       { type: 'separator' },
       { label: '退出 Serapi', click: () => { isQuitting = true; app.quit(); } },
     ]));
@@ -831,6 +833,80 @@ ipcMain.handle('host:info', () => ({
   engineBridgeReady,
   sidecarReady,
 }));
+function versionParts(value) {
+  return String(value || '').replace(/^v/i, '').split('.').map((x) => parseInt(x, 10) || 0);
+}
+
+function compareVersions(a, b) {
+  const pa = versionParts(a);
+  const pb = versionParts(b);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+    const x = pa[i] || 0;
+    const y = pb[i] || 0;
+    if (x !== y) return x > y ? 1 : -1;
+  }
+  return 0;
+}
+
+function fetchLatestRelease() {
+  return new Promise((resolve, reject) => {
+    const req = https.get({
+      hostname: 'api.github.com',
+      path: '/repos/Mameko230/serapi/releases/latest',
+      headers: { 'User-Agent': 'Serapi-Electron/' + app.getVersion(), Accept: 'application/vnd.github+json' },
+      timeout: 12000,
+    }, (res) => {
+      let data = '';
+      res.on('data', (chunk) => { data += chunk; });
+      res.on('end', () => {
+        try {
+          const parsed = JSON.parse(data);
+          resolve({ status: res.statusCode, data: parsed });
+        } catch (err) { reject(err); }
+      });
+    });
+    req.on('timeout', () => { req.destroy(new Error('timeout')); });
+    req.on('error', reject);
+  });
+}
+
+async function checkForUpdates(showDialog) {
+  try {
+    const { status, data } = await fetchLatestRelease();
+    if (status !== 200 || !data || !data.tag_name) {
+      throw new Error('HTTP ' + status);
+    }
+    const latest = String(data.tag_name).replace(/^v/i, '');
+    const current = String(app.getVersion());
+    const newer = compareVersions(latest, current) > 0;
+    const result = {
+      ok: true, current, latest, newer,
+      url: String(data.html_url || 'https://github.com/Mameko230/serapi/releases/latest'),
+    };
+    if (showDialog) {
+      const detail = newer
+        ? `当前版本 ${current}，最新版本 ${latest}。\n是否打开下载页？`
+        : `当前版本 ${current} 已是最新（远端 ${latest}）。`;
+      const answer = await dialog.showMessageBox(win, {
+        type: 'info', title: 'Serapi 更新', message: newer ? '发现新版本' : '已是最新版本',
+        detail, buttons: newer ? ['打开下载页', '稍后'] : ['确定'], defaultId: 0, cancelId: 1,
+      });
+      if (newer && answer.response === 0) shell.openExternal(result.url).catch(() => {});
+    }
+    return result;
+  } catch (err) {
+    if (showDialog) {
+      await dialog.showMessageBox(win, {
+        type: 'warning', title: 'Serapi 更新', message: '检查更新失败',
+        detail: String(err && err.message || err).slice(0, 160), buttons: ['确定'],
+      });
+    }
+    return { ok: false, error: String(err && err.message || err).slice(0, 160) };
+  }
+}
+
+ipcMain.handle('host:check-update', () => checkForUpdates(false));
+
 ipcMain.handle('host:capture', async (_event, target) => {
   if (!target) return false;
   const image = await win.capturePage();
