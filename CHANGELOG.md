@@ -1,5 +1,40 @@
 # 更新记录
 
+## 2.0.0（2026-11-29）Electron 主版本
+
+### 新增
+
+- Electron 45 工作区正式版：三栏工作区、Engine 独立多标签 BrowserView；
+- 真实项目名/文件名/语言对 header，读取 memoQ translation `/info`；
+- TM 原文差异、TB 术语详情/编辑、术语高亮、安静命中卡片；
+- 原生 memoQ 过滤同步，长文档过滤计数与清空恢复；
+- Tag 规则自动闭合建议、主题背景资产、更新浮层；
+- 个人资产 JSON 导入/导出；
+- 日语 TM 变量替换扩展：日期/时间/版本/编号/数字。
+
+### 修复
+
+- 旧 Chromium profile/marker 导致登录 400；profile 标记进入可写目录，无 marker 不再清登录；
+- Cookie 快照绑定 profile，避免旧快照反复污染登录；
+- 冷行长文档的 TM/TB 命中轮询过短，现等待并重试；
+- Electron 45 打包：profile 移出 electronDist，electron-builder 升级 26.18.0；
+- 原生过滤请求异步竞态，过滤栏计数和列表刷新对齐 memoQ。
+
+### 已知限制
+
+- memoQ 新编辑器 REST 不提供术语删除（DELETE 405），UI 暂不显示删除入口；
+- 真实 SSO、Mac 真机 profile 和签名安装包待外部条件；
+- 角色既往译法全文范围、段信息 contextId/originalId 受 memoQ API 限制。
+
+### 发布产物
+
+```text
+electron/dist/Serapi 2.0.0.exe
+SHA256 50423AE2AC2C5FFAA21ABCBE7668C0F8CE206F93C19DD4386BC692DE04638BAF
+```
+
+签名按约定暂缓；当前为未签名 portable 包。
+
 ## 未发布（Electron 迁移分支）
 
 ### 新增
