@@ -2037,6 +2037,10 @@ function initEngineEvents() {
       scheduleEngineRefresh(event.type === "bridge-ready" ? 1200 : 500);
       return;
     }
+    if (event.type === "filter-error") {
+      toast("memoQ 过滤失败：" + String((event.data && event.data.err) || "unknown"));
+      return;
+    }
     if (event.type === "concordance-results") {
       if (String(event.data && event.data.req) !== String(concordanceState.req)) return;
       renderConcordanceResults(event.data || {});
@@ -2169,6 +2173,33 @@ $$("#filters .filter").forEach((btn) => btn.addEventListener("click", () => {
 const filterBar = document.querySelector("#filterBar");
 const filterText = document.querySelector("#filterText");
 const filterRegex = document.querySelector("#filterRegex");
+const filterDirection = document.querySelector("#filterDirection");
+let nativeFilterTimer = null;
+
+function scheduleNativeFilter() {
+  clearTimeout(nativeFilterTimer);
+  nativeFilterTimer = setTimeout(async () => {
+    const host = window.serapiHost;
+    if (!host || !host.invokeEngineApi || workspaceSource !== "engine-listRows") return;
+    const query = String(state.filterText || "").trim();
+    const direction = state.filterDirection === "target" ? "target" : "source";
+    try {
+      if (!query) {
+        await host.invokeEngineApi("clearFilterReq", []);
+        return;
+      }
+      const reply = await host.invokeEngineApi("filterReq", [
+        direction,
+        direction === "source" ? query : "",
+        direction === "target" ? query : "",
+        !!state.filterRegex,
+      ]);
+      if (!reply || !reply.ok) toast("memoQ 过滤失败：" + String(reply && (reply.error || reply.value && reply.value.err) || "unknown"));
+    } catch (err) {
+      toast("memoQ 过滤失败：" + String(err && err.message || err));
+    }
+  }, 450);
+}
 function toggleFilterBar(show) {
   if (!filterBar) return;
   const next = show === undefined ? filterBar.hidden : !!show;
@@ -2176,13 +2207,26 @@ function toggleFilterBar(show) {
   if (next && filterText) { filterText.focus(); filterText.select(); }
 }
 document.querySelector("#filterBtn")?.addEventListener("click", () => toggleFilterBar());
-filterText?.addEventListener("input", () => { state.filterText = filterText.value; renderSegmentList(); });
-filterRegex?.addEventListener("change", () => { state.filterRegex = !!filterRegex.checked; renderSegmentList(); });
+filterText?.addEventListener("input", () => {
+  state.filterText = filterText.value;
+  renderSegmentList();
+  scheduleNativeFilter();
+});
+filterRegex?.addEventListener("change", () => {
+  state.filterRegex = !!filterRegex.checked;
+  renderSegmentList();
+  scheduleNativeFilter();
+});
+filterDirection?.addEventListener("change", () => {
+  state.filterDirection = filterDirection.value === "target" ? "target" : "source";
+  scheduleNativeFilter();
+});
 document.querySelector("#filterClear")?.addEventListener("click", () => {
   state.filterText = ""; state.filterRegex = false;
   if (filterText) filterText.value = "";
   if (filterRegex) filterRegex.checked = false;
   renderSegmentList();
+  scheduleNativeFilter();
 });
 
 $$("#hitFilters .mini-filter").forEach((btn) => btn.addEventListener("click", () => {

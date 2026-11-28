@@ -23,5 +23,9 @@ assert.ok(html.includes('id="concordanceOverlay"'), 'concordance overlay markup 
 assert.ok(html.includes('id="helpOverlay"'), 'shortcut help overlay markup present');
 assert.ok(allow.methods.includes('concordanceReq'), 'concordance engine API allowed');
 assert.ok(allow.methods.includes('openFindReplace'), 'find/replace engine API allowed');
+assert.ok(allow.methods.includes('filterReq'), 'native filter API allowed');
+assert.ok(app.includes('function scheduleNativeFilter('), 'workspace drives native memoQ filter');
+assert.ok(app.includes('function runUpdateCheck('), 'workspace update check wired');
+assert.ok(app.includes('function engineAutoCloseEnabled('), 'engine auto-close setting wired');
 
 console.log('WORKSPACE_CONTRACT: PASS');

@@ -595,8 +595,10 @@ let cookieSaveTimer = null;
 function cookieCandidates() {
   const out = [];
   try { out.push(path.join(app.getPath('userData'), 'cookies.json')); } catch (_) {}
+  try { out.push(path.join(app.getPath('documents'), 'Serapi', 'cookies.json')); } catch (_) {}
+  try { out.push(path.join(os.homedir(), '.serapi', 'cookies.json')); } catch (_) {}
   try { out.push(path.join(path.dirname(process.execPath), 'serapi-cookies.json')); } catch (_) {}
-  try { out.push(path.join(require('node:os').tmpdir(), 'serapi-cookies.json')); } catch (_) {}
+  try { out.push(path.join(os.tmpdir(), 'serapi-cookies.json')); } catch (_) {}
   return out;
 }
 
@@ -632,6 +634,14 @@ function writeCookieSnapshot(data) {
 async function restoreSessionCookies(profile) {
   const saved = readCookieSnapshot();
   if (!Array.isArray(saved)) return;
+  // Migrate the old exe-local snapshot to the first writable durable location
+  // when one exists (Documents/.serapi). Failure keeps the old path working.
+  const previousCookiePath = cookiePathOverride;
+  try {
+    cookiePathOverride = null;
+    writeCookieSnapshot(saved);
+    if (!cookiePathOverride) cookiePathOverride = previousCookiePath;
+  } catch (_) { cookiePathOverride = previousCookiePath; }
   for (const cookie of saved) {
     try {
       if (!cookie || !cookie.name || !cookie.value || !cookie.domain) continue;

@@ -768,3 +768,9 @@ body.workspace-empty .statusbar { opacity: .35; }
 .settings-check { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
 .settings-check input { accent-color: var(--jade); width: 15px; height: 15px; }
 .settings-inline { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 11px; }
+
+
+.filter-bar select {
+  border: 1px solid var(--line); border-radius: 7px; background: var(--panel);
+  color: var(--muted); padding: 5px 4px; font-size: 10px; outline: none;
+}

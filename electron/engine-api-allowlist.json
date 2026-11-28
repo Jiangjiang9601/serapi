@@ -23,6 +23,8 @@
     "writeSegment",
     "confirmSegment",
     "rejectSegment",
-    "openFindReplace"
+    "openFindReplace",
+    "clearFilterReq",
+    "filterReq"
   ]
 }
