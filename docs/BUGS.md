@@ -73,3 +73,7 @@
 | 设置面板按钮文字竖排、关闭按钮难读 | CSS 冲突：ghost-btn 固定 27px 与文字按钮共用 | `workspace/styles.css` ghost-btn 拆分 + 关闭按钮样式；`docs/SMOKE.md` E12 |
 | 段列表筛选按钮歪斜 | 字体粗细/行高不一致 | `workspace/styles.css` filter 固定高度和 flex 居中；`docs/SMOKE.md` E12 |
 | 译文↑↓在单行内跳到行首行尾 | 未实现跨行/跨段移动 | `workspace/app.js` moveTargetCaret；`docs/SMOKE.md` E12 |
+
+| 设置面板臃肿、QA 规则无扩展空间 | 交互结构 | `qaRulesEdit` 独立质量检查窗口；`docs/SMOKE.md` E13 |
+| 更多菜单与设置重复且无目标 | 导航重复 | 更多菜单项 `data-setting` + 高亮设置行；`docs/SMOKE.md` E13 |
+| TB 详情只有编辑按钮，没有右键菜单 | 交互缺口 | 命中条/详情右键菜单；`docs/SMOKE.md` E13 |
