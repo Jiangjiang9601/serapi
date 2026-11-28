@@ -487,6 +487,8 @@ async function refreshWorkspaceFromEngine() {
       });
       if (normalized && normalized.ok && normalized.result) {
         applySnapshot(normalized.result);
+        updateDataSource();
+        if (host.hideEngine) host.hideEngine();
         if (preservedKey) {
           const idx = segments.findIndex((seg) => seg.key === preservedKey);
           if (idx >= 0) state.current = idx;
@@ -519,14 +521,16 @@ async function refreshWorkspaceFromEngine() {
 let engineDataPollTimer = null;
 
 async function pollEngineForRealRows() {
-  if (workspaceSource === "engine-listRows") return;
   const host = window.serapiHost;
   if (!host || !host.info) return;
   try {
-    const info = await host.info();
-    if (info && info.engineVisible) {
-      const ok = await refreshWorkspaceFromEngine();
-      if (ok) return;
+    if (workspaceSource !== "engine-listRows") {
+      // First document after every restart: do not gate on a UI visibility
+      // flag. The main process auto-hides Engine once real rows arrive.
+      await refreshWorkspaceFromEngine();
+    } else {
+      const info = await host.info();
+      if (info && info.engineVisible) await refreshWorkspaceFromEngine();
     }
   } catch (_) {}
   engineDataPollTimer = setTimeout(pollEngineForRealRows, 3000);

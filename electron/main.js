@@ -605,6 +605,15 @@ async function invokeEngineApi(name, args) {
 }
 ipcMain.handle('engine:api', async (_event, name, args) => {
   const result = await invokeEngineApi(name, args);
+  if (name === 'listRows' && result && result.ok && result.value
+      && result.value.ok && Array.isArray(result.value.rows) && result.value.rows.length) {
+    // Auto-return from Engine once a real document has rows, even if the
+    // workspace render later fails. Keep it delayed so the list response is
+    // delivered to the workspace first.
+    setTimeout(() => {
+      try { if (engineVisible) setEngineVisible(false); } catch (_) {}
+    }, 350);
+  }
   if (process.env.SERAPI_DEBUG === '1') {
     const r = result && result.value;
     const shape = {
