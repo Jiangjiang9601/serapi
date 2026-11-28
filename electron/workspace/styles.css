@@ -763,3 +763,8 @@ body.workspace-empty .statusbar { opacity: .35; }
 .term-status.error { color: #b91c1c; }
 .term-foot { padding-top: 8px; }
 @media (max-width: 560px) { .term-form { grid-template-columns: 1fr; } .term-form label:nth-child(3) { grid-column: auto; } }
+
+
+.settings-check { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.settings-check input { accent-color: var(--jade); width: 15px; height: 15px; }
+.settings-inline { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 11px; }

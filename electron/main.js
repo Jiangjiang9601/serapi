@@ -41,6 +41,7 @@ let workspace = null;
 let engine = null;
 let engineVisible = false;
 let autoReturnArmed = true;
+let engineAutoClose = true;
 let engineInjected = false;
 let bridgeBundle = null;
 let lastEngineEvent = null;
@@ -729,6 +730,7 @@ ipcMain.handle('config:update-ui', (_event, patch) => {
   }
 });
 ipcMain.handle('engine:show', () => { autoReturnArmed = false; setEngineVisible(true); return true; });
+ipcMain.handle('engine:auto-close', (_event, enabled) => { engineAutoClose = enabled !== false; return true; });
 ipcMain.on('engine:bridge', (_event, payload) => {
   try {
     const parsed = JSON.parse(String(payload));
@@ -925,6 +927,11 @@ async function checkForUpdates(showDialog) {
 }
 
 ipcMain.handle('host:check-update', () => checkForUpdates(false));
+ipcMain.handle('host:open-external', async (_event, url) => {
+  const text = String(url || '');
+  if (!/^https?:\/\//i.test(text)) return false;
+  try { await shell.openExternal(text); return true; } catch (_) { return false; }
+});
 
 ipcMain.handle('host:capture', async (_event, target) => {
   if (!target) return false;

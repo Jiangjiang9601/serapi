@@ -358,6 +358,18 @@
       </div>
     </div>
     <div class="setting-row">
+      <div><div class="setting-title">引擎自动关闭</div><div class="setting-note">选中段并取到真实行后自动收起 Engine</div></div>
+      <label class="settings-check"><input id="engineAutoClose" type="checkbox">启用</label>
+    </div>
+    <div class="setting-row">
+      <div><div class="setting-title">快捷术语库记忆</div><div class="setting-note">Ctrl+Q 优先使用；失效时重新选择</div></div>
+      <div class="settings-inline"><span id="quickTermMemory">未记忆</span><button class="text-btn" id="quickTermClear">清除</button></div>
+    </div>
+    <div class="setting-row">
+      <div><div class="setting-title">版本更新</div><div class="setting-note" id="updateState">尚未检查</div></div>
+      <div class="settings-inline"><button class="ghost-btn" id="updateCheck">检查更新</button><button class="text-btn" id="updateSkip">跳过此版本</button></div>
+    </div>
+    <div class="setting-row">
       <div><div class="setting-title">Tag 显示</div><div class="setting-note">短显 / 长显</div></div>
       <div class="segmented" id="tagDisplay">
         <button data-tagdisplay="short">短显</button><button data-tagdisplay="long">长显</button>

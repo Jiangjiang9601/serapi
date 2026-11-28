@@ -1050,9 +1050,10 @@ async function quickAddTerm() {
     return;
   }
   const req = nextTermReq();
+  const memory = readQuickTermMemory();
   termQuickContext = { req, source, target };
   try {
-    const reply = await window.serapiHost.invokeEngineApi("termQuickAddReq", [req, { source, target, tbGuid: "" }]);
+    const reply = await window.serapiHost.invokeEngineApi("termQuickAddReq", [req, { source, target, tbGuid: memory ? memory.guid : "" }]);
     if (!reply || !reply.ok) toast("快速添加术语失败：" + String(reply && (reply.error || reply.value && reply.value.err) || "unknown"));
   } catch (err) {
     toast("快速添加术语失败：" + String(err && err.message || err));
@@ -1071,6 +1072,8 @@ function handleTermEvent(event) {
     const items = Array.isArray(data.items) ? data.items : [];
     if (!items.length) { toast("没有可用的术语库"); return; }
     const picked = String(data.selected || "").trim() || String(items[0].guid || "");
+    const pickedItem = items.find((item) => String(item.guid || "") === picked) || items[0];
+    rememberQuickTerm(picked, pickedItem && pickedItem.name);
     const source = String(data.source || (termQuickContext && termQuickContext.source) || "");
     const target = String(data.target || (termQuickContext && termQuickContext.target) || "");
     const req = nextTermReq();
@@ -1081,6 +1084,9 @@ function handleTermEvent(event) {
   if (event.type === "term-add-result") {
     if (!termPending || termPending.kind !== "add" || String(termPending.req) !== String(data.req)) return;
     if (data.ok) {
+      const select = document.querySelector("#termBase");
+      const option = select && select.selectedOptions && select.selectedOptions[0];
+      rememberQuickTerm(select && select.value, option ? option.textContent.replace(/（只读）$/, "") : "");
       closeTermEditor();
       toast("术语已写入 memoQ 术语库");
       refreshWorkspaceFromEngine();
@@ -2215,11 +2221,7 @@ $$("[data-action]").forEach((el) => el.addEventListener("click", async () => {
   } else if (action === "Tag 规则") {
     openTagRules();
   } else if (action === "检查更新") {
-    if (!window.serapiHost || !window.serapiHost.checkUpdate) { toast("更新检查不可用"); return; }
-    const update = await window.serapiHost.checkUpdate();
-    if (!update || !update.ok) toast("检查更新失败：" + String(update && update.error || "网络不可用"));
-    else if (update.newer) toast(`发现新版本 ${update.latest}（当前 ${update.current}）`);
-    else toast(`已是最新版本 ${update.current}`);
+    await runUpdateCheck(true);
   } else if (action === "快捷键") {
     document.querySelector("#helpOverlay").hidden = false;
   } else if (action === "查找替换") {
@@ -2339,6 +2341,89 @@ function applyUiConfig(config) {
   if (typeof segments !== "undefined" && segments.length) renderEditor(segments[state.current]);
 }
 
+const ENGINE_AUTO_CLOSE_KEY = "serapi:engineAutoClose";
+const QUICK_TERM_KEY = "serapi:quickTermMemory";
+const UPDATE_LAST_KEY = "serapi:updateLastCheck";
+const UPDATE_SKIP_KEY = "serapi:updateSkipped";
+let lastUpdateInfo = null;
+
+function engineAutoCloseEnabled() {
+  try { return localStorage.getItem(ENGINE_AUTO_CLOSE_KEY) !== "0"; } catch (_) { return true; }
+}
+
+function applyEngineAutoClose(enabled) {
+  try { localStorage.setItem(ENGINE_AUTO_CLOSE_KEY, enabled ? "1" : "0"); } catch (_) {}
+  const box = document.querySelector("#engineAutoClose");
+  if (box) box.checked = !!enabled;
+  if (window.serapiHost && window.serapiHost.setEngineAutoClose) {
+    window.serapiHost.setEngineAutoClose(!!enabled).catch(() => {});
+  }
+}
+
+function readQuickTermMemory() {
+  try {
+    const data = JSON.parse(localStorage.getItem(QUICK_TERM_KEY) || "null");
+    return data && data.guid ? data : null;
+  } catch (_) { return null; }
+}
+
+function rememberQuickTerm(tbGuid, tbName) {
+  if (!tbGuid) return;
+  try { localStorage.setItem(QUICK_TERM_KEY, JSON.stringify({ guid: String(tbGuid), name: String(tbName || "") })); } catch (_) {}
+  renderSettingsState();
+}
+
+function clearQuickTermMemory() {
+  try { localStorage.removeItem(QUICK_TERM_KEY); } catch (_) {}
+  renderSettingsState();
+}
+
+function setUpdateState(text) {
+  const el = document.querySelector("#updateState");
+  if (el) el.textContent = text;
+}
+
+async function runUpdateCheck(manual) {
+  const host = window.serapiHost;
+  if (!host || !host.checkUpdate) { if (manual) toast("更新检查不可用"); return; }
+  setUpdateState("正在检查…");
+  const update = await host.checkUpdate();
+  if (!update || !update.ok) {
+    setUpdateState("检查失败：" + String(update && update.error || "网络不可用"));
+    if (manual) toast("检查更新失败");
+    return;
+  }
+  lastUpdateInfo = update;
+  try { localStorage.setItem(UPDATE_LAST_KEY, String(Date.now())); } catch (_) {}
+  if (!update.newer) {
+    setUpdateState(`已是最新版本 ${update.current}`);
+    if (manual) toast(`已是最新版本 ${update.current}`);
+    return;
+  }
+  let skipped = "";
+  try { skipped = localStorage.getItem(UPDATE_SKIP_KEY) || ""; } catch (_) {}
+  if (skipped === update.latest) {
+    setUpdateState(`新版本 ${update.latest} 已跳过`);
+    return;
+  }
+  setUpdateState(`发现新版本 ${update.latest}（当前 ${update.current}）`);
+  if (manual) {
+    if (window.confirm(`发现新版本 ${update.latest}（当前 ${update.current}）。\n打开下载页？`)) {
+      if (host.openExternal) host.openExternal(update.url);
+    }
+  } else {
+    toast(`发现新版本 ${update.latest}，可在设置里查看`);
+  }
+}
+
+function maybeAutoUpdateCheck() {
+  try {
+    const last = Number(localStorage.getItem(UPDATE_LAST_KEY) || 0);
+    if (Date.now() - last < 24 * 60 * 60 * 1000) return;
+  } catch (_) {}
+  setTimeout(() => { runUpdateCheck(false).catch(() => {}); }, 7000);
+}
+
 function renderSettingsState() {
   const font = document.querySelector("#fontValue");
   if (font) font.textContent = String(uiConfig.editor_font_size);
@@ -2354,6 +2439,12 @@ function renderSettingsState() {
   document.querySelectorAll("#lineStyle button").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.line === uiConfig.editor_line_style);
   });
+  const autoClose = document.querySelector("#engineAutoClose");
+  if (autoClose) autoClose.checked = engineAutoCloseEnabled();
+  const memory = readQuickTermMemory();
+  const memoryEl = document.querySelector("#quickTermMemory");
+  if (memoryEl) memoryEl.textContent = memory ? (memory.name || memory.guid).slice(0, 40) : "未记忆";
+  if (!lastUpdateInfo) setUpdateState("尚未检查");
 }
 
 async function saveUiConfig(patch) {
@@ -2394,6 +2485,20 @@ function initSettings() {
   document.querySelector("#fontPlus").addEventListener("click", () => {
     saveUiConfig({ editor_font_size: Math.min(28, uiConfig.editor_font_size + 1) });
   });
+  document.querySelector("#engineAutoClose")?.addEventListener("change", (event) => {
+    applyEngineAutoClose(!!(event.target && event.target.checked));
+  });
+  document.querySelector("#quickTermClear")?.addEventListener("click", clearQuickTermMemory);
+  document.querySelector("#updateCheck")?.addEventListener("click", () => runUpdateCheck(true));
+  document.querySelector("#updateSkip")?.addEventListener("click", async () => {
+    if (!lastUpdateInfo) await runUpdateCheck(true);
+    if (lastUpdateInfo && lastUpdateInfo.newer) {
+      try { localStorage.setItem(UPDATE_SKIP_KEY, String(lastUpdateInfo.latest)); } catch (_) {}
+      setUpdateState(`新版本 ${lastUpdateInfo.latest} 已跳过`);
+      toast(`已跳过 ${lastUpdateInfo.latest}`);
+    }
+  });
+  applyEngineAutoClose(engineAutoCloseEnabled());
   renderSettingsState();
 }
 
@@ -2565,6 +2670,7 @@ async function bootWorkspace() {
     initEngineEvents();
     scheduleEngineRefresh(1200);
     pollEngineForRealRows();
+    maybeAutoUpdateCheck();
     return;
   }
   renderSegmentList();
@@ -2585,5 +2691,6 @@ async function bootWorkspace() {
   pollEngineForRealRows();
   initDictionarySelection();
   loadSegmentDetail(state.current);
+  maybeAutoUpdateCheck();
 }
 bootWorkspace();
