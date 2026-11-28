@@ -425,6 +425,11 @@ async function saveCurrentSegment(confirm) {
         toast("保存完成，但确认失败");
         return;
       }
+      // confirmSegment returns "pending"; the real status arrives through a
+      // bridge row-action-result event. Keep the optimistic state briefly and
+      // suppress list refreshes that would race the native action.
+      pendingRowStatus.set(String(seg.key), { status: "confirmed", until: Date.now() + 12000 });
+      engineRefreshQuietUntil = Date.now() + 2500;
     }
     seg.tgtLines = tgtLines;
     seg.tgt = tgtLines.join(" ");
@@ -466,6 +471,8 @@ function initDictionarySelection() {
 let engineRefreshTimer = null;
 let engineRefreshTries = 0;
 let engineRefreshInFlight = false;
+let engineRefreshQuietUntil = 0;
+const pendingRowStatus = new Map();
 
 function scheduleEngineRefresh(delay = 700) {
   clearTimeout(engineRefreshTimer);
@@ -475,6 +482,7 @@ function scheduleEngineRefresh(delay = 700) {
 async function refreshWorkspaceFromEngine() {
   const host = window.serapiHost;
   if (!host || !host.invokeEngineApi || !host.sidecar || engineRefreshInFlight) return false;
+  if (Date.now() < engineRefreshQuietUntil) return false;
   engineRefreshInFlight = true;
   try {
     const listed = await host.invokeEngineApi("listRows", []);
@@ -488,6 +496,14 @@ async function refreshWorkspaceFromEngine() {
       if (normalized && normalized.ok && normalized.result) {
         applySnapshot(normalized.result);
         updateDataSource();
+        // Do not let an older list snapshot overwrite a just-confirmed row
+        // before the native row-action result arrives.
+        for (const seg of segments) {
+          const pending = pendingRowStatus.get(String(seg.key));
+          if (!pending) continue;
+          if (Date.now() >= pending.until) { pendingRowStatus.delete(String(seg.key)); continue; }
+          if (["draft", "untranslated", "edited"].includes(seg.status)) seg.status = pending.status;
+        }
         if (host.hideEngine) host.hideEngine();
         if (preservedKey) {
           const idx = segments.findIndex((seg) => seg.key === preservedKey);
@@ -544,6 +560,33 @@ function initEngineEvents() {
     if (event.type === "bridge-ready" || event.type === "rows-updated" || event.type === "row-changed") {
       engineRefreshTries = 0;
       scheduleEngineRefresh(event.type === "bridge-ready" ? 1200 : 500);
+      return;
+    }
+    if (event.type === "row-action-result") {
+      const d = event.data || {};
+      const rowNo = Number(d.rowNo);
+      const seg = segments.find((s2) => Number(s2.no) === rowNo);
+      if (!seg) return;
+      pendingRowStatus.delete(String(seg.key));
+      if (d.ok) {
+        const raw = String(d.mappedStatus || d.status || "").toLowerCase();
+        const mapped = d.mappedStatus
+          || (/reviewer2|proofread|r2/.test(raw) ? "reviewer2"
+            : /reviewer1|r1/.test(raw) ? "reviewer1"
+            : /confirm/.test(raw) ? "confirmed" : "edited");
+        seg.status = mapped;
+        seg._hasUnsaved = false;
+        renderSegmentList();
+        if (segments[state.current] === seg) renderEditor(seg);
+        $("#statusNote").textContent = `第 ${seg.no} 段 · ${statusLabels[mapped] || mapped}`;
+        toast(`第 ${seg.no} 段 · ${statusLabels[mapped] || mapped}`);
+      } else {
+        seg.status = "edited";
+        renderSegmentList();
+        if (segments[state.current] === seg) renderEditor(seg);
+        $("#statusNote").textContent = `第 ${seg.no} 段 · 确认未生效`;
+        toast("确认未生效：" + String(d.err || "服务端未返回确认状态").slice(0, 100));
+      }
       return;
     }
     if (event.type !== "preview-context") return;

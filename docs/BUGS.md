@@ -41,3 +41,4 @@
 | 重启后需重新登录 memoQ | 本机 Chromium profile 的 `Network/Cookies` 未落盘（会话级登录） | `docs/SMOKE.md` E4；待修复 |
 | 文档打开后需自动隐藏 Engine | 读链完成但未切换回 Workspace | `docs/SMOKE.md` E1；真实写回/确认验证见 E3 |
 | memoQ 项目/文档链接通过 `window.open` 打开，新窗口没有 bridge，工作区永远等不到数据 | 集成导航 | `electron/main.js` 的 `setWindowOpenHandler`：同站链接改为当前 Engine BrowserView 内导航；`docs/SMOKE.md` E1 |
+| 工作区确认后几秒又变回草稿 | 异步确认与自动列表刷新竞态：先乐观显示已确认，旧 listRows 快照覆盖 | `docs/SMOKE.md` E5；`electron/workspace/app.js` 的 `pendingRowStatus` + `row-action-result` 处理 |

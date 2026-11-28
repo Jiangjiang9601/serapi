@@ -14,6 +14,9 @@ Branch: `electron-migration` (main untouched)
   marker read-back → `confirmSegment` (status advanced) → original target restored;
   no marker left behind
 - Last write smoke did change that test segment's status; text was restored
+- Confirm race fixed: `row-action-result` updates the real server status; pending
+  optimistic status is not overwritten by stale list refreshes. Verified via UI:
+  1s 已确认 → 5s reviewer1 → 10s reviewer1, no revert.
 - Web welcome/account surface, server history, config persistence
 - Web settings: theme, editor font size, line style
 - Workspace real-data path: listRows → sidecar normalize
