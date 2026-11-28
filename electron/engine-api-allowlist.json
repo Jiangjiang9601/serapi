@@ -11,6 +11,7 @@
     "readSource",
     "readSegment",
     "activateRow",
+    "refreshRowCacheByRow",
     "listTags",
     "segmentInfo",
     "tmHitsReq",

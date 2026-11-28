@@ -803,10 +803,24 @@ function visibleHits() { return state.hitFilter === "all" ? hits : hits.filter((
 function renderHits() {
   const list = visibleHits();
   $("#hitCount").textContent = list.length;
+  const counts = {
+    all: hits.length,
+    TM: hits.filter((h) => h.type === "TM").length,
+    TB: hits.filter((h) => h.type === "TB").length,
+    AR: hits.filter((h) => h.type === "AR").length,
+  };
+  $$("#hitFilters .mini-filter").forEach((btn) => {
+    const type = btn.dataset.type;
+    const label = type === "all" ? "全部" : type;
+    btn.innerHTML = `${label}<span class="hit-filter-count">${counts[type] || 0}</span>`;
+  });
   $("#hitList").innerHTML = list.length ? list.map((h, i) => {
     const idx = hits.indexOf(h);
-    return `<div class="hit ${idx === state.selectedHit ? "selected" : ""}" data-index="${idx}" tabindex="0">
-      <div class="hit-rate ${h.type === "TB" ? "tb" : (h.type === "AR" ? "ar" : "")}">${h.type === "TB" || h.type === "AR" ? h.type : h.rate}</div>
+    const typeClass = `hit-type-${String(h.type || "").toLowerCase()}`;
+    const rateText = h.type === "TM" ? String(h.rate || "TM") : h.type;
+    return `<div class="hit ${typeClass} ${idx === state.selectedHit ? "selected" : ""}" data-index="${idx}" tabindex="0" title="Ctrl+${i + 1} 插入">
+      <div class="hit-no">${i + 1}</div>
+      <div class="hit-rate ${h.type === "TB" ? "tb" : (h.type === "AR" ? "ar" : "")}">${rateText}</div>
       <div><div class="hit-src">${esc(h.src)}</div><div class="hit-tgt">${esc(h.tgt)}</div></div></div>`;
   }).join("") : '<div class="rail-empty">当前段没有记忆或术语命中</div>';
   $$("#hitList .hit").forEach((el) => {
@@ -825,7 +839,8 @@ function selectHit(index) {
 function renderHitDetail() {
   const h = hits[state.selectedHit];
   if (!h) { $("#hitDetail").innerHTML = ""; return; }
-  $("#hitDetail").innerHTML = `<div class="detail-title"><span class="detail-rate">${h.type === "TB" ? "TB" : h.rate}</span><span>${h.type === "TB" ? "术语库命中" : "TM 命中"}</span></div>
+  const typeLabel = h.type === "TB" ? "TB 术语" : (h.type === "AR" ? "AR 增强替换" : "TM 记忆");
+  $("#hitDetail").innerHTML = `<div class="detail-title"><span class="detail-rate">${h.type === "TB" ? "TB" : (h.type === "AR" ? "AR" : h.rate)}</span><span>${typeLabel}</span></div>
     <div class="detail-meta">${esc(h.meta)}</div>
     <div class="detail-segments"><div><span>原文</span><p>${esc(h.src)}</p></div><div><span>译文</span><p>${esc(h.tgt)}</p></div></div>
     <div class="detail-actions"><b>双击插入</b><span>·</span><span>Ctrl+数字快捷插入</span>${h.type === "TB" && h.tbGuid && h.entryId ? `<span class="spacer"></span><button class="text-btn" id="termEditHit">编辑术语</button>` : ""}</div>`;
@@ -1611,6 +1626,19 @@ async function saveCurrentSegment(confirm) {
       ? `第 ${seg.no} 段 · 已保存并确认`
       : `第 ${seg.no} 段 · 已保存`;
     toast(confirm ? "已确认当前段" : "已保存当前段");
+    if (confirm) {
+      const confirmedNo = seg.no;
+      setTimeout(() => {
+        const current = segments[state.current];
+        if (!current || Number(current.no) !== Number(confirmedNo)) return;
+        const start = segments.findIndex((item) => Number(item.no) === Number(confirmedNo));
+        const next = segments.slice(start + 1).find((item) => !item.locked);
+        if (next) {
+          selectSegment(next.no);
+          toast(`已确认第 ${confirmedNo} 段，跳到第 ${next.no} 段`);
+        }
+      }, 1100);
+    }
   } catch (err) {
     toast("写入失败：" + String(err && err.message || err));
   }
@@ -2195,10 +2223,10 @@ function scheduleStatusSync(delay) {
 async function syncRowStatuses() {
   const host = window.serapiHost;
   if (!host || !host.invokeEngineApi || !host.sidecar || statusSyncInFlight) {
-    scheduleStatusSync(2200);
+    scheduleStatusSync(1200);
     return;
   }
-  if (workspaceSource !== "engine-listRows") { scheduleStatusSync(2200); return; }
+  if (workspaceSource !== "engine-listRows") { scheduleStatusSync(1200); return; }
   statusSyncInFlight = true;
   try {
     const listed = await host.invokeEngineApi("listRows", []);
@@ -2232,8 +2260,30 @@ async function syncRowStatuses() {
     }
   } catch (_) {}
   statusSyncInFlight = false;
-  scheduleStatusSync(1600);
+  scheduleStatusSync(900);
 }
+
+let loadedStatusRefreshTimer = null;
+let loadedStatusRefreshInFlight = false;
+
+function scheduleLoadedStatusRefresh(delay) {
+  clearTimeout(loadedStatusRefreshTimer);
+  loadedStatusRefreshTimer = setTimeout(async () => {
+    if (loadedStatusRefreshInFlight || workspaceSource !== "engine-listRows") return;
+    if (!segments.length || segments.length > 30) return;
+    loadedStatusRefreshInFlight = true;
+    try {
+      for (const seg of segments) {
+        await host().invokeEngineApi("refreshRowCacheByRow", [seg.no]).catch(() => {});
+      }
+    } finally {
+      loadedStatusRefreshInFlight = false;
+      scheduleStatusSync(120);
+    }
+  }, delay || 350);
+}
+
+function host() { return window.serapiHost; }
 
 let detailSyncTimer = null;
 let detailSyncInFlight = false;
@@ -2261,6 +2311,7 @@ function initEngineEvents() {
     if (event.type === "bridge-ready" || event.type === "rows-updated" || event.type === "row-changed") {
       if (event.type === "bridge-ready" || event.type === "rows-updated") refreshPageMeta();
       scheduleStatusSync(250);
+      if (event.type === "rows-updated") scheduleLoadedStatusRefresh(300);
       scheduleDetailSync(750);
       engineRefreshTries = 0;
       scheduleEngineRefresh(event.type === "bridge-ready" ? 1200 : 500);
@@ -2989,7 +3040,7 @@ async function bootWorkspace() {
   initSplitter();
   loadBuildInfo();
   resetHeaderPlaceholder();
-  scheduleStatusSync(1800);
+  scheduleStatusSync(900);
   setInterval(() => { if (workspaceSource === "engine-listRows") refreshPageMeta(); }, 5000);
   initWelcome();
   initSettings();

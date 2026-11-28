@@ -795,3 +795,22 @@ body::before {
 
 
 .tag-rule-builder #ruleSuggest { min-width: 130px; max-width: 190px; }
+
+
+.hit { position: relative; }
+.hit-type-tm { border-left: 3px solid #3f7ad6; }
+.hit-type-tb { border-left: 3px solid var(--jade); }
+.hit-type-ar { border-left: 3px solid #7c3aed; }
+.hit-no {
+  width: 16px; height: 16px; border-radius: 5px; flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  font: 700 9px var(--mono); color: var(--faint); background: var(--row-hover);
+}
+.hit.selected .hit-no { color: var(--jade); background: var(--jade-soft); }
+.hit-filter-count {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 14px; height: 14px; margin-left: 4px; padding: 0 4px;
+  border-radius: 999px; background: var(--row-hover);
+  color: var(--faint); font: 9px var(--mono);
+}
+.mini-filter.active .hit-filter-count { background: var(--jade-soft); color: var(--jade); }

@@ -102,3 +102,10 @@ npm run smoke:source
 - Engine tab 条新增“← 返回”按钮；Engine 内 Esc 返回；Ctrl+Shift+W 本地按键处理继续保留。
 - TM/TB 命中前先 `activateRow`，修复“行已切走（当前 0）”导致第 5 段 TB 命中为 0。
 - `term-entry` 新编辑器成功事件没有 `ok` 字段，按“无 err 即成功”处理，修复已有术语编辑误报“memoQ 拒绝”。
+
+
+## 2026-11-29 交互修复
+
+- Ctrl+Enter 确认后跳到下一个未锁定段（在已加载行内）。
+- 状态轮询加快到 0.9s，并在 Engine rows-updated 时刷新已加载行缓存，修复 Engine 确认后状态滞后。
+- 命中列表增加 `1..N` 编号、TM/TB/AR 左边框颜色和筛选计数；Ctrl+数字与编号对应。
