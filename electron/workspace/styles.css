@@ -574,3 +574,11 @@ body.dark { --jade: #8fd4c0; --jade-soft: rgba(143, 212, 192, .12); }
 .editor.editor-theme-dark .code-scroll { background: #1e2521; }
 .editor.editor-theme-dark .line-text, .editor.editor-theme-dark .line-no { color: #e8eee9; }
 .editor.editor-theme-dark .line-text.target-text { color: #f2f5f0; }
+
+
+.qa-toggles { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.qa-toggle {
+  border: 1px solid var(--line); background: transparent; color: var(--muted);
+  border-radius: 999px; padding: 4px 9px; font-size: 11px; cursor: pointer;
+}
+.qa-toggle.active { border-color: var(--jade); background: var(--jade-soft); color: var(--jade); }

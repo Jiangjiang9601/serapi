@@ -607,8 +607,17 @@ function focusQA(index) {
   $("#statusNote").textContent = `QA · ${q.rule} · 第 ${segments[state.current].no} 段`;
 }
 
+function localQaRules() {
+  try {
+    const data = JSON.parse(localStorage.getItem("serapi:qaRules") || "{}");
+    return data && typeof data === "object" ? data : {};
+  } catch (_) { return {}; }
+}
+
 async function ensureQaConfig() {
-  if (qaConfig) return qaConfig;
+  if (qaConfig) {
+    return { ...qaConfig, rules: { ...qaConfig.rules, ...localQaRules() } };
+  }
   try {
     const reply = await window.serapiHost.sidecar.call("qa.config", {});
     qaConfig = reply && reply.ok && reply.result
@@ -617,7 +626,38 @@ async function ensureQaConfig() {
   } catch (_) {
     qaConfig = { rules: {}, options: {} };
   }
-  return qaConfig;
+  return { ...qaConfig, rules: { ...qaConfig.rules, ...localQaRules() } };
+}
+
+const QA_RULE_LABELS = { digits: "数字", tags: "Tag", width: "全半角", terms: "术语", lineLength: "行长度" };
+
+function renderQaSettings() {
+  const box = document.querySelector("#qaRules");
+  if (!box) return;
+  const rules = (qaConfig && qaConfig.rules) || {};
+  box.innerHTML = Object.keys(QA_RULE_LABELS).map((key) => {
+    const on = rules[key] !== false;
+    return `<button class="qa-toggle${on ? " active" : ""}" data-qa="${key}" aria-pressed="${on}">${QA_RULE_LABELS[key]}</button>`;
+  }).join("");
+  box.querySelectorAll(".qa-toggle").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const key = btn.dataset.qa;
+      const next = !btn.classList.contains("active");
+      const local = localQaRules();
+      local[key] = next;
+      try { localStorage.setItem("serapi:qaRules", JSON.stringify(local)); } catch (_) {}
+      if (qaConfig) qaConfig.rules[key] = next;
+      btn.classList.toggle("active", next);
+      btn.setAttribute("aria-pressed", String(next));
+      const seg = segments[state.current];
+      if (seg) { seg._detailLoaded = false; loadSegmentDetail(state.current); }
+    });
+  });
+}
+
+async function initQaSettings() {
+  await ensureQaConfig();
+  renderQaSettings();
 }
 
 async function loadHitsForSegment(seg, index) {
@@ -1357,6 +1397,7 @@ function openSettings() {
   if (!overlay) return;
   overlay.hidden = false;
   renderSettingsState();
+  initQaSettings();
 }
 
 async function initWelcome() {
