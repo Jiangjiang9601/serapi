@@ -910,6 +910,9 @@ function openAssetCapture() {
   document.querySelector("#assetTerm").value = term;
   document.querySelector("#assetReading").value = "";
   document.querySelector("#assetNote").value = "";
+  document.querySelector("#assetTags").value = "";
+  document.querySelector("#assetStatus").value = "验证中";
+  document.querySelector("#assetExample").value = seg ? String(seg.src || "").slice(0, 160) : "";
   document.querySelector("#assetTranslation").value = selected && seg ? String(seg.tgt || "") : "";
   overlay.hidden = false;
   document.querySelector("#assetTerm").focus();
@@ -923,7 +926,10 @@ async function saveAssetCapture() {
   if (!term || !translation) { toast("词条和释义都不能为空"); return; }
   const reading = String((document.querySelector("#assetReading") || {}).value || "").trim();
   const note = String((document.querySelector("#assetNote") || {}).value || "").trim();
-  if (!saveLocalPersonal({ term, translation, reading, note })) {
+  const tags = String((document.querySelector("#assetTags") || {}).value || "").trim();
+  const status = String((document.querySelector("#assetStatus") || {}).value || "验证中").trim();
+  const example = String((document.querySelector("#assetExample") || {}).value || "").trim();
+  if (!saveLocalPersonal({ term, translation, reading, note, tags, status, example })) {
     toast("个人词库保存失败");
     return;
   }
@@ -1113,6 +1119,9 @@ function saveLocalPersonal(entry) {
   let item = entries.find((x) => String(x.term || "") === term);
   if (!item) { item = { term, reading: "", translations: [], created: Date.now() }; entries.push(item); }
   if (entry.reading) item.reading = String(entry.reading).trim();
+  if (entry.tags !== undefined) item.tags = String(entry.tags || "").trim();
+  if (entry.status) item.status = String(entry.status || "验证中");
+  if (entry.example !== undefined) item.example = String(entry.example || "").trim();
   item.translations = item.translations || [];
   item.translations.unshift({ text: translation, note: String(entry.note || "").trim() });
   try { localStorage.setItem(PERSONAL_KEY, JSON.stringify(entries)); return true; } catch (_) { return false; }
@@ -1416,11 +1425,78 @@ const TAG_RULE_FIELDS = {
   boldTags: "#ruleBold", italicTags: "#ruleItalic", underlineTags: "#ruleUnderline",
 };
 
+const TAG_RULE_LABELS = {
+  newlineTags: "换行", placeholderTags: "占位符", hiddenTags: "隐藏",
+  colorTags: "标色", boldTags: "加粗", italicTags: "斜体", underlineTags: "下划线",
+};
+
+function tagRuleEntries(key) {
+  const raw = tagRules[key];
+  return Array.isArray(raw) ? raw : [];
+}
+
+function tagRuleText(entry) {
+  if (typeof entry === "string") return entry;
+  if (!entry || typeof entry !== "object") return "";
+  return String(entry.pattern || entry.patterns || entry.name || "");
+}
+
+function renderTagRuleList() {
+  const host = document.querySelector("#tagRuleList");
+  if (!host) return;
+  const chips = [];
+  for (const key of Object.keys(TAG_RULE_FIELDS)) {
+    tagRuleEntries(key).forEach((entry, index) => {
+      const text = tagRuleText(entry);
+      if (!text) return;
+      const color = key === "colorTags" && entry && entry.color ? entry.color : "";
+      chips.push(`<span class="tag-rule-chip" data-key="${key}" data-index="${index}">
+        <i style="${color ? `background:${esc(color)}` : ""}"></i>
+        <b>${esc(TAG_RULE_LABELS[key] || key)}</b><span>${esc(text)}</span>
+        <button type="button" data-rule-delete="${key}:${index}" title="删除规则">×</button>
+      </span>`);
+    });
+  }
+  host.innerHTML = chips.length ? chips.join("") : '<span class="rail-empty">还没有规则；用上方构建器添加</span>';
+}
+
 function renderTagRulesEditor() {
   for (const key of Object.keys(TAG_RULE_FIELDS)) {
     const el = document.querySelector(TAG_RULE_FIELDS[key]);
     if (el) el.value = formatRuleLines(key);
   }
+  renderTagRuleList();
+  const color = document.querySelector("#ruleColor");
+  const kind = document.querySelector("#ruleKind");
+  if (color && kind) color.style.display = kind.value === "colorTags" ? "" : "none";
+}
+
+function addTagRuleFromBuilder() {
+  const kind = document.querySelector("#ruleKind");
+  const patternInput = document.querySelector("#rulePattern");
+  const closeInput = document.querySelector("#ruleClose");
+  const colorInput = document.querySelector("#ruleColor");
+  const wildcard = document.querySelector("#ruleWildcard");
+  const key = kind ? kind.value : "newlineTags";
+  let pattern = String(patternInput && patternInput.value || "").trim();
+  if (!pattern) { toast("先输入 Tag 模式"); return; }
+  if (wildcard && wildcard.checked && pattern.indexOf("*") < 0) pattern += "*";
+  const entry = { pattern };
+  const close = String(closeInput && closeInput.value || "").trim();
+  if (close) entry.close = close;
+  if (key === "colorTags") entry.color = String(colorInput && colorInput.value || "#e11d48");
+  if (!Array.isArray(tagRules[key])) tagRules[key] = [];
+  tagRules[key].push(entry);
+  if (patternInput) patternInput.value = "";
+  if (closeInput) closeInput.value = "";
+  renderTagRulesEditor();
+  if (patternInput) patternInput.focus();
+}
+
+function deleteTagRule(key, index) {
+  if (!Array.isArray(tagRules[key])) return;
+  tagRules[key].splice(index, 1);
+  renderTagRulesEditor();
 }
 
 let selectedAssetIndex = -1;
@@ -1477,7 +1553,9 @@ function renderAssetsPanel() {
     <div class="asset-reading">${esc(entry.reading || "未填写读音")}</div>
     <div class="asset-translation">${esc(tr.text || "")}</div>
     ${tr.note ? `<div class="asset-note">备注：${esc(tr.note)}</div>` : ""}
-    <div class="asset-note">本机个人库 · 共 ${entry.translations ? entry.translations.length : 0} 条释义</div>`;
+    ${entry.example ? `<div class="asset-note">例句：${esc(entry.example)}</div>` : ""}
+    ${entry.tags ? `<div class="asset-note">标签：${esc(entry.tags)}</div>` : ""}
+    <div class="asset-note">状态：${esc(entry.status || "验证中")} · 本机个人库 · 共 ${entry.translations ? entry.translations.length : 0} 条释义</div>`;
 }
 
 function openAssetsPanel() {
@@ -1553,6 +1631,17 @@ function initOverlays() {
   document.querySelector("#tagRulesClose")?.addEventListener("click", closeTagRules);
   document.querySelector("#tagRulesSave")?.addEventListener("click", saveTagRulesEditor);
   document.querySelector("#tagRulesReset")?.addEventListener("click", resetTagRulesEditor);
+  document.querySelector("#ruleAdd")?.addEventListener("click", addTagRuleFromBuilder);
+  document.querySelector("#ruleKind")?.addEventListener("change", () => {
+    const color = document.querySelector("#ruleColor");
+    if (color) color.style.display = document.querySelector("#ruleKind").value === "colorTags" ? "" : "none";
+  });
+  document.querySelector("#tagRuleList")?.addEventListener("click", (event) => {
+    const btn = event.target && event.target.closest ? event.target.closest("[data-rule-delete]") : null;
+    if (!btn) return;
+    const parts = String(btn.dataset.ruleDelete || "").split(":");
+    deleteTagRule(parts[0], Number(parts[1]));
+  });
   document.querySelector("#assetCaptureSave")?.addEventListener("click", saveAssetCapture);
   document.querySelectorAll("#concordanceOverlay, #helpOverlay, #assetCaptureOverlay, #assetsPanelOverlay, #tagRulesOverlay").forEach((overlay) => {
     overlay.addEventListener("click", (e) => { if (e.target === overlay) overlay.hidden = true; });

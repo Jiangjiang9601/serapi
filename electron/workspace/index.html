@@ -204,6 +204,9 @@
       <label>读音<input id="assetReading" type="text" autocomplete="off" placeholder="可选"></label>
       <label>释义<input id="assetTranslation" type="text" autocomplete="off"></label>
       <label>备注<input id="assetNote" type="text" autocomplete="off" placeholder="可选"></label>
+      <label>标签<input id="assetTags" type="text" autocomplete="off" placeholder="逗号分隔：IP, UI, 战斗"></label>
+      <label>状态<select id="assetStatus"><option>验证中</option><option>已验证</option><option>废弃</option></select></label>
+      <label>出处例句<input id="assetExample" type="text" autocomplete="off" placeholder="可选，短句"></label>
       <div class="asset-form-foot">
         <span class="setting-note">只写入本机个人词库；不包含项目正文，不上传服务器。</span>
         <span class="spacer"></span>
@@ -219,7 +222,26 @@
       <button class="text-btn" id="tagRulesClose">关闭</button>
     </div>
     <div class="tag-rules-body">
-      <div class="tag-rules-note">每行一个规则；支持 <code>*</code> 通配。颜色格式：<code>模式 | #RRGGBB | 关闭模式</code>；样式格式：<code>模式 | 关闭模式</code>。</div>
+      <div class="tag-rules-note">选择规则类型后添加；支持 <code>*</code> 通配。下方高级编辑可批量维护。</div>
+      <div class="tag-rule-builder" id="tagRuleBuilder">
+        <select id="ruleKind" aria-label="规则类型">
+          <option value="newlineTags">换行</option>
+          <option value="placeholderTags">占位符</option>
+          <option value="hiddenTags">隐藏</option>
+          <option value="colorTags">标色</option>
+          <option value="boldTags">加粗</option>
+          <option value="italicTags">斜体</option>
+          <option value="underlineTags">下划线</option>
+        </select>
+        <input id="rulePattern" type="text" placeholder="Tag 模式，如 mq:rxt 或 ${*}" autocomplete="off">
+        <input id="ruleClose" type="text" placeholder="关闭模式（可选）" autocomplete="off">
+        <input id="ruleColor" type="color" value="#e11d48" title="标色">
+        <label class="rule-wild"><input id="ruleWildcard" type="checkbox">自动加 *</label>
+        <button class="primary-btn" id="ruleAdd">添加规则</button>
+      </div>
+      <div class="tag-rule-list" id="tagRuleList"></div>
+      <details class="tag-rules-advanced">
+        <summary>高级：批量编辑</summary>
       <div class="tag-rules-grid">
         <label>换行<textarea id="ruleNewline" rows="2"></textarea></label>
         <label>占位符<textarea id="rulePlaceholder" rows="2"></textarea></label>
@@ -229,6 +251,7 @@
         <label>斜体<textarea id="ruleItalic" rows="3"></textarea></label>
         <label>下划线<textarea id="ruleUnderline" rows="3"></textarea></label>
       </div>
+      </details>
     </div>
     <div class="tag-rules-foot">
       <button class="ghost-btn" id="tagRulesReset">恢复默认</button>
