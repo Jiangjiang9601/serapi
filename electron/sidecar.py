@@ -497,6 +497,27 @@ def _dictionary_query(params):
 _WRITE_INTENTS = {"save", "confirm", "reject", "structural", "comment"}
 
 
+def _dictionary_add(params):
+    term = str((params or {}).get("term") or "").strip()[:120]
+    translation = str((params or {}).get("translation") or "").strip()[:500]
+    if not term or not translation:
+        return {"ok": False, "error": "empty-term-or-translation"}
+    service = _dictionary_service()
+    if service is None:
+        return {"ok": False, "error": "dictionary-unavailable"}
+    try:
+        entry = service.personal.add(
+            term, translation,
+            reading=str((params or {}).get("reading") or "").strip()[:200],
+            note=str((params or {}).get("note") or "").strip()[:500],
+            example=str((params or {}).get("example") or "").strip()[:500],
+            status="验证中",
+        )
+    except Exception as exc:
+        return {"ok": False, "error": "save-failed", "detail": str(exc)[:200]}
+    return {"ok": True, "term": str(entry.get("term") or term)}
+
+
 def _write_decide(params):
     intent = str((params or {}).get("intent") or "")
     if intent not in _WRITE_INTENTS:
@@ -579,6 +600,7 @@ METHODS = {
     "workspace.normalize_hits": _workspace_normalize_hits,
     "workspace.normalize_context": _workspace_normalize_context,
     "dictionary.query": _dictionary_query,
+    "dictionary.add": _dictionary_add,
     "write.decide": _write_decide,
 }
 

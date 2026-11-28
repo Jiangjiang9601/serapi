@@ -572,6 +572,45 @@ function lookupCurrentWord() {
   lookupSelectedWord(word);
 }
 
+function openAssetCapture() {
+  const overlay = document.querySelector("#assetCaptureOverlay");
+  if (!overlay) return;
+  const seg = segments[state.current];
+  const selected = String((window.getSelection() && window.getSelection().toString()) || "").trim();
+  const term = selected || currentLookupWord() || "";
+  document.querySelector("#assetTerm").value = term;
+  document.querySelector("#assetReading").value = "";
+  document.querySelector("#assetNote").value = "";
+  document.querySelector("#assetTranslation").value = selected && seg ? String(seg.tgt || "") : "";
+  overlay.hidden = false;
+  document.querySelector("#assetTerm").focus();
+  document.querySelector("#assetTerm").select();
+}
+
+async function saveAssetCapture() {
+  const host = window.serapiHost;
+  const term = String((document.querySelector("#assetTerm") || {}).value || "").trim();
+  const translation = String((document.querySelector("#assetTranslation") || {}).value || "").trim();
+  if (!term || !translation) { toast("词条和释义都不能为空"); return; }
+  if (!host || !host.sidecar) { toast("sidecar 未就绪"); return; }
+  try {
+    const reply = await host.sidecar.call("dictionary.add", {
+      term,
+      translation,
+      reading: String((document.querySelector("#assetReading") || {}).value || "").trim(),
+      note: String((document.querySelector("#assetNote") || {}).value || "").trim(),
+    });
+    if (reply && reply.ok && reply.result && reply.result.ok) {
+      document.querySelector("#assetCaptureOverlay").hidden = true;
+      toast("已加入个人词库（仅本机）");
+    } else {
+      toast("入库失败：" + String((reply && (reply.result && reply.result.error || reply.error)) || "未知错误"));
+    }
+  } catch (err) {
+    toast("入库失败：" + String(err && err.message || err).slice(0, 100));
+  }
+}
+
 async function openFindReplace() {
   const host = window.serapiHost;
   if (!host || !host.invokeEngineApi) { toast("Engine 未就绪"); return; }
@@ -927,7 +966,9 @@ function initOverlays() {
     if (e.key === "Enter") { e.preventDefault(); insertConcordance(false); }
   });
   document.querySelector("#helpClose")?.addEventListener("click", () => { document.querySelector("#helpOverlay").hidden = true; });
-  document.querySelectorAll("#concordanceOverlay, #helpOverlay").forEach((overlay) => {
+  document.querySelector("#assetCaptureClose")?.addEventListener("click", () => { document.querySelector("#assetCaptureOverlay").hidden = true; });
+  document.querySelector("#assetCaptureSave")?.addEventListener("click", saveAssetCapture);
+  document.querySelectorAll("#concordanceOverlay, #helpOverlay, #assetCaptureOverlay").forEach((overlay) => {
     overlay.addEventListener("click", (e) => { if (e.target === overlay) overlay.hidden = true; });
   });
   document.addEventListener("keydown", (e) => {
@@ -935,6 +976,8 @@ function initOverlays() {
       closeConcordance();
       const help = document.querySelector("#helpOverlay");
       if (help) help.hidden = true;
+      const assets = document.querySelector("#assetCaptureOverlay");
+      if (assets) assets.hidden = true;
     }
     if (!e.ctrlKey && !e.metaKey && e.key === "?" &&
         !(document.activeElement && document.activeElement.closest && document.activeElement.closest("input, textarea, [contenteditable=true]"))) {
@@ -1210,6 +1253,8 @@ $$("[data-action]").forEach((el) => el.addEventListener("click", async () => {
   if (action === "引擎" && window.serapiHost) {
     window.serapiHost.showEngine();
     toast("切换到 memoQ Engine WebView");
+  } else if (action === "资产") {
+    openAssetCapture();
   } else if (action === "账号" && window.serapiHost) {
     const welcome = document.querySelector("#welcome");
     if (welcome) welcome.hidden = false;
@@ -1501,7 +1546,8 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key.toLowerCase() === "d") {
     e.preventDefault();
-    lookupCurrentWord();
+    if (e.shiftKey) openAssetCapture();
+    else lookupCurrentWord();
     return;
   }
   if (e.key.toLowerCase() === "g") {

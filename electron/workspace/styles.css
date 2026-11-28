@@ -582,3 +582,15 @@ body.dark { --jade: #8fd4c0; --jade-soft: rgba(143, 212, 192, .12); }
   border-radius: 999px; padding: 4px 9px; font-size: 11px; cursor: pointer;
 }
 .qa-toggle.active { border-color: var(--jade); background: var(--jade-soft); color: var(--jade); }
+
+
+.asset-card { width: min(560px, 94vw); }
+.asset-form { display: grid; gap: 10px; padding: 0 24px 22px; }
+.asset-form label { display: grid; gap: 4px; font-size: 11px; color: var(--muted); }
+.asset-form input {
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel);
+  color: var(--ink); padding: 9px 11px; font: 500 13px/1.4 var(--sans); outline: none;
+}
+.asset-form input:focus { border-color: var(--jade); box-shadow: 0 0 0 3px color-mix(in srgb, var(--jade) 14%, transparent); }
+.asset-form-foot { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+.asset-form-foot .setting-note { max-width: 300px; }

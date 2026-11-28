@@ -164,6 +164,25 @@
     </div>
   </div>
 </div>
+<div class="overlay" id="assetCaptureOverlay" hidden>
+  <div class="overlay-card asset-card" role="dialog" aria-modal="true" aria-label="加入个人词库">
+    <div class="overlay-head">
+      <div><div class="eyebrow">个人资产</div><h2>捕获到本地词库</h2></div>
+      <button class="text-btn" id="assetCaptureClose">关闭</button>
+    </div>
+    <div class="asset-form">
+      <label>词条<input id="assetTerm" type="text" autocomplete="off"></label>
+      <label>读音<input id="assetReading" type="text" autocomplete="off" placeholder="可选"></label>
+      <label>释义<input id="assetTranslation" type="text" autocomplete="off"></label>
+      <label>备注<input id="assetNote" type="text" autocomplete="off" placeholder="可选"></label>
+      <div class="asset-form-foot">
+        <span class="setting-note">只写入本机个人词库；不包含项目正文，不上传服务器。</span>
+        <span class="spacer"></span>
+        <button class="primary-btn" id="assetCaptureSave">保存到个人词库</button>
+      </div>
+    </div>
+  </div>
+</div>
 <div class="overlay" id="helpOverlay" hidden>
   <div class="overlay-card help-card" role="dialog" aria-modal="true" aria-label="快捷键">
     <div class="overlay-head">
