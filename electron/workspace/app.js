@@ -306,7 +306,7 @@ function segTagsHtml(seg) {
   const tags = Array.isArray(seg.srcTags) ? seg.srcTags : [];
   return tags.slice(0, 8).map((tag) => {
     const label = String(tag.label || tag.name || "tag");
-    return `<span class="seg-tag" title="${esc(tag.name || label)}">${esc(label)}</span>`;
+    return `<span class="seg-tag" title="${esc(label)}">${esc(label)}</span>`;
   }).join("");
 }
 
@@ -317,7 +317,7 @@ function inlineRunHtml(seg, runs, fallbackText, tags, tagClass) {
     return lines.map((lineRuns) => lineRuns.map((run) => {
       if (run && run.t === "tag") {
         const label = String(run.label || run.display || run.name || "tag");
-        return `<span class="${cls}" title="${esc(run.name || label)}">${esc(label)}</span>`;
+        return `<span class="${cls}" title="${esc(label)}">${esc(label)}</span>`;
       }
       return esc(String(run && (run.v != null ? run.v : run.text) || ""))
         .replace(/\n/g, "<br>");
@@ -330,7 +330,7 @@ function inlineRunHtml(seg, runs, fallbackText, tags, tagClass) {
     if (!tagList.length || tagIndex >= tagList.length) return whole;
     const tag = tagList[tagIndex++];
     const label = String(tag.label || tag.name || "tag");
-    return `<span class="${cls}" title="${esc(tag.name || label)}">${esc(label)}</span>`;
+    return `<span class="${cls}" title="${esc(label)}">${esc(label)}</span>`;
   });
 }
 
@@ -365,7 +365,7 @@ function formatContextText(text) {
     let label = "◆";
     if (/^mq:ch$/i.test(name) || /^br$/i.test(name)) label = "↵";
     else if (/rxt|rtx|color|style/i.test(name)) label = "◆";
-    return `<span class="ctx-tag" title="${esc(name)}">${slash ? "/" : ""}${label}</span>`;
+    return `<span class="ctx-tag" title="${esc(label)}">${slash ? "/" : ""}${label}</span>`;
   });
 }
 
@@ -547,7 +547,7 @@ function renderTagPill(run, rule) {
   const r = rule || tagRuleFor(run.token || {});
   const token = JSON.stringify(run.token || { t: "tag", name: run.name || "", display: { text: run.label || "" } });
   const style = r.kind === "color" && r.color ? ` style="--tag-accent:${esc(r.color)}"` : "";
-  return `<span class="tag-pill ${tagPillClass(run, r)}"${style} contenteditable="false" title="${esc(run.name || "tag")}" data-token="${esc(token)}">${esc(tagDisplayLabel(run, r))}</span>`;
+  return `<span class="tag-pill ${tagPillClass(run, r)}"${style} contenteditable="false" title="${esc(tagDisplayLabel(run, r))}" data-token="${esc(token)}">${esc(tagDisplayLabel(run, r))}</span>`;
 }
 
 function tagCloseMatches(rule, token) {
@@ -1899,7 +1899,7 @@ function renderTagRuleSuggestions() {
     runs.forEach((run) => { if (run && run.t === "tag") add(run.name, run.label || run.display); });
   }
   select.innerHTML = '<option value="">当前段 Tag…</option>' + patterns.slice(0, 20).map((item, index) =>
-    `<option value="${index}">${esc(item.name + (item.label ? " · " + item.label : ""))}</option>`).join("");
+    `<option value="${index}">${esc(item.label && item.label !== item.name ? item.label : (item.name.indexOf("mq:") === 0 ? "Tag" : item.name))}</option>`).join("");
   select.onchange = () => {
     const item = patterns[Number(select.value)];
     const input = document.querySelector("#rulePattern");
