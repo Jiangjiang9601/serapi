@@ -44,3 +44,14 @@
 - [ ] `CONTRIBUTING.md` 红线未被违反（只走 memoQ 公开 API / 页面状态）
 - [ ] 隐私声明与部署安全说明已更新
 - [ ] 没有新增遥测、上传或自动下载行为
+
+## 7. Electron/Chromium 升级专项（本次发布升级 Electron 时必跑）
+
+> 背景：30.5.1 → 45.5.0 升级后，旧 profile 的 cookie 让登录永远 400、页面显示“服务器不可用”。详见 `docs/AGENT_CHECKLIST.md` 第 10 节。
+
+- [ ] 干净会话登录：`SERAPI_ISOLATED_PROFILE=1` 下 `POST .../login/api/account/login` 返回 200
+- [ ] 旧 profile 自动迁移：启动日志出现 `[serapi] profile migration:`，迁移后正常登录 200，且主题/Tag 规则/TB 偏好等 localStorage 设置未丢
+- [ ] `userData/profile-version.json` 的 `chromiumMajor` 与运行时 Chromium 主版本一致
+- [ ] macOS：`bash reset-login.command` 可用；profile 在 `~/Library/Application Support/Serapi`
+- [ ] Release notes 写明“升级后可能需要重新登录 memoQ 一次”；`docs/SMOKE.md` E18 已按新版本更新
+

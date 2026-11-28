@@ -99,3 +99,18 @@
 - [ ] 禁止在面向人的文案里默认输出 `mq:*` 原始标签名；原始名只允许出现在内部 API、调试日志和必须匹配模式的高级规则输入中。
 - [ ] QA“缺少/多出 tag”必须带值或编号；lint 返回 `tagLabel`，UI 不得重新退化为原始名。
 - [ ] 新增 UI 表面沿用同一规则，并在 SMOKE/BUGS 留下检查项。
+
+## 10. Electron/Chromium 升级与本地 profile（2026-11-29 起）
+
+背景：Electron 30.5.1 → 45.5.0 后，登录页能打开，点登录却永远 400，页面显示“服务器不可用”。根因不是代码、证书或 UA，而是**旧 Chromium profile 里的旧 cookie/防伪令牌跨大版本失效**；干净 profile 同一请求返回 200。一晚的排查成本换来下面几条。
+
+- [ ] **本地 profile 也是产物**：升级 Electron/Chromium 主版本时，profile、cookie 快照、service worker 与二进制一起进入冒烟范围；“页面能打开”不算过，必须看到登录 POST 200。
+- [ ] **升级前先做干净环境对照**：`SERAPI_ISOLATED_PROFILE=1` + 独立 `SERAPI_SESSION_DIR`（Windows 双击 `登录诊断-干净环境.cmd`）。干净环境 200、旧环境 400 = 会话污染，不是应用 bug。
+- [ ] **自愈机制不许退化**：`electron/main.js` 用 `userData/profile-version.json` 记录写 profile 的 Chromium 主版本；主版本变化、或“首次运行但已有旧 profile”时，只清 `cookies/cachestorage/serviceworkers` + HTTP 缓存 + cookie 快照，**保留 localStorage（主题/Tag 规则/TB 偏好）**。改动这段必须保留 host-contract 里的迁移断言。
+- [ ] **手动逃生口**：Windows `重置登录环境.cmd`；macOS `bash reset-login.command`。只删本地登录态，不动服务器地址、设置和账号。
+- [ ] **macOS 路径不同**：profile 在 `~/Library/Application Support/Serapi`（session 在其下 `session/`），cookie 快照在 userData / `~/Documents/Serapi` / `~/.serapi`；脚本里禁止写死 Windows 路径。
+- [ ] **升级后真机登录两次**：干净环境一次 + 正常环境一次；`SERAPI_NET_LOG` 导出的脱敏日志里 `POST .../login/api/account/login` 必须是 200。
+- [ ] 仍失败时按顺序看：`SERAPI_NET_LOG` 的 `#REQ`/`#BODY` → `docs/BUGS.md` 同日条目 → `docs/SMOKE.md` E18。
+
+**理由**：二进制升级是显式的，profile 升级是隐式的——它不会出现在 diff 里，却能让服务器对所有请求回 400。把它写进流程，比下次再花一晚便宜。
+
