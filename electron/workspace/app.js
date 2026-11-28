@@ -321,9 +321,15 @@ function renderSegmentList() {
 function renderContext() {
   const seg = segments[state.current];
   $("#ctxSpeaker").textContent = seg.speaker || "—";
-  $("#contextTrack").innerHTML = contextLines.map(([label, text], i) => `<div class="ctx-item ${i === 2 ? "current" : ""}">
+  const lines = contextLines.map(([label, fallbackText], i) => {
+    const neighbor = segments.find((item) => Number(item.no) === Number(seg.no) + (i - 2));
+    const text = neighbor && neighbor.src ? String(neighbor.src) : String(fallbackText || "");
+    return [label, text];
+  });
+  $("#contextTrack").innerHTML = lines.map(([label, text], i) => `<div class="ctx-item ${i === 2 ? "current" : ""}">
     <div class="ctx-no">${i === 2 ? '<span class="ctx-current-mark"></span>' : ""}${label}</div>
     <div class="ctx-src">${esc(text)}</div></div>`).join("");
+  document.querySelector("#contextPanel").hidden = !lines.some(([, text]) => text);
 }
 
 function tokensToRuns(tokens) {

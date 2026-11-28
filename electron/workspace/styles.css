@@ -638,3 +638,24 @@ body.dark { --jade: #8fd4c0; --jade-soft: rgba(143, 212, 192, .12); }
 .assets-detail .asset-reading { color: var(--muted); margin-bottom: 12px; }
 .assets-detail .asset-translation { border-top: 1px solid var(--line); padding: 10px 0; line-height: 1.7; }
 .assets-detail .asset-note { color: var(--muted); font-size: 12px; }
+
+
+/* Overlay/menu polish: menu must escape the header stacking context. */
+.topbar { z-index: 40; }
+.more-menu { z-index: 120; }
+.more-menu button { white-space: nowrap; }
+
+/* Tag rule editor: fixed footer, scroll only the form, Electron-native look. */
+.tag-rules-card { display: flex; flex-direction: column; overflow: hidden; }
+.tag-rules-body { overflow: auto; min-height: 0; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.tag-rules-body::-webkit-scrollbar { width: 8px; }
+.tag-rules-body::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
+.tag-rules-body::-webkit-scrollbar-track { background: transparent; }
+.tag-rules-foot { flex: 0 0 auto; }
+.tag-rules-foot .ghost-btn, .tag-rules-foot .primary-btn { white-space: nowrap; flex: 0 0 auto; }
+
+/* Context ribbon: readable cards instead of compressed table snippets. */
+.context-track { height: 62px; border-radius: 12px; overflow: hidden; }
+.ctx-item { min-width: 0; padding: 6px 10px; }
+.ctx-src { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.ctx-item.current .ctx-src { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
