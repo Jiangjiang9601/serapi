@@ -27,6 +27,8 @@ assert.ok(allow.methods.includes('openFindReplace'), 'find/replace engine API al
 assert.match(autoreplace, /buildCandidate/, 'Japanese variable replacement helper present');
 assert.match(app, /buildAutoreplaceHit/, 'AR enhanced hit wired');
 assert.ok(allow.methods.includes('filterReq'), 'native filter API allowed');
+assert.ok(allow.methods.includes('termEntryReq'), 'term entry edit API allowed');
+assert.ok(app.includes('function openTermEdit('), 'existing term edit wiring');
 assert.ok(app.includes('function scheduleNativeFilter('), 'workspace drives native memoQ filter');
 assert.ok(app.includes('function runUpdateCheck('), 'workspace update check wired');
 assert.ok(app.includes('function engineAutoCloseEnabled('), 'engine auto-close setting wired');

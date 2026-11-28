@@ -826,7 +826,9 @@ function renderHitDetail() {
   $("#hitDetail").innerHTML = `<div class="detail-title"><span class="detail-rate">${h.type === "TB" ? "TB" : h.rate}</span><span>${h.type === "TB" ? "术语库命中" : "TM 命中"}</span></div>
     <div class="detail-meta">${esc(h.meta)}</div>
     <div class="detail-segments"><div><span>原文</span><p>${esc(h.src)}</p></div><div><span>译文</span><p>${esc(h.tgt)}</p></div></div>
-    <div class="detail-actions"><b>双击插入</b><span>·</span><span>Ctrl+数字快捷插入</span></div>`;
+    <div class="detail-actions"><b>双击插入</b><span>·</span><span>Ctrl+数字快捷插入</span>${h.type === "TB" && h.tbGuid && h.entryId ? `<span class="spacer"></span><button class="text-btn" id="termEditHit">编辑术语</button>` : ""}</div>`;
+  const editBtn = document.querySelector("#termEditHit");
+  if (editBtn) editBtn.addEventListener("click", () => openTermEdit(h.tbGuid, h.entryId, h));
 }
 
 function activeTargetText() {
@@ -944,6 +946,7 @@ async function saveAssetCapture() {
 let termReqSeq = 0;
 let termPending = null;
 let termQuickContext = null;
+let termEditing = null;
 
 function nextTermReq() {
   termReqSeq += 1;
@@ -973,6 +976,46 @@ function closeTermEditor() {
   if (overlay) overlay.hidden = true;
   termPending = null;
   termQuickContext = null;
+  termEditing = null;
+}
+
+function setTermMode(editing) {
+  const title = document.querySelector("#termTitle");
+  const submit = document.querySelector("#termSubmit");
+  const base = document.querySelector("#termBase");
+  if (title) title.textContent = editing ? "编辑术语" : "添加术语";
+  if (submit) submit.textContent = editing ? "保存修改" : "添加到术语库";
+  if (base) base.disabled = !!editing;
+}
+
+async function openTermEdit(tbGuid, entryId, fallback) {
+  const overlay = document.querySelector("#termOverlay");
+  if (!overlay || !tbGuid || entryId === undefined || entryId === null || entryId === "") {
+    toast("缺少术语条目信息，无法编辑");
+    return;
+  }
+  overlay.hidden = false;
+  termEditing = { tbGuid: String(tbGuid), entryId: String(entryId), readOnly: false };
+  setTermMode(true);
+  const select = document.querySelector("#termBase");
+  if (select) select.innerHTML = `<option value="${esc(String(tbGuid))}">${esc((fallback && fallback.meta) || "术语库")}</option>`;
+  document.querySelector("#termSource").value = String(fallback && fallback.src || "");
+  document.querySelector("#termTarget").value = String(fallback && fallback.tgt || "");
+  for (const id of ["#termSourceDef", "#termTargetDef", "#termSourceExample", "#termTargetExample"]) {
+    const el = document.querySelector(id);
+    if (el) el.value = "";
+  }
+  setTermStatus("正在读取术语条目…");
+  const req = nextTermReq();
+  termPending = { kind: "entry", req, tbGuid: String(tbGuid), entryId: String(entryId) };
+  try {
+    const reply = await window.serapiHost.invokeEngineApi("termEntryReq", [req, {
+      tbGuid: String(tbGuid), entryId: String(entryId),
+    }]);
+    if (!reply || !reply.ok) setTermStatus("读取术语条目失败", true);
+  } catch (err) {
+    setTermStatus("读取术语条目失败：" + String(err && err.message || err), true);
+  }
 }
 
 function renderTermBases(items, selected) {
@@ -999,8 +1042,10 @@ async function openTermEditor() {
     const el = document.querySelector(id);
     if (el) el.value = "";
   }
+  termEditing = null;
+  setTermMode(false);
   const select = document.querySelector("#termBase");
-  if (select) select.innerHTML = '<option value="">正在读取术语库…</option>';
+  if (select) { select.disabled = false; select.innerHTML = '<option value="">正在读取术语库…</option>'; }
   setTermStatus("正在读取当前项目的术语库…");
   overlay.hidden = false;
   const req = nextTermReq();
@@ -1028,6 +1073,26 @@ async function submitTermAdd() {
     targetExample: String((document.querySelector("#termTargetExample") || {}).value || "").trim(),
   };
   const req = nextTermReq();
+  if (termEditing) {
+    termPending = { kind: "edit", req };
+    setTermStatus("正在保存术语修改…");
+    try {
+      const reply = await window.serapiHost.invokeEngineApi("termEditReq", [req, {
+        tbGuid: termEditing.tbGuid, entryId: termEditing.entryId,
+        source: params.source, target: params.target,
+        sourceDefinition: params.sourceDefinition, targetDefinition: params.targetDefinition,
+        sourceExample: params.sourceExample, targetExample: params.targetExample,
+      }]);
+      if (!reply || !reply.ok) {
+        setTermStatus("保存失败：" + String(reply && (reply.error || reply.value && reply.value.err) || "unknown"), true);
+        termPending = null;
+      }
+    } catch (err) {
+      setTermStatus("保存失败：" + String(err && err.message || err), true);
+      termPending = null;
+    }
+    return;
+  }
   termPending = { kind: "add", req };
   setTermStatus("正在写入 memoQ 术语库…");
   try {
@@ -1079,6 +1144,38 @@ function handleTermEvent(event) {
     const req = nextTermReq();
     window.serapiHost.invokeEngineApi("termQuickAddReq", [req, { source, target, tbGuid: picked }])
       .catch((err) => toast("快速添加术语失败：" + String(err && err.message || err)));
+    return;
+  }
+  if (event.type === "term-entry") {
+    if (!termPending || termPending.kind !== "entry" || String(termPending.req) !== String(data.req)) return;
+    if (!data.ok) {
+      setTermStatus("读取术语条目失败：" + String(data.err || "memoQ 拒绝"), true);
+      return;
+    }
+    if (data.tbGuid) termEditing.tbGuid = String(data.tbGuid);
+    if (data.entryId !== undefined) termEditing.entryId = String(data.entryId);
+    termEditing.readOnly = !!data.readOnly;
+    document.querySelector("#termSource").value = String(data.source || "");
+    document.querySelector("#termTarget").value = String(data.target || "");
+    document.querySelector("#termSourceDef").value = String(data.sourceDefinition || "");
+    document.querySelector("#termTargetDef").value = String(data.targetDefinition || "");
+    document.querySelector("#termSourceExample").value = String(data.sourceExample || "");
+    document.querySelector("#termTargetExample").value = String(data.targetExample || "");
+    const submit = document.querySelector("#termSubmit");
+    if (submit) submit.disabled = !!data.readOnly;
+    setTermStatus(data.readOnly ? "该术语库为只读，无法保存" : "修改后点击保存。", !!data.readOnly);
+    return;
+  }
+  if (event.type === "term-edit-result") {
+    if (!termPending || termPending.kind !== "edit" || String(termPending.req) !== String(data.req)) return;
+    if (data.ok) {
+      closeTermEditor();
+      toast("术语修改已保存");
+      refreshWorkspaceFromEngine();
+    } else {
+      setTermStatus("保存失败：" + String(data.err || "memoQ 拒绝"), true);
+      termPending = null;
+    }
     return;
   }
   if (event.type === "term-add-result") {

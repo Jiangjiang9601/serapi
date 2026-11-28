@@ -445,6 +445,9 @@ def _workspace_normalize_hits(params):
             "meta": " · ".join(
                 [str(x).strip() for x in (hit.get("res"), hit.get("user"), hit.get("time")) if str(x or "").strip()]
             )[:240] or "术语库",
+            "tbGuid": str(hit.get("tbGuid") or hit.get("TBGuid") or "").strip(),
+            "entryId": str(hit.get("entryId") or hit.get("EntryId") or "").strip(),
+            "readOnly": bool(hit.get("readOnly") or hit.get("ReadOnlyTb")),
         })
     return {"ok": True, "hits": out[:60]}
 

@@ -18,6 +18,8 @@
     "concordanceReq",
     "termDetailReq",
     "termQuickAddReq",
+    "termEditReq",
+    "termEntryReq",
     "termAddReq",
     "termContextReq",
     "writeSegment",
