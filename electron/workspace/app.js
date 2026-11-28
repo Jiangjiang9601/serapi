@@ -309,6 +309,33 @@ function segTagsHtml(seg) {
   }).join("");
 }
 
+function sourceInlineHtml(seg, tagClass) {
+  const cls = tagClass || "seg-tag";
+  if (seg && Array.isArray(seg.srcRuns) && seg.srcRuns.length) {
+    const sourceLines = Array.isArray(seg.srcRuns[0]) ? seg.srcRuns : [seg.srcRuns];
+    return sourceLines.map((lineRuns) => lineRuns.map((run) => {
+      if (run && run.t === "tag") {
+        const label = String(run.label || run.display || run.name || "tag");
+        return `<span class="${cls}" title="${esc(run.name || label)}">${esc(label)}</span>`;
+      }
+      return esc(String(run && (run.v != null ? run.v : run.text) || ""))
+        .replace(/\n/g, "<br>");
+    }).join("")).join("<br>");
+  }
+  // No token runs yet: replace any inline tag placeholders in the raw text
+  // rather than appending tag values at the end.
+  let text = String(seg && seg.src || "");
+  const tags = Array.isArray(seg && seg.srcTags) ? seg.srcTags : [];
+  let tagIndex = 0;
+  text = esc(text).replace(/\[(\/?)(?:mq:)?([^\[\]\s]+)\]/g, (whole, slash, name) => {
+    if (!tags.length || tagIndex >= tags.length) return whole;
+    const tag = tags[tagIndex++];
+    const label = String(tag.label || tag.name || "tag");
+    return `<span class="${cls}" title="${esc(tag.name || label)}">${esc(label)}</span>`;
+  });
+  return text;
+}
+
 function renderSegmentList() {
   $("#segList").innerHTML = visibleSegments().map((s) => {
     const active = segments[state.current].no === s.no;
@@ -316,7 +343,7 @@ function renderSegmentList() {
     const qa = s.qa ? `<span class="seg-qas">● ${s.qa}</span>` : "";
     return `<div class="seg ${active ? "active" : ""}" data-no="${s.no}" data-status="${s.status}">
       <div class="seg-no">${s.no}</div><div class="seg-indicator"></div>
-      <div class="seg-txt"><div class="seg-src">${esc(s.src)}${segTagsHtml(s)}</div><div class="seg-tgt">${esc(s.tgt)}</div>
+      <div class="seg-txt"><div class="seg-src">${sourceInlineHtml(s)}</div><div class="seg-tgt">${esc(s.tgt)}</div>
         <div class="seg-meta"><span class="badge ${statusClass[s.status]}">${statusLabels[s.status]}</span>${qa}<span class="seg-rate">${rate}</span></div>
       </div></div>`;
   }).join("");
@@ -384,7 +411,7 @@ function renderContext() {
     const speakerName = card.speaker ? `<span class="ctx-speaker">${esc(card.speaker)}</span>` : "";
     return `<div class="ctx-item ${card.rel === "current" ? "current" : ""}" data-no="${item.no}">
       <div class="ctx-no">${card.rel === "current" ? '<span class="ctx-current-mark"></span>' : ""}${esc(card.label)}${speakerName}</div>
-      <div class="ctx-src">${formatContextText(src)}${segTagsHtml(item)}</div>
+      <div class="ctx-src">${sourceInlineHtml(item, "ctx-tag")}</div>
       ${tgt ? `<div class="ctx-tgt">${esc(tgt)}</div>` : ""}
     </div>`;
   }).join("");

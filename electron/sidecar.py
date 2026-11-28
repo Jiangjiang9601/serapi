@@ -226,6 +226,20 @@ def _workspace_normalize(params):
         except (TypeError, ValueError):
             rate = None
         src_tags = []
+        src_runs = []
+        for run in item.get("srcRuns") or []:
+            if not isinstance(run, dict):
+                continue
+            if run.get("t") == "text":
+                value = str(run.get("v") or "")
+                if value:
+                    src_runs.append({"t": "text", "v": value})
+            elif run.get("t") == "tag":
+                name = str(run.get("name") or "")
+                label = str(run.get("label") or name)
+                if name in ("mq:ch", "br") or label.lower() == "br":
+                    continue
+                src_runs.append({"t": "tag", "name": name, "label": label})
         for tag in item.get("srcTags") or []:
             if not isinstance(tag, dict):
                 continue
@@ -249,6 +263,7 @@ def _workspace_normalize(params):
             "src": " ".join(src_lines)[:240],
             "tgt": " ".join(tgt_lines)[:240],
             "srcTags": src_tags,
+            "srcRuns": src_runs,
             "srcLines": src_lines,
             "tgtLines": tgt_lines,
             "locked": bool(item.get("locked")),
