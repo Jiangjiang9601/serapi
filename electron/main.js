@@ -28,6 +28,25 @@ const https = require('node:https');
 // AppData profile cannot be used by Chromium's network sandbox (access denied),
 // which crashed the host before the window appeared.
 app.setPath('userData', path.join(process.env.LOCALAPPDATA || path.join(__dirname, '.profile'), 'Serapi'));
+// Chromium's own cookie/network store must live in a writable directory. The
+// LocalAppData profile is ACL-denied on this machine, while the install/exe
+// directory is writable and survives in-place upgrades. Keep an env override
+// for testing; otherwise probe the exe-local session directory.
+function chooseSessionDataDir() {
+  const override = String(process.env.SERAPI_SESSION_DIR || '').trim();
+  const candidate = override ? path.resolve(override) : path.join(path.dirname(process.execPath), 'SerapiSession');
+  try {
+    fs.mkdirSync(candidate, { recursive: true });
+    const probe = path.join(candidate, '.write-probe');
+    fs.writeFileSync(probe, 'ok');
+    fs.unlinkSync(probe);
+    return candidate;
+  } catch (_) { return ''; }
+}
+const sessionDataDir = chooseSessionDataDir();
+if (sessionDataDir) {
+  try { app.setPath('sessionData', sessionDataDir); } catch (_) {}
+}
 const remoteDebugPort = String(process.env.SERAPI_REMOTE_DEBUG || '').trim();
 if (/^\d+$/.test(remoteDebugPort)) {
   app.commandLine.appendSwitch('remote-debugging-port', remoteDebugPort);
@@ -746,7 +765,7 @@ async function applyCookieSnapshot(profile, saved) {
         secure: !!cookie.secure, httpOnly: !!cookie.httpOnly,
         sameSite: cookie.sameSite || 'unspecified',
       };
-      if (cookie.expirationDate) payload.expirationDate = Number(cookie.expirationDate);
+      payload.expirationDate = Number(cookie.expirationDate || persistentExpiry(cookie));
       await profile.cookies.set(payload);
     } catch (_) {}
   }
@@ -777,11 +796,19 @@ async function restoreSessionCookies(profile) {
   await applyCookieSnapshot(profile, saved);
 }
 
+function persistentExpiry(cookie) {
+  if (cookie && cookie.expirationDate) return cookie.expirationDate;
+  // memoQ login cookies are often session cookies. Promote them to a 30-day
+  // persistent cookie so Chromium's writable session store keeps the login,
+  // not only our explicit JSON snapshot.
+  return Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60;
+}
+
 function serializeCookieSnapshot(cookies) {
   return (cookies || []).map((c) => ({
     name: c.name, value: c.value, domain: c.domain, path: c.path,
     secure: !!c.secure, httpOnly: !!c.httpOnly, sameSite: c.sameSite,
-    expirationDate: c.expirationDate, session: !!c.session,
+    expirationDate: persistentExpiry(c), session: false,
   }));
 }
 
