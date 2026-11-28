@@ -27,6 +27,9 @@
 | 行状态不抖动 | 完成并真机复验 | 序列 `edited → confirmed → reviewer1`，无回退 |
 | 草稿漂移保护 | 完成并真机验证 | 服务器版本较新时不覆盖，提示冲突 |
 | 行状态实时更新 | 完成并真机验证 | Engine 侧确认后 workspace 自动 `edited → reviewer1` |
+| SSO / OAuth 弹窗 | 完成并本地验证 | 同站链接留在 Engine；跨站窗口用共享 profile 的沙箱子窗口，关闭后回 Engine |
+| Cookie 持久化 | 完成并本地验证 | 退出/重启后测试 cookie 恢复；受 ACL 限制时写入 exe 目录的 `serapi-cookies.json` |
+| 关闭到托盘 | 完成并本地验证 | WM_CLOSE 后进程存活、窗口隐藏，tray 保留 |
 
 ## 未完成
 
@@ -36,7 +39,8 @@
 | 完整个人资产面板 | 用户要求先搁置；当前只有捕获表单 + 本地查询 |
 | 更新器、签名、安装器 | 用户要求先搁置 |
 | 最终 F9/本地词库 | 已通过 |
-| SSO 弹窗 | 未验证；跨站 window.open 被拒绝 |
+| 单实例/第二实例 | 本机 profile 锁失败，启动器仍禁用单实例；正常 Windows 需复核 |
+| 真实 SSO 登录 | 仅本地 stub；真实 OAuth 需真机 |
 | 托盘、关闭到托盘、第二实例 | 代码已有，真实交互未验证 |
 | Cookie 持久化 | 本机 `Network/Cookies` 不落盘，重启需重新登录 |
 
