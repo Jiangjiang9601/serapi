@@ -18,7 +18,7 @@
     "smoke:source": "node tests/source-smoke.js"
   },
   "devDependencies": {
-    "electron": "^45.5.0",
+    "electron": "45.5.0",
     "electron-builder": "^25.1.8"
   },
   "build": {
@@ -36,6 +36,8 @@
       "engine-preload.js",
       "bridge-inject.js",
       "bridge-scripts.json",
+      "external-engine.js",
+      "engine-errors.js",
       "qwebchannel-shim.js",
       "sidecar-client.js",
       "engine-api-allowlist.json",

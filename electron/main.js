@@ -17,6 +17,7 @@ function installSafeConsole() {
 installSafeConsole();
 const { buildBundle } = require('./bridge-inject');
 const externalEngine = require('./external-engine');
+const { describeLoadError } = require('./engine-errors');
 const { SidecarClient } = require('./sidecar-client');
 const {
   getUserDataPath,
@@ -27,6 +28,13 @@ const {
 } = require('./platform-paths');
 const ENGINE_API = require('./engine-api-allowlist.json').methods;
 const EXTERNAL_ENGINE_DEBUG = String(process.env.SERAPI_EXTERNAL_ENGINE_DEBUG || '').trim();
+// Passive network log for the Engine session. Off unless an explicit path is
+// given: it exists to answer "which request made memoQ say 服务器不可用" without
+// asking the user to drive DevTools. Hosts are masked and tokens redacted.
+const NET_LOG_PATH = String(process.env.SERAPI_NET_LOG || '').trim();
+// Clean-room login test: a fresh Chromium profile must not be re-poisoned by the
+// saved cookie snapshot, and the run must not overwrite the real snapshot.
+const ISOLATED_PROFILE = process.env.SERAPI_ISOLATED_PROFILE === '1';
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -67,6 +75,57 @@ const sessionDataDir = chooseSessionDataDir();
 if (sessionDataDir) {
   try { app.setPath('sessionData', sessionDataDir); } catch (_) {}
 }
+
+// The Chromium profile is an artifact too. Opening a profile written by an older
+// Chromium major is what turned memoQ login into a permanent "服务器不可用": the
+// page sent an antiforgery cookie the server no longer recognised and every
+// login POST came back 400. Remember which Chromium wrote the profile and drop
+// ONLY the login state when the major changes; UI preferences live in
+// localStorage and must survive.
+const PROFILE_MARKER = path.join(USER_DATA_PATH, 'profile-version.json');
+const CHROMIUM_MAJOR = parseInt(String(process.versions.chrome || '0'), 10) || 0;
+
+function readProfileMarker() {
+  try {
+    // Strip a UTF-8 BOM: editors and PowerShell write it, JSON.parse rejects it.
+    const text = fs.readFileSync(PROFILE_MARKER, 'utf8').replace(/^\uFEFF/, '');
+    return JSON.parse(text);
+  } catch (_) { return null; }
+}
+
+// Computed before this process creates any Chromium store, so "preexisting"
+// really means "left behind by an earlier build".
+const PREEXISTING_PROFILE = (() => {
+  const dirs = [USER_DATA_PATH, sessionDataDir].filter(Boolean);
+  const names = ['Local State', 'Network', 'Partitions'];
+  try {
+    return dirs.some((dir) => names.some((name) => fs.existsSync(path.join(dir, name))));
+  } catch (_) { return false; }
+})();
+
+const PROFILE_MIGRATION = (() => {
+  if (ISOLATED_PROFILE) return '';
+  const marker = readProfileMarker();
+  if (!marker) return PREEXISTING_PROFILE ? 'first run with an existing profile' : '';
+  const major = Number(marker.chromiumMajor || 0);
+  if (major && major !== CHROMIUM_MAJOR) return `Chromium ${major} -> ${CHROMIUM_MAJOR}`;
+  return '';
+})();
+
+function writeProfileMarker() {
+  try {
+    fs.mkdirSync(USER_DATA_PATH, { recursive: true });
+    fs.writeFileSync(PROFILE_MARKER, JSON.stringify({
+      chromiumMajor: CHROMIUM_MAJOR,
+      chromium: String(process.versions.chrome || ''),
+      electron: String(process.versions.electron || ''),
+      updated: new Date().toISOString(),
+    }, null, 1), 'utf8');
+  } catch (err) {
+    console.error('[serapi] profile marker write failed:', err && err.message);
+  }
+}
+
 const remoteDebugPort = String(process.env.SERAPI_REMOTE_DEBUG || '').trim();
 if (/^\d+$/.test(remoteDebugPort)) {
   app.commandLine.appendSwitch('remote-debugging-port', remoteDebugPort);
@@ -353,8 +412,15 @@ function createViews() {
       console.log('[workspace console]', level, String(message).slice(0, 300), line || '', source || '');
     });
   }
-  const loadWorkspaceEntry = () => workspace.webContents.loadFile(WORKSPACE_ENTRY,
-    process.env.SERAPI_WORKSPACE_ONLY === '1' ? { query: { workspace: '1' } } : undefined);
+  const loadWorkspaceEntry = () => {
+    const query = {};
+    if (process.env.SERAPI_WORKSPACE_ONLY === '1') query.workspace = '1';
+    // After a profile migration the stored login is gone; open on the connect
+    // screen instead of a workspace that silently says "未连接".
+    if (PROFILE_MIGRATION) query.welcome = '1';
+    return workspace.webContents.loadFile(WORKSPACE_ENTRY,
+      Object.keys(query).length ? { query } : undefined);
+  };
   if (app.isPackaged) {
     loadWorkspaceEntry();
   } else {
@@ -375,15 +441,30 @@ function createViews() {
       partition: 'persist:serapi',
     },
   });
+  if (NET_LOG_PATH) attachEngineBodyLog(engine.webContents, path.resolve(NET_LOG_PATH));
   if (ENGINE_URL) {
     engine.webContents.loadURL(ENGINE_URL);
   } else {
     engine.webContents.loadFile(ENGINE_FIXTURE_API_MODE ? ENGINE_FIXTURE_API : (ENGINE_FIXTURE_MODE ? ENGINE_FIXTURE : path.join(__dirname, 'engine', 'blank.html')));
   }
   engine.webContents.on('did-finish-load', () => { engineLastLoadOk = true; maybeFinishSmoke(); });
-  engine.webContents.on('did-fail-load', (_e, code, desc) => {
+  engine.webContents.on('did-fail-load', (_e, code, desc, _url, isMainFrame) => {
+    // Subframe failures (SSO widgets, telemetry) must not tear down the Engine
+    // view or mark the main document as failed. ERR_ABORTED is a superseded
+    // navigation (redirect/refresh), not a failure: hiding the view there would
+    // fight the login redirect chain.
+    if (isMainFrame === false) return;
+    if (Number(code) === -3) return;
     engineLastLoadOk = false;
+    const message = describeLoadError(code, desc);
     console.error('[serapi] engine load failed:', code, String(desc || '').slice(0, 80));
+    sendWorkspaceEvent({
+      type: 'engine-nav-failed',
+      data: { code: Number(code), desc: String(desc || '').slice(0, 120), message },
+    });
+    // Put the user back on the welcome screen with the reason. An empty Engine
+    // pane plus a silent console line is the failure mode this handler removes.
+    setEngineVisible(false);
   });
   engine.webContents.on('dom-ready', () => injectBridge());
   engine.webContents.on('did-stop-loading', () => { try { scheduleCookieSave(profileForSession()); } catch (_) {} });
@@ -494,6 +575,98 @@ function profileForSession() {
   return session.fromPartition('persist:serapi');
 }
 
+// Keep request paths usable but drop the identifying parts: host names, query
+// strings and GUID/hex identifiers. The Engine page lives on a customer server,
+// so a diagnostic log must never carry a real URL or document id.
+function redactRequestUrl(raw) {
+  try {
+    const parsed = new URL(String(raw || ''));
+    const path = parsed.pathname.split('/').map((segment) => {
+      if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(segment)) return '<guid>';
+      if (/^[0-9a-f]{16,}$/i.test(segment)) return '<id>';
+      return segment;
+    }).join('/');
+    return `${parsed.protocol}//<host>${path}${parsed.search ? '?<query>' : ''}`;
+  } catch (_) { return '<unparsable-url>'; }
+}
+
+function attachNetLog(profile, target) {
+  let warned = false;
+  const write = (line) => {
+    try { fs.appendFileSync(target, `${line}\n`, 'utf8'); }
+    catch (err) {
+      if (warned) return;
+      warned = true;
+      // Silence here would look like "no requests happened"; say why instead.
+      console.error('[serapi] net log write failed:', err && err.code, target);
+    }
+  };
+  write(`# serapi net log ${new Date().toISOString()}`);
+  const isHttp = (url) => /^https?:/i.test(String(url || ''));
+  try {
+    profile.webRequest.onCompleted((details) => {
+      if (!isHttp(details.url)) return;
+      write(`${new Date().toISOString()} ${details.method} ${details.statusCode} ${details.resourceType} ${redactRequestUrl(details.url)}`);
+    });
+    profile.webRequest.onErrorOccurred((details) => {
+      if (!isHttp(details.url)) return;
+      write(`${new Date().toISOString()} ${details.method} ERR:${details.error} ${details.resourceType} ${redactRequestUrl(details.url)}`);
+    });
+    // Header *names* only: never values, so no cookie or token is written.
+    profile.webRequest.onBeforeSendHeaders((details, callback) => {
+      try {
+        if (details.method === 'POST' && isHttp(details.url)) {
+          const headers = details.requestHeaders || {};
+          const contentType = headers['Content-Type'] || headers['content-type'] || '';
+          const names = Object.keys(headers)
+            .filter((name) => /token|csrf|xsrf|origin|referer|content-type/i.test(name))
+            .sort();
+          write(`#REQ ${details.method} ${redactRequestUrl(details.url)} ct=${String(contentType).slice(0, 60)} hdr=${names.join(',').slice(0, 160)}`);
+        }
+      } catch (_) {}
+      callback({ requestHeaders: details.requestHeaders });
+    });
+  } catch (err) {
+    console.error('[serapi] net log attach failed:', err);
+  }
+}
+
+// A 400 body is the server telling us which rule we broke. CDP is the only way
+// to read a response body from the main process, so attach the debugger (passive,
+// no DevTools window) and log error bodies, redacted and truncated.
+function attachEngineBodyLog(webContents, target) {
+  try {
+    webContents.debugger.attach('1.3');
+  } catch (err) {
+    console.error('[serapi] response body log attach failed:', err && err.message);
+    return;
+  }
+  const write = (line) => { try { fs.appendFileSync(target, `${line}\n`, 'utf8'); } catch (_) {} };
+  const pending = new Map();
+  webContents.debugger.on('message', (_event, method, params) => {
+    try {
+      if (method === 'Network.responseReceived') {
+        const response = params.response || {};
+        if (Number(response.status) >= 400) pending.set(params.requestId, response);
+        return;
+      }
+      if (method === 'Network.loadingFinished' && pending.has(params.requestId)) {
+        const id = params.requestId;
+        const response = pending.get(id);
+        pending.delete(id);
+        webContents.debugger.sendCommand('Network.getResponseBody', { requestId: id })
+          .then((result) => {
+            const body = String((result && result.body) || '').replace(/\s+/g, ' ').slice(0, 400);
+            write(`#BODY ${response.status} ${redactRequestUrl(response.url)} ${body}`);
+          })
+          .catch(() => write(`#BODY ${response.status} ${redactRequestUrl(response.url)} <unavailable>`));
+      }
+    } catch (_) {}
+  });
+  webContents.debugger.sendCommand('Network.enable').catch(() => {});
+  webContents.once('destroyed', () => { try { webContents.debugger.detach(); } catch (_) {} });
+}
+
 function shouldInject(url) {
   if (ENGINE_FIXTURE_MODE && url.startsWith('file:')) return true;
   return /^https?:\/\//.test(url);
@@ -542,6 +715,11 @@ async function injectBridge() {
     engineInjected = false;
     console.error('[serapi] engine bridge injection failed:', err);
   }
+}
+
+function sendWorkspaceEvent(payload) {
+  if (!workspace || workspace.webContents.isDestroyed()) return;
+  try { workspace.webContents.send('engine:event', payload); } catch (_) {}
 }
 
 function setEngineVisible(visible) {
@@ -884,8 +1062,9 @@ async function restoreSecureCookies(profile) {
 }
 
 async function restoreSessionCookies(profile) {
+  if (ISOLATED_PROFILE) return;
   const saved = readCookieSnapshot();
-  if (!Array.isArray(saved)) return;
+  if (!Array.isArray(saved) || !saved.length) return;
   // Migrate the old exe-local snapshot to the first writable durable location
   // when one exists (Documents/.serapi). Failure keeps the old path working.
   const previousCookiePath = cookiePathOverride;
@@ -895,6 +1074,26 @@ async function restoreSessionCookies(profile) {
     if (!cookiePathOverride) cookiePathOverride = previousCookiePath;
   } catch (_) { cookiePathOverride = previousCookiePath; }
   await applyCookieSnapshot(profile, saved);
+}
+
+// Drop the login jar without touching UI preferences (localStorage keeps theme,
+// tag rules, TB detail prefs). The JSON snapshots are deleted too: otherwise
+// restoreSessionCookies would put the stale jar back on the next start.
+async function clearStaleLoginState(profile, reason) {
+  console.log('[serapi] profile migration:', reason);
+  try {
+    await profile.clearStorageData({ storages: ['cookies', 'cachestorage', 'serviceworkers'] });
+  } catch (err) {
+    console.error('[serapi] profile migration: clearStorageData failed:', err && err.message);
+  }
+  try { await profile.clearCache(); } catch (_) {}
+  try {
+    for (const candidate of cookieCandidates()) {
+      try { fs.unlinkSync(candidate); } catch (_) {}
+    }
+  } catch (_) {}
+  try { profile.cookies.flushStore().catch(() => {}); } catch (_) {}
+  console.log('[serapi] profile migration: login state cleared');
 }
 
 function persistentExpiry(cookie) {
@@ -929,6 +1128,7 @@ async function persistCookiesViaSidecar() {
 }
 
 function scheduleCookieSave(profile) {
+  if (ISOLATED_PROFILE) return;
   clearTimeout(cookieSaveTimer);
   cookieSaveTimer = setTimeout(async () => {
     try {
@@ -1263,6 +1463,10 @@ app.whenReady().then(async () => {
   // QWebEngineProfile used by the current PyQt app. It will be shared by the
   // workspace and the memoQ engine View.
   const profile = session.fromPartition('persist:serapi');
+  if (NET_LOG_PATH) attachNetLog(profile, path.resolve(NET_LOG_PATH));
+  // A profile from an older Chromium major dies here, once, before any window
+  // talks to memoQ: its stale cookie jar is exactly the 400 we chased.
+  if (PROFILE_MIGRATION) await clearStaleLoginState(profile, PROFILE_MIGRATION);
   // Keep the UA consistent with the actual Chromium build. A spoofed version
   // mismatch (UA 158 vs Chromium 156 client hints) makes memoQ reject login.
   const chromiumVersion = String(process.versions.chrome || '').trim();
@@ -1272,6 +1476,12 @@ app.whenReady().then(async () => {
     + '(KHTML, like Gecko) Chrome/' + chromeUa + ' Safari/537.36'
   );
   await restoreSessionCookies(profile);
+  if (!ISOLATED_PROFILE) {
+    const marker = readProfileMarker();
+    if (!marker || PROFILE_MIGRATION || Number(marker.chromiumMajor || 0) !== CHROMIUM_MAJOR) {
+      writeProfileMarker();
+    }
+  }
   try { profile.cookies.on('changed', () => scheduleCookieSave(profile)); } catch (_) {}
   startSidecar();
   createWindow();

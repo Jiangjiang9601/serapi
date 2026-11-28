@@ -32,6 +32,16 @@ const files = build.files || [];
 for (const required of ['main.js', 'platform-paths.js', 'preload.js', 'engine-preload.js', 'workspace/**', 'engine/**', 'assets/**']) {
   assert.ok(files.includes(required), `packaged files must include ${required}`);
 }
+// Every local module main.js requires must be in the allowlist. A required
+// module missing from `files` only fails in the packaged app (the dev tree has
+// it), and it fails at startup: this is the "missing preview_context.js" class
+// of bug, so assert it mechanically instead of trusting the list by eye.
+const localRequires = [...main.matchAll(/require\('\.\/([^']+)'\)/g)].map((match) => match[1]);
+assert.ok(localRequires.length >= 5, 'main requires its sibling modules');
+for (const dep of localRequires) {
+  const file = dep.endsWith('.js') || dep.endsWith('.json') ? dep : `${dep}.js`;
+  assert.ok(files.includes(file), `packaged files must include required module ${file}`);
+}
 const resources = build.extraResources || [];
 assert.ok(resources.some((resource) => resource.to === 'app'), 'packaged app data is copied');
 assert.ok(resources.some((resource) => resource.to === 'sidecar'), 'sidecar folder is packaged');

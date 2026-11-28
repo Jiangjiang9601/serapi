@@ -18,7 +18,10 @@ const bridgeInject = read('bridge-inject.js');
 const bridgeManifest = JSON.parse(read('bridge-scripts.json'));
 
 assert.equal(pkg.main, 'main.js', 'package main must be main.js');
-assert.match(pkg.devDependencies.electron, /^\^?45\.5\.0$/, 'Electron 45 is pinned for the validated host');
+// A caret range here means any `npm install` can move Chromium by dozens of
+// major versions: the 30.5.1 -> 45.5.0 jump was exactly that failure mode.
+assert.match(pkg.devDependencies.electron, /^\d+\.\d+\.\d+$/,
+  'Electron is pinned to an exact version, never a range');
 assert.ok(fs.existsSync(path.join(root, 'engine', 'blank.html')), 'engine blank shell exists');
 assert.ok(!fs.existsSync(path.join(root, 'engine', 'placeholder.html')), 'engine placeholder page removed');
 
@@ -122,5 +125,47 @@ assert.match(preload, /onEngineEvent/, 'preload exposes Engine event forwarding'
 assert.match(main, /engine:event/, 'main forwards Engine events to the workspace');
 assert.match(workspaceJs, /tmHitsPoll/, 'TM/TB polling is wired through engine API');
 assert.match(main, /engine:lint/, 'main exposes engine:lint IPC');
+
+// A navigation failure has to be visible: the Engine pane used to fail silently.
+// Subframe failures (SSO widgets) and ERR_ABORTED (redirect/refresh) must stay
+// out of this path or the view would be torn down mid-login.
+const didFailBody = (main.split("engine.webContents.on('did-fail-load'")[1] || '').split('\n  });')[0];
+assert.ok(didFailBody.length > 0, 'main handles Engine navigation failures');
+assert.match(didFailBody, /isMainFrame === false/, 'subframe failures do not tear down the Engine view');
+assert.match(didFailBody, /Number\(code\) === -3/, 'ERR_ABORTED (redirect/refresh) is not a failure');
+assert.match(didFailBody, /engine-nav-failed/, 'main forwards a nav-failure event to the workspace');
+assert.match(didFailBody, /setEngineVisible\(false\)/, 'a failed navigation returns to the welcome screen');
+assert.match(main, /require\('\.\/engine-errors'\)/, 'main maps Chromium error codes through one helper');
+assert.match(workspaceJs, /engine-nav-failed/, 'workspace renders the navigation failure reason');
+assert.match(workspaceJs, /showConnectError/, 'workspace has one error surface for connection failures');
+
+// Login diagnostics must stay opt-in and must never write a real server URL.
+assert.match(main, /SERAPI_NET_LOG/, 'engine session can log requests for diagnosis');
+assert.match(main, /attachNetLog\(/, 'the net log attaches to the shared engine session');
+assert.match(main, /<host>/, 'the net log masks the server host');
+assert.match(main, /onErrorOccurred/, 'the net log records failed requests, not only completed ones');
+// Clean-room login test: a stale Chromium profile can make memoQ answer 400 on
+// the login POST, so the diagnostic run must be able to ignore the old snapshot.
+assert.match(main, /SERAPI_ISOLATED_PROFILE/, 'a clean-room login test can ignore the saved cookie snapshot');
+assert.match(main, /if \(ISOLATED_PROFILE\) return;/, 'the isolated profile neither restores nor overwrites the snapshot');
+// A profile written by an older Chromium major poisons memoQ login (400), so the
+// host drops the login jar once per major change, and never the UI preferences.
+assert.match(main, /profile-version\.json/, 'the host records which Chromium wrote the profile');
+assert.match(main, /clearStorageData\(\{ storages: \['cookies', 'cachestorage', 'serviceworkers'\] \}\)/,
+  'a Chromium major change clears login state only');
+assert.ok(!/storages:\s*\[[^\]]*localstorage/.test(main),
+  'UI preferences in localStorage survive a profile migration');
+assert.match(main, /first run with an existing profile/, 'an unmarked legacy profile is treated as stale once');
+assert.ok(main.indexOf('PROFILE_MIGRATION') < main.indexOf('await restoreSessionCookies(profile)'),
+  'the profile migration runs before the saved cookie snapshot is restored');
+assert.match(main, /if \(PROFILE_MIGRATION\) query\.welcome = '1'/,
+  'a migrated profile opens on the connect screen instead of a silent empty workspace');
+
+const { describeLoadError } = require(path.join(root, 'engine-errors.js'));
+assert.match(describeLoadError(-105, 'ERR_NAME_NOT_RESOLVED'), /域名解析失败/, 'DNS failures are explained');
+assert.match(describeLoadError(-102, 'ERR_CONNECTION_REFUSED'), /拒绝连接/, 'refused connections are explained');
+assert.match(describeLoadError(-202, 'ERR_CERT_AUTHORITY_INVALID'), /证书不受信任/, 'certificate failures are explained');
+assert.match(describeLoadError(-379, 'ERR_HTTP_RESPONSE_CODE_FAILURE'), /错误状态码/, 'HTTP failures are explained');
+assert.ok(describeLoadError(-9999, 'WEIRD').includes('WEIRD'), 'unknown codes keep the raw description');
 
 console.log('HOST_CONTRACT: PASS');

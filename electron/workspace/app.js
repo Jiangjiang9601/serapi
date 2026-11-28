@@ -2249,6 +2249,111 @@ function rememberAssetQuery(word) {
   renderAssetHistory();
 }
 
+function assetExportPayload() {
+  return {
+    format: "serapi-personal-assets",
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    entries: sanitizeAssetEntries().map((entry) => ({
+      term: String(entry.term || "").trim(),
+      reading: String(entry.reading || "").trim(),
+      tags: String(entry.tags || "").trim(),
+      status: String(entry.status || "验证中").trim() || "验证中",
+      example: String(entry.example || "").trim(),
+      created: Number(entry.created) || Date.now(),
+      translations: (Array.isArray(entry.translations) ? entry.translations : [])
+        .filter((tr) => tr && String(tr.text || "").trim())
+        .map((tr) => ({ text: String(tr.text).trim(), note: String(tr.note || "").trim() })),
+    })).filter((entry) => entry.term && entry.translations.length),
+  };
+}
+
+function exportAssets() {
+  const payload = assetExportPayload();
+  if (!payload.entries.length) { toast("个人词库为空，无法导出"); return; }
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `serapi-assets-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  toast(`已导出 ${payload.entries.length} 条个人词条`);
+}
+
+function normalizeImportedAssets(raw) {
+  const source = raw && Array.isArray(raw.entries) ? raw.entries : (Array.isArray(raw) ? raw : null);
+  if (!source) throw new Error("文件不是 Serapi 个人资产 JSON");
+  const out = [];
+  const seen = new Set();
+  for (const item of source) {
+    if (!item || typeof item !== "object") continue;
+    const term = String(item.term || "").trim();
+    if (!term || seen.has(term)) continue;
+    const translations = (Array.isArray(item.translations) ? item.translations : [])
+      .filter((tr) => tr && String(tr.text || "").trim())
+      .map((tr) => ({ text: String(tr.text).trim(), note: String(tr.note || "").trim() }));
+    if (!translations.length) continue;
+    seen.add(term);
+    out.push({
+      term,
+      reading: String(item.reading || "").trim(),
+      tags: String(item.tags || "").trim(),
+      status: String(item.status || "验证中").trim() || "验证中",
+      example: String(item.example || "").trim(),
+      created: Number(item.created) || Date.now(),
+      translations,
+    });
+    if (out.length >= 5000) break;
+  }
+  return out;
+}
+
+async function importAssetsFromFile(file) {
+  if (!file) return;
+  if (file.size > 5 * 1024 * 1024) { toast("文件超过 5MB，未导入"); return; }
+  let imported;
+  try {
+    imported = normalizeImportedAssets(JSON.parse(await file.text()));
+  } catch (err) {
+    toast("导入失败：" + String(err && err.message || err));
+    return;
+  }
+  if (!imported.length) { toast("没有可导入的有效词条"); return; }
+  const ok = await appConfirm({
+    title: "导入个人词库？",
+    body: `将合并 ${imported.length} 条词条。同名词条会保留两边释义，不会覆盖现有其他词条。`,
+    okText: "导入",
+  });
+  if (!ok) return;
+  const entries = sanitizeAssetEntries().slice();
+  for (const entry of imported) {
+    const existing = entries.find((item) => String(item.term || "") === entry.term);
+    if (!existing) { entries.push(entry); continue; }
+    existing.reading = existing.reading || entry.reading;
+    existing.tags = existing.tags || entry.tags;
+    existing.status = existing.status || entry.status;
+    existing.example = existing.example || entry.example;
+    existing.translations = Array.isArray(existing.translations) ? existing.translations : [];
+    for (const tr of entry.translations) {
+      if (!existing.translations.some((old) => old && old.text === tr.text && String(old.note || "") === tr.note)) {
+        existing.translations.push(tr);
+      }
+    }
+  }
+  try {
+    localStorage.setItem(PERSONAL_KEY, JSON.stringify(entries));
+  } catch (_) {
+    toast("导入失败：本地存储空间不足");
+    return;
+  }
+  selectedAssetIndex = 0;
+  renderAssetsPanel();
+  toast(`已导入 ${imported.length} 条词条`);
+}
+
 function renderAssetHistory() {
   const host = document.querySelector("#assetsHistory");
   if (!host) return;
@@ -2408,6 +2513,13 @@ function initOverlays() {
   document.querySelector("#assetsPanelClose")?.addEventListener("click", closeAssetsPanel);
   document.querySelector("#assetsAdd")?.addEventListener("click", () => { closeAssetsPanel(); openAssetCapture(); });
   document.querySelector("#assetsSearch")?.addEventListener("input", renderAssetsPanel);
+  document.querySelector("#assetsExport")?.addEventListener("click", exportAssets);
+  document.querySelector("#assetsImport")?.addEventListener("click", () => document.querySelector("#assetsImportFile")?.click());
+  document.querySelector("#assetsImportFile")?.addEventListener("change", async (event) => {
+    const file = event.target && event.target.files && event.target.files[0];
+    if (event.target) event.target.value = "";
+    await importAssetsFromFile(file);
+  });
   document.querySelector("#tagRulesClose")?.addEventListener("click", closeTagRules);
   document.querySelector("#tagRulesSave")?.addEventListener("click", saveTagRulesEditor);
   document.querySelector("#tagRulesReset")?.addEventListener("click", resetTagRulesEditor);
@@ -2672,6 +2784,12 @@ function initEngineEvents() {
   if (!host || !host.onEngineEvent) return;
   host.onEngineEvent((event) => {
     if (!event) return;
+    if (event.type === "engine-nav-failed") {
+      // The host already moved focus back to the workspace; show why instead of
+      // leaving the user with a blank Engine pane.
+      showConnectError(String((event.data && event.data.message) || "memoQ 页面打不开"));
+      return;
+    }
     if (event.type === "bridge-ready" || event.type === "rows-updated" || event.type === "row-changed") {
       if (event.type === "bridge-ready" || event.type === "rows-updated") refreshPageMeta();
       scheduleStatusSync(250);
@@ -3456,6 +3574,16 @@ function openSettings(highlightId) {
   }
 }
 
+function showConnectError(text) {
+  const el = document.querySelector("#welcome");
+  const err = document.querySelector("#welcomeError");
+  if (err) err.textContent = String(text || "memoQ 页面打不开");
+  if (!el) return;
+  el.hidden = false;
+  const input = document.querySelector("#serverInput");
+  if (input) setTimeout(() => { try { input.focus(); input.select(); } catch (_) {} }, 30);
+}
+
 async function initWelcome(forceShow) {
   const el = document.querySelector("#welcome");
   const host = window.serapiHost;
@@ -3522,7 +3650,6 @@ async function initWelcome(forceShow) {
         return;
       }
       el.hidden = true;
-      toast("memoQ 登录页已打开；登录完成后按 Ctrl+Shift+W 返回工作区");
     } catch (err) {
       error.textContent = "连接失败： " + String(err && err.message || err);
     } finally {

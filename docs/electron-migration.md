@@ -214,7 +214,10 @@ Electron main
 ## 4. 当前已知风险
 
 - **WebView profile 目录 ACL**：本机 `%APPDATA%` 下的 Chromium profile 被网络沙箱拒绝，必须用 `%LOCALAPPDATA%\Serapi`；仍会打印 cache 目录告警，Step 2 必须验证 cookie 持久化与登录保持。
-- **Electron 版本**：本机 28/30 可运行，39 在旧 profile 下崩溃；当前固定 30.5.1。升级前必须做双 View + 登录冒烟。
+- **窗口拓扑不变量**：memoQ 登录页及其后的所有页面只允许在 Engine View 里以 http(s) 顶层文档加载（`engine:load` 只调 `engine.webContents.loadURL`，非 http(s) 直接拒）；Workspace 是 `file://` 且不做任何网络请求。把登录页/接口页搬进 Workspace 或另开窗口，会让同源会话与 bridge 一起失效。
+- **dist 是冻结副本**：`start-electron.cmd` 跑的是 `dist\win-unpacked`，Electron 版本与源码都停在打包那一刻（当前这个包是 30.5.1、包内 UA 仍是 `Chrome/128.0.0.0`，早于登录 400 的修复）。"改完还复现"时先看 `Serapi.exe` 的 ProductVersion 与 `resources\app.asar` 时间，再判断是不是在调试一个不含修复的二进制。
+- **本地 profile 跨版本**：profile 也是产物。旧 Chromium 写下的 cookie/防伪令牌会让新版本登录一直 400（页面显示“服务器不可用”）。宿主用 `userData/profile-version.json` 记录主版本，变化时只清登录态并保留 localStorage；手动入口 `重置登录环境.cmd`（Windows）/ `reset-login.command`（macOS）；流程见 `docs/AGENT_CHECKLIST.md` 第 10 节、复现见 `docs/SMOKE.md` E18。
+- **Electron 版本**：本机 28/30 可运行，39 在旧 profile 下崩溃。仓库锁 `45.5.0`（精确版本，禁止 `^`），但 45.5.0 尚未通过双 View + 登录冒烟；已验证过的最后版本是 30.5.1。回退：`cd electron && npm i -D electron@30.5.1 --offline`（`%LOCALAPPDATA%\electron\Cache` 里两个 zip 都在）。升级或回退前都必须做双 View + 登录冒烟。
 - **两个 WebView 内存**：需在真机记录空闲/工作区/Engine 三档内存。
 - **注入顺序**：memoQ 页面刷新/软导航后 bridge 必须重新注入；不能假设只加载一次。
 - **SSO 弹窗**：必须验证 `window.open`/target=_blank 的接管，否则登录会卡住。

@@ -113,3 +113,46 @@ M4 的前置状态（贡献者 2026-11-29 实测）：bundle 未封装签名，�
 2. TB 右键删除不再报 `missing api`；bridge 暴露 `termDeleteReq`（需重启加载新 bridge bundle）。
 3. 删除确认后：失败显示 memoQ 返回的具体错误；成功立即从命中列表移除并刷新行缓存/重新拉取。
 4. 删除术语会修改真实术语库，测试时只用可丢弃条目。
+
+
+## E17 导航失败可见性 / 打包完整性（2026-11-29）
+
+前置：普通 shell（不是 agent sandbox；Chromium profile 在 `%LOCALAPPDATA%`，sandbox 写不进去会伪造失败）。
+脚本只打印判决行，并把输出里的 URL 替换成 `<redacted-url>`。
+
+1. `powershell -ExecutionPolicy Bypass -File electron\scripts\engine-smoke.ps1`
+   —— 用配置里的服务器跑一次：期望 `VERDICT: ready`、退出码 0；输出不得出现真实 URL。
+2. 故意错端口：`... -Url http://127.0.0.1:65500/memoqweb`
+   —— 期望 `engine load failed: -102`、退出码 2，并且欢迎页显示「服务器拒绝连接」，不是白屏。
+   对照截图：`electron/preview-navfail.png`（假地址，非真实服务器）。
+3. 错误域名：`... -Url https://no-such-host.invalid/memoqweb`
+   —— 期望 `-105` + 「域名解析失败」。
+4. 自签/内网 CA 服务器（有则测）：期望 `-202` + 「证书不受信任」；**未触发记 `☐`**。
+5. 打包完整性：`cd electron && npm run dist:dir` 后启动 `dist\win-unpacked\run-serapi.cmd`，
+   确认进程能起来（`external-engine.js`、`engine-errors.js` 必须进 `app.asar`）。
+   注意 `dist` 里的旧包不会自动更新，先看 `Serapi.exe` 的 ProductVersion 再判断测的是哪一版。
+
+
+## E18 升级后登录 400 / “服务器不可用”（2026-11-29）
+
+症状：登录页能打开，点“登录”后 memoQ 页面顶部红条「memoQ 服务器不可用，请稍后重试。」；
+网络日志里是 `POST 400 .../memoqweb/login/api/account/login`。
+
+自愈（本版本起）：Chromium 主版本变化、或首次运行但发现旧 profile 时，启动日志会出现
+`[serapi] profile migration: ... login state cleared`，只清登录态、保留主题/Tag 规则。
+看到这条属预期，不是报错；迁移后重新登录一次即可。
+
+判据（不要再猜证书/UA）：用干净会话跑同一 URL 同一版本。
+
+1. 关闭 Serapi（托盘图标右键 → 退出；只关窗口是隐藏，进程还在）。
+2. 双击 `登录诊断-干净环境.cmd`：`SERAPI_ISOLATED_PROFILE=1` + 独立 `SERAPI_SESSION_DIR`，
+   不读也不写 `cookies.json` 快照；日志写 `login-net-clean.log`（主机名打码、query/GUID 已脱敏）。
+3. 登录一次：
+   - 登录 POST 返回 200 → 旧 profile/旧 cookie 污染，走第 4 步；
+   - 仍 400 → 不是本地会话问题，看日志里的 `#REQ`（请求头名）和 `#BODY`（400 响应体）。
+4. 关闭 Serapi，双击 `重置登录环境.cmd`：清 `%LOCALAPPDATA%\Serapi`、dev/打包两个 `SerapiSession`、
+   各处 `cookies.json` 快照，然后用保存的服务器地址重新打开登录页；登录一次即可。
+5. 期望：`login-net.log` 中 `POST .../login/api/account/login` 为 200，随后
+   `.../webpm/api/projects/counts` 等 200；重启后免登录。
+
+

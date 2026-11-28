@@ -88,3 +88,7 @@
 | Serapi 登录 400 | 兼容性/会话：旧 UA + 旧 CSRF/缓存 | 已换 Chrome/158 UA 并清理 Engine 缓存/CSRF；真机用户名密码登录成功（2026-11-29） |
 
 | 删除术语提示 `missing api` | 集成缺口：termDeleteReq 只加到 allowlist，未暴露到 window.__md.api | `workspace-contract` 断言 termDeleteReq；重启后 Engine API 类型为 function |
+
+| Engine 页面打不开时用户只看到空白/无提示（DNS、证书、拒绝连接都一样） | 集成崩溃：`did-fail-load` 只写 console，欢迎页在 `loadEngine` 返回时已隐藏 | `electron/engine-errors.js` 错误码映射 + `electron/tests/host-contract.js`（isMainFrame/ERR_ABORTED/通知事件断言）+ `docs/SMOKE.md` E17 |
+| 打包 allowlist 缺 `external-engine.js`、`engine-errors.js`，包内启动 `require` 直接失败 | 产物完整性：`build.files` 手写清单跟不上 `main.js` 的 require | `electron/tests/packaging-contract.js` 按 `main.js` 的 `require('./…')` 扫描 `build.files` + `docs/SMOKE.md` E17 |
+| 升级后登录失败，memoQ 页面显示“服务器不可用”；登录 POST 返回 400 | 兼容性/会话：旧 Chromium profile + 旧 cookie/CSRF 快照跨大版本失效（干净 profile 同一请求 200） | 自动迁移：`userData/profile-version.json` + `clearStaleLoginState`（保留 localStorage）；`electron/tests/host-contract.js` 迁移断言；`登录诊断-干净环境.cmd` / `重置登录环境.cmd` / `reset-login.command`；`docs/SMOKE.md` E18 |

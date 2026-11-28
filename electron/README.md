@@ -32,6 +32,31 @@ requires it:
 npm start -- --no-sandbox
 ```
 
+On Windows the same thing is one double-click: run `启动最新源码.cmd` in the
+repository root. It calls `node_modules/electron/dist/electron.exe` directly, so
+it does not need Node/npm on PATH, and it prints the Electron version it is about
+to run (that is how you tell the dev tree apart from the frozen
+`dist\win-unpacked` copy that `start-electron.cmd` launches).
+
+## Profile state and memoQ login 400
+
+The Chromium profile is an artifact. A profile written by an older Chromium major
+can make memoQ reject login with HTTP 400 while the page shows “服务器不可用” —
+the page loads, the login POST fails, and nothing in the app code is wrong.
+
+- The host records the writing Chromium major in `<userData>/profile-version.json`.
+- When the major changes — or the first run of this build finds an existing,
+  unmarked profile — it clears **only** cookies, CacheStorage, service workers,
+  HTTP cache and the JSON cookie snapshot. `localStorage` (theme, tag rules, TB
+  prefs) is kept.
+- Manual escape hatch: Windows `重置登录环境.cmd`, macOS `bash reset-login.command`.
+- Diagnosis without DevTools: `SERAPI_NET_LOG=<file>` writes method/status and,
+  for 4xx/5xx, the response body. Hosts are masked, query strings and GUIDs are
+  redacted. `SERAPI_ISOLATED_PROFILE=1` plus a separate `SERAPI_SESSION_DIR`
+  gives a clean-room login test that neither reads nor overwrites the snapshot.
+- Both are off unless the env var is set; `electron/tests/host-contract.js`
+  asserts the redaction and the “keep localStorage” behaviour.
+
 ## Capture
 
 ```powershell
