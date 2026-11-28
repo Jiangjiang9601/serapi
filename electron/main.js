@@ -179,6 +179,7 @@ function createViews() {
     console.error('[serapi] engine load failed:', code, String(desc || '').slice(0, 80));
   });
   engine.webContents.on('dom-ready', () => injectBridge());
+  engine.webContents.on('did-stop-loading', () => { try { scheduleCookieSave(profileForSession()); } catch (_) {} });
   if (ENGINE_FIXTURE_API_MODE) {
     // The synthetic Engine fixture does not run the bridge bundle, but QA needs
     // the same pure lint.js engine as the real page.
@@ -189,17 +190,53 @@ function createViews() {
   engine.webContents.setWindowOpenHandler((details) => {
     // memoQ opens project/document links via window.open/target=_blank. Keep
     // same-site navigations inside our Engine BrowserView so the bridge,
-    // workspace polling, and auto-return keep working. Never create a stray
-    // Electron window without the bridge.
+    // workspace polling, and auto-return keep working. Cross-site popups are
+    // SSO/OAuth windows: allow them only in a sandboxed child window that
+    // shares the memoQ session partition, never as a bridge-less app window.
     try {
       const target = new URL(String(details.url || ''));
       const current = new URL(engine.webContents.getURL());
+      if (!['http:', 'https:'].includes(target.protocol)) return { action: 'deny' };
       const sameSite = target.host === current.host || target.host.endsWith('.' + current.host);
-      if (['http:', 'https:'].includes(target.protocol) && sameSite) {
+      if (sameSite) {
         engine.webContents.loadURL(target.toString());
+        return { action: 'deny' };
       }
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          parent: win,
+          width: 560,
+          height: 760,
+          minWidth: 380,
+          minHeight: 480,
+          autoHideMenuBar: true,
+          title: 'memoQ 登录',
+          webPreferences: {
+            partition: 'persist:serapi',
+            contextIsolation: true,
+            nodeIntegration: false,
+            sandbox: true,
+          },
+        },
+      };
     } catch (_) {}
     return { action: 'deny' };
+  });
+  engine.webContents.on('did-create-window', (child) => {
+    try {
+      child.setMenuBarVisibility(false);
+      child.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      child.webContents.on('did-navigate', (_event, url) => {
+        try {
+          const target = new URL(url);
+          const current = new URL(engine.webContents.getURL());
+          if (target.host === current.host || target.host.endsWith('.' + current.host)) {
+            setTimeout(() => { try { child.close(); } catch (_) {} }, 450);
+          }
+        } catch (_) {}
+      });
+    } catch (_) {}
   });
   engine.webContents.on('before-input-event', (event, input) => {
     if (input.type === 'keyDown' && input.control && input.shift
@@ -213,6 +250,10 @@ function createViews() {
   resizeViews();
 }
 
+
+function profileForSession() {
+  return session.fromPartition('persist:serapi');
+}
 
 function shouldInject(url) {
   if (ENGINE_FIXTURE_MODE && url.startsWith('file:')) return true;
@@ -491,6 +532,84 @@ function createWindow() {
 }
 
 
+let cookiePathOverride = null;
+let cookieSaveTimer = null;
+
+function cookieCandidates() {
+  const out = [];
+  try { out.push(path.join(app.getPath('userData'), 'cookies.json')); } catch (_) {}
+  try { out.push(path.join(path.dirname(process.execPath), 'serapi-cookies.json')); } catch (_) {}
+  try { out.push(path.join(require('node:os').tmpdir(), 'serapi-cookies.json')); } catch (_) {}
+  return out;
+}
+
+function cookieFilePath() {
+  return cookiePathOverride || cookieCandidates()[0];
+}
+
+function readCookieSnapshot() {
+  for (const candidate of cookieCandidates()) {
+    try {
+      const data = JSON.parse(fs.readFileSync(candidate, 'utf8'));
+      if (Array.isArray(data)) { cookiePathOverride = candidate; return data; }
+    } catch (_) {}
+  }
+  return [];
+}
+
+function writeCookieSnapshot(data) {
+  const body = JSON.stringify(data, null, 1);
+  const candidates = [cookieFilePath(), ...cookieCandidates()];
+  let lastError = null;
+  for (const candidate of candidates) {
+    try {
+      fs.writeFileSync(candidate, body, 'utf8');
+      cookiePathOverride = candidate;
+      return true;
+    } catch (err) { lastError = err; }
+  }
+  if (lastError) throw lastError;
+  return false;
+}
+
+async function restoreSessionCookies(profile) {
+  const saved = readCookieSnapshot();
+  if (!Array.isArray(saved)) return;
+  for (const cookie of saved) {
+    try {
+      if (!cookie || !cookie.name || !cookie.value || !cookie.domain) continue;
+      const host = String(cookie.domain).replace(/^\./, '');
+      const scheme = cookie.secure ? 'https' : 'http';
+      const url = scheme + '://' + host + String(cookie.path || '/');
+      const payload = {
+        url, name: String(cookie.name), value: String(cookie.value),
+        domain: String(cookie.domain), path: String(cookie.path || '/'),
+        secure: !!cookie.secure, httpOnly: !!cookie.httpOnly,
+        sameSite: cookie.sameSite || 'unspecified',
+      };
+      if (cookie.expirationDate) payload.expirationDate = Number(cookie.expirationDate);
+      await profile.cookies.set(payload);
+    } catch (_) {}
+  }
+}
+
+function scheduleCookieSave(profile) {
+  clearTimeout(cookieSaveTimer);
+  cookieSaveTimer = setTimeout(async () => {
+    try {
+      const cookies = await profile.cookies.get({});
+      const serializable = (cookies || []).map((c) => ({
+        name: c.name, value: c.value, domain: c.domain, path: c.path,
+        secure: !!c.secure, httpOnly: !!c.httpOnly, sameSite: c.sameSite,
+        expirationDate: c.expirationDate, session: !!c.session,
+      }));
+      writeCookieSnapshot(serializable);
+    } catch (err) {
+      console.error('[serapi] cookie snapshot failed:', err && err.code, String(err && err.message || err).slice(0, 120));
+    }
+  }, 450);
+}
+
 ipcMain.handle('config:remember', (_event, params) => {
   console.log('[serapi] config:remember invoked', JSON.stringify(params));
   const raw = String((params && params.url) || '').trim();
@@ -684,7 +803,7 @@ ipcMain.handle('host:capture', async (_event, target) => {
   return true;
 });
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   if (!gotSingleInstanceLock) return;
   // A dedicated, persisted profile is the Electron equivalent of the
   // QWebEngineProfile used by the current PyQt app. It will be shared by the
@@ -694,6 +813,8 @@ app.whenReady().then(() => {
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
     + '(KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36'
   );
+  await restoreSessionCookies(profile);
+  try { profile.cookies.on('changed', () => scheduleCookieSave(profile)); } catch (_) {}
   startSidecar();
   createWindow();
   try {
