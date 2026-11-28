@@ -8,6 +8,8 @@ Branch: `electron-migration` (main untouched)
 - Real memoQ login-page bridge injection verified (`bridge-ready`)
 - Real test-document read chain verified: `listRows` 5 段, `readSegment`, `segmentInfo`,
   TM/TB hits, context, auto-return to workspace, selection, `Ctrl+R` refresh
+- Same-site memoQ `window.open` project/document links are kept inside the Engine
+  BrowserView (no stray bridge-less window)
 - Real write chain verified once on a disposable test segment: `writeSegment` →
   marker read-back → `confirmSegment` (status advanced) → original target restored;
   no marker left behind

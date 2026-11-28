@@ -184,6 +184,21 @@ function createViews() {
       fs.readFileSync(path.join(APP_DIR, 'lint.js'), 'utf8'), true
     ).catch((err) => console.error('[serapi] fixture lint injection failed:', err));
   }
+  engine.webContents.setWindowOpenHandler((details) => {
+    // memoQ opens project/document links via window.open/target=_blank. Keep
+    // same-site navigations inside our Engine BrowserView so the bridge,
+    // workspace polling, and auto-return keep working. Never create a stray
+    // Electron window without the bridge.
+    try {
+      const target = new URL(String(details.url || ''));
+      const current = new URL(engine.webContents.getURL());
+      const sameSite = target.host === current.host || target.host.endsWith('.' + current.host);
+      if (['http:', 'https:'].includes(target.protocol) && sameSite) {
+        engine.webContents.loadURL(target.toString());
+      }
+    } catch (_) {}
+    return { action: 'deny' };
+  });
   engine.webContents.on('before-input-event', (event, input) => {
     if (input.type === 'keyDown' && input.control && input.shift
         && String(input.key || '').toLowerCase() === 'w') {
