@@ -792,3 +792,6 @@ body::before {
   color: var(--muted); font-size: 10px; padding: 3px 8px; cursor: pointer;
 }
 .assets-history button:hover { color: var(--jade); border-color: var(--jade); }
+
+
+.tag-rule-builder #ruleSuggest { min-width: 130px; max-width: 190px; }

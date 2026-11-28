@@ -768,8 +768,10 @@ function renderSegmentInfoExtras() {
     if (ctx && ctx.value) document.querySelector("#infoContext").textContent = String(ctx.value);
     const comments = preview.extras.filter((x) => x && x.kind === "comment" && x.value);
     if (comments.length) {
-      document.querySelector("#infoComments").textContent = comments.length;
-      document.querySelector("#infoComments").title = comments.map((x) => String(x.value)).join("\n");
+      const values = comments.map((x) => String(x.value));
+      const first = values[0].replace(/\s+/g, " ").slice(0, 32);
+      document.querySelector("#infoComments").textContent = values.length > 1 ? `${values.length} 条：${first}…` : first;
+      document.querySelector("#infoComments").title = values.join("\n");
     }
   }
   const labels = { maxLen: "字数上限", speaker: "角色", context: "上下文", comment: "注释" };
@@ -1783,7 +1785,35 @@ function renderTagRuleList() {
   host.innerHTML = chips.length ? chips.join("") : '<span class="rail-empty">还没有规则；用上方构建器添加</span>';
 }
 
+function renderTagRuleSuggestions() {
+  const select = document.querySelector("#ruleSuggest");
+  if (!select) return;
+  const seg = segments[state.current];
+  const patterns = [];
+  const add = (name, label) => {
+    const nameText = String(name || "").trim();
+    const labelText = String(label || "").trim();
+    if (!nameText) return;
+    const key = nameText + "\u0000" + labelText;
+    if (patterns.some((item) => item.key === key)) return;
+    patterns.push({ key, name: nameText, label: labelText });
+  };
+  if (seg) {
+    (seg.srcTags || []).forEach((tag) => add(tag.name, tag.label));
+    const runs = Array.isArray(seg.srcRuns) && Array.isArray(seg.srcRuns[0]) ? seg.srcRuns.flat() : (seg.srcRuns || []);
+    runs.forEach((run) => { if (run && run.t === "tag") add(run.name, run.label || run.display); });
+  }
+  select.innerHTML = '<option value="">当前段 Tag…</option>' + patterns.slice(0, 20).map((item, index) =>
+    `<option value="${index}">${esc(item.name + (item.label ? " · " + item.label : ""))}</option>`).join("");
+  select.onchange = () => {
+    const item = patterns[Number(select.value)];
+    const input = document.querySelector("#rulePattern");
+    if (item && input) { input.value = item.name; input.focus(); }
+  };
+}
+
 function renderTagRulesEditor() {
+  renderTagRuleSuggestions();
   for (const key of Object.keys(TAG_RULE_FIELDS)) {
     const el = document.querySelector(TAG_RULE_FIELDS[key]);
     if (el) el.value = formatRuleLines(key);
