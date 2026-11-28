@@ -10,6 +10,7 @@ const ENGINE_API = require('./engine-api-allowlist.json').methods;
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
+const net = require('node:net');
 
 // The profile must live under LocalAppData. On this machine the roaming
 // AppData profile cannot be used by Chromium's network sandbox (access denied),
@@ -69,17 +70,51 @@ function acquireFallbackLock() {
 
 let gotSingleInstanceLock = SINGLE_INSTANCE_DISABLED ? true : app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock && !SINGLE_INSTANCE_DISABLED) {
-  // Some Windows profiles deny Chromium's singleton lock file. Fall back to a
-  // plain PID lock so startup still works; second-instance focus is degraded.
+  // Some Windows profiles deny Chromium's singleton lock file. The named-pipe
+  // fallback below is the authoritative election on this machine.
   gotSingleInstanceLock = acquireFallbackLock();
-  if (gotSingleInstanceLock) {
-    console.log('[serapi] single-instance: fallback PID lock');
-  } else {
-    console.error('[serapi] single-instance lock unavailable; continuing without it');
-    gotSingleInstanceLock = process.env.SERAPI_STRICT_SINGLE_INSTANCE !== '1';
-  }
+  if (gotSingleInstanceLock) console.log('[serapi] single-instance: fallback PID lock');
+  else console.log('[serapi] single-instance: falling back to named-pipe election');
 }
-if (!gotSingleInstanceLock) app.quit();
+if (!gotSingleInstanceLock && !SINGLE_INSTANCE_DISABLED
+    && process.env.SERAPI_STRICT_SINGLE_INSTANCE === '1') app.quit();
+
+const INSTANCE_PIPE = '\\\\.\\pipe\\serapi-single-instance';
+let instancePipeServer = null;
+
+function acquireInstancePipe() {
+  return new Promise((resolve) => {
+    const pipe = INSTANCE_PIPE;
+    const server = net.createServer((socket) => {
+      socket.on('data', (chunk) => {
+        if (String(chunk || '').trim() === 'show') showWorkspace();
+      });
+      socket.on('error', () => {});
+    });
+    let settled = false;
+    const finish = (primary) => {
+      if (settled) return;
+      settled = true;
+      if (!primary) { try { server.close(); } catch (_) {} }
+      resolve(primary);
+    };
+    server.once('error', (err) => {
+      if (err && err.code === 'EADDRINUSE') {
+        const client = net.connect(pipe, () => {
+          try { client.write('show'); } catch (_) {}
+          try { client.end(); } catch (_) {}
+          finish(false);
+        });
+        client.on('error', () => finish(false));
+        setTimeout(() => finish(false), 700);
+        return;
+      }
+      // A broken pipe namespace must not prevent the app from starting.
+      finish(true);
+    });
+    server.listen(pipe, () => { instancePipeServer = server; finish(true); });
+  });
+}
 
 const PRELOAD = path.join(__dirname, 'preload.js');
 const WORKSPACE_ENTRY = path.join(__dirname, 'workspace', 'index.html');
@@ -804,7 +839,10 @@ ipcMain.handle('host:capture', async (_event, target) => {
 });
 
 app.whenReady().then(async () => {
-  if (!gotSingleInstanceLock) return;
+  if (!SINGLE_INSTANCE_DISABLED && !(await acquireInstancePipe())) {
+    app.quit();
+    return;
+  }
   // A dedicated, persisted profile is the Electron equivalent of the
   // QWebEngineProfile used by the current PyQt app. It will be shared by the
   // workspace and the memoQ engine View.
@@ -837,6 +875,7 @@ app.on('second-instance', () => {
   showWorkspace();
 });
 app.on('will-quit', () => {
+  if (instancePipeServer) { try { instancePipeServer.close(); } catch (_) {} instancePipeServer = null; }
   if (fallbackLocked) {
     try { fs.unlinkSync(FALLBACK_LOCK); } catch (_) {}
     fallbackLocked = false;
