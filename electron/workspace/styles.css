@@ -594,3 +594,23 @@ body.dark { --jade: #8fd4c0; --jade-soft: rgba(143, 212, 192, .12); }
 .asset-form input:focus { border-color: var(--jade); box-shadow: 0 0 0 3px color-mix(in srgb, var(--jade) 14%, transparent); }
 .asset-form-foot { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
 .asset-form-foot .setting-note { max-width: 300px; }
+
+
+.tag-rules-card { width: min(860px, 94vw); max-height: min(820px, 90vh); overflow: auto; }
+.tag-rules-body { padding: 0 24px 8px; }
+.tag-rules-note { color: var(--muted); font-size: 11px; line-height: 1.6; margin-bottom: 12px; }
+.tag-rules-note code { font-family: var(--mono); color: var(--jade); }
+.tag-rules-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tag-rules-grid label { display: grid; gap: 5px; color: var(--muted); font-size: 11px; }
+.tag-rules-grid textarea {
+  width: 100%; resize: vertical; border: 1px solid var(--line); border-radius: 9px;
+  background: var(--panel); color: var(--ink); padding: 8px 10px;
+  font: 500 12px/1.55 var(--mono); outline: none;
+}
+.tag-rules-grid textarea:focus { border-color: var(--jade); box-shadow: 0 0 0 3px color-mix(in srgb, var(--jade) 14%, transparent); }
+.tag-rules-foot { display: flex; align-items: center; gap: 10px; padding: 12px 24px 20px; border-top: 1px solid var(--line); }
+@media (max-width: 720px) { .tag-rules-grid { grid-template-columns: 1fr; } }
+
+.tag-pill.tag-placeholder { color: #7c2d12; background: #fef3c7; border-color: #f59e0b; }
+.tag-pill.tag-hidden { color: #64748b; background: #e2e8f0; border-color: #cbd5e1; opacity: .72; }
+.tag-pill.tag-color { color: var(--tag-accent, #e11d48); border-color: currentColor; background: color-mix(in srgb, var(--tag-accent, #e11d48) 11%, transparent); }

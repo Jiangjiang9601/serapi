@@ -183,6 +183,31 @@
     </div>
   </div>
 </div>
+<div class="overlay" id="tagRulesOverlay" hidden>
+  <div class="overlay-card tag-rules-card" role="dialog" aria-modal="true" aria-label="Tag 规则">
+    <div class="overlay-head">
+      <div><div class="eyebrow">Tag 规则</div><h2>显示、占位与样式</h2></div>
+      <button class="text-btn" id="tagRulesClose">关闭</button>
+    </div>
+    <div class="tag-rules-body">
+      <div class="tag-rules-note">每行一个规则；支持 <code>*</code> 通配。颜色格式：<code>模式 | #RRGGBB | 关闭模式</code>；样式格式：<code>模式 | 关闭模式</code>。</div>
+      <div class="tag-rules-grid">
+        <label>换行<textarea id="ruleNewline" rows="2"></textarea></label>
+        <label>占位符<textarea id="rulePlaceholder" rows="2"></textarea></label>
+        <label>隐藏<textarea id="ruleHidden" rows="2"></textarea></label>
+        <label>标色<textarea id="ruleColor" rows="4"></textarea></label>
+        <label>加粗<textarea id="ruleBold" rows="3"></textarea></label>
+        <label>斜体<textarea id="ruleItalic" rows="3"></textarea></label>
+        <label>下划线<textarea id="ruleUnderline" rows="3"></textarea></label>
+      </div>
+    </div>
+    <div class="tag-rules-foot">
+      <button class="ghost-btn" id="tagRulesReset">恢复默认</button>
+      <span class="spacer"></span>
+      <button class="primary-btn" id="tagRulesSave">保存规则</button>
+    </div>
+  </div>
+</div>
 <div class="overlay" id="helpOverlay" hidden>
   <div class="overlay-card help-card" role="dialog" aria-modal="true" aria-label="快捷键">
     <div class="overlay-head">

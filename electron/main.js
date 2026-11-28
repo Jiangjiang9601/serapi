@@ -27,6 +27,7 @@ let win = null;
 let workspace = null;
 let engine = null;
 let engineVisible = false;
+let autoReturnArmed = true;
 let engineInjected = false;
 let bridgeBundle = null;
 let lastEngineEvent = null;
@@ -552,7 +553,7 @@ ipcMain.handle('config:update-ui', (_event, patch) => {
     return { ok: false, error: 'save-failed', detail: String(err && err.message || err).slice(0, 160) };
   }
 });
-ipcMain.handle('engine:show', () => { setEngineVisible(true); return true; });
+ipcMain.handle('engine:show', () => { autoReturnArmed = false; setEngineVisible(true); return true; });
 ipcMain.on('engine:bridge', (_event, payload) => {
   try {
     const parsed = JSON.parse(String(payload));
@@ -579,6 +580,7 @@ ipcMain.handle('engine:load', (_event, rawUrl) => {
     return { ok: false, error: 'http-only' };
   }
   if (parsed.username || parsed.password) return { ok: false, error: 'credentials-in-url' };
+  autoReturnArmed = true;
   engine.webContents.loadURL(url);
   setEngineVisible(true);
   return { ok: true, url };
@@ -627,11 +629,12 @@ async function invokeEngineApi(name, args) {
 }
 ipcMain.handle('engine:api', async (_event, name, args) => {
   const result = await invokeEngineApi(name, args);
-  if (name === 'listRows' && result && result.ok && result.value
+  if (autoReturnArmed && name === 'listRows' && result && result.ok && result.value
       && result.value.ok && Array.isArray(result.value.rows) && result.value.rows.length) {
-    // Auto-return from Engine once a real document has rows, even if the
-    // workspace render later fails. Keep it delayed so the list response is
-    // delivered to the workspace first.
+    // Auto-return only once, when the first real document becomes available.
+    // A later listRows (status refresh, user browsing Engine) must not yank the
+    // user out of the Engine view.
+    autoReturnArmed = false;
     setTimeout(() => {
       try { if (engineVisible) setEngineVisible(false); } catch (_) {}
     }, 350);
@@ -696,7 +699,7 @@ app.whenReady().then(() => {
   try {
     globalShortcut.register('CommandOrControl+Shift+W', () => {
       if (engineVisible) setEngineVisible(false);
-      else setEngineVisible(true);
+      else { autoReturnArmed = false; setEngineVisible(true); }
     });
   } catch (err) {
     console.error('[serapi] global shortcut failed:', err);

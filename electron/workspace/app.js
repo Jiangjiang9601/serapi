@@ -9,6 +9,80 @@ let dataSourceAnnounced = false;
 let qaConfig = null;
 let uiConfig = { outer_theme: "teal", editor_theme: "green", editor_font_size: 16, editor_line_style: "zebra", tag_display: "long" };
 
+const TAG_RULES_KEY = "serapi:tagRules";
+const TAG_RULE_DEFAULTS = {
+  newlineTags: ["mq:ch"], colorTags: [], boldTags: [], italicTags: [],
+  underlineTags: [], placeholderTags: [], hiddenTags: [],
+};
+
+function defaultTagRules() {
+  return JSON.parse(JSON.stringify(TAG_RULE_DEFAULTS));
+}
+
+function loadTagRules() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(TAG_RULES_KEY) || "{}");
+    const out = defaultTagRules();
+    for (const key of Object.keys(out)) {
+      if (Array.isArray(raw[key])) out[key] = raw[key];
+    }
+    return out;
+  } catch (_) { return defaultTagRules(); }
+}
+
+let tagRules = loadTagRules();
+
+function normalizeRuleText(value) {
+  return String(value || "").trim().toLowerCase().replace(/\s+/g, "");
+}
+
+function rulePatternMatches(pattern, name, display) {
+  const p = normalizeRuleText(pattern);
+  if (!p) return false;
+  const values = [normalizeRuleText(name), normalizeRuleText(display)];
+  return values.some((value) => {
+    if (!value) return false;
+    const escaped = p.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
+    try { return new RegExp("^" + escaped + "$").test(value); } catch (_) { return value === p; }
+  });
+}
+
+function ruleEntries(key) {
+  return Array.isArray(tagRules[key]) ? tagRules[key] : [];
+}
+
+function findRuleEntry(key, name, display) {
+  for (const raw of ruleEntries(key)) {
+    const entry = typeof raw === "string" ? { pattern: raw } : (raw || {});
+    if (rulePatternMatches(entry.pattern, name, display)) return entry;
+  }
+  return null;
+}
+
+function isNewlineTag(name, display) {
+  if (name === "mq:ch" || display === "br") return true;
+  return !!findRuleEntry("newlineTags", name, display);
+}
+
+function tagRuleFor(token) {
+  const name = String((token && (token.name || (token.attrs && token.attrs.name))) || "");
+  const display = String((token && (token.display && token.display.text || token.display || token.attrs && token.attrs.displayText)) || "");
+  if (isNewlineTag(name, display)) return { kind: "newline" };
+  const placeholder = findRuleEntry("placeholderTags", name, display);
+  if (placeholder) return { kind: "placeholder" };
+  const hidden = findRuleEntry("hiddenTags", name, display);
+  if (hidden) return { kind: "hidden" };
+  const color = findRuleEntry("colorTags", name, display);
+  if (color) return { kind: "color", color: color.color || "#e11d48", close: color.close || "" };
+  for (const kind of ["bold", "italic", "underline"]) {
+    const entry = findRuleEntry(kind + "Tags", name, display);
+    if (entry) return { kind, close: entry.close || "" };
+  }
+  return { kind: "normal" };
+}
+
+
+
 const statusLabels = {
   confirmed: "已确认", edited: "编辑", reviewer1: "R1", reviewer2: "R2",
   rejected: "拒绝", untranslated: "未译", draft: "草稿"
@@ -99,9 +173,7 @@ async function loadEngineSnapshot() {
             project: { name: "memoQ", file: "", languages: "", progress: null },
           });
           if (normalized && normalized.ok && normalized.result) {
-            const applied = applySnapshot(normalized.result);
-            if (applied && host.hideEngine) host.hideEngine();
-            return applied;
+            return applySnapshot(normalized.result);
           }
         }
       }
@@ -149,6 +221,7 @@ function saveDraft(seg, lines, tokens) {
   try {
     localStorage.setItem(draftKey(seg), JSON.stringify({
       lines, tokens: Array.isArray(tokens) ? tokens : null,
+      baseTgt: seg._serverTgt === undefined ? String(seg.tgt || "") : String(seg._serverTgt || ""),
       srcLen: String(seg.src || "").length, at: Date.now(),
     }));
   } catch (_) {}
@@ -175,6 +248,12 @@ function restoreDraft(seg) {
     if (String(data.srcLen) !== String(String(seg.src || "").length)) return false;
     const joined = data.lines.join(" ");
     if (joined === String(seg.tgt || "")) return false;
+    if (data.baseTgt !== undefined && String(seg.tgt || "") !== String(data.baseTgt || "")) {
+      // The server row changed since this draft was captured. Do not silently
+      // overwrite the newer server version; keep the local draft for recovery.
+      seg._draftConflict = true;
+      return false;
+    }
     seg.tgtLines = data.lines.slice();
     seg.tgt = joined;
     if (Array.isArray(data.tokens)) seg.tgtRuns = tokensToRuns(data.tokens);
@@ -241,7 +320,7 @@ function tokensToRuns(tokens) {
       const display = token.display;
       const label = String((display && display.text) || (typeof display === "string" ? display : "") || token.label || token.name || "tag");
       const name = String(token.name || (token.attrs && token.attrs.name) || "");
-      if (name === "mq:ch" || label === "br") { lines.push([]); continue; }
+      if (isNewlineTag(name, label)) { lines.push([]); continue; }
       lines[lines.length - 1].push({ t: "tag", label, name, token });
     }
   }
@@ -255,13 +334,14 @@ function runsFor(seg, side) {
   return lines.map((line) => (line ? [{ t: "text", v: String(line) }] : []));
 }
 
-function tagPillClass(run) {
-  const name = String(run && run.name || "").toLowerCase();
-  if (name.indexOf("mq:ch") >= 0 || name.indexOf("br") >= 0) return "tag-newline";
-  if (/rxt|rtx|color|colour|clr/.test(name)) return "tag-style";
-  if (/b|bold/.test(name)) return "tag-bold";
-  if (/i|italic/.test(name)) return "tag-italic";
-  if (/u|underline/.test(name)) return "tag-underline";
+function tagPillClass(run, rule) {
+  const r = rule || tagRuleFor(run.token || {});
+  if (r.kind === "placeholder") return "tag-placeholder";
+  if (r.kind === "hidden") return "tag-hidden";
+  if (r.kind === "color") return "tag-color";
+  if (r.kind === "bold") return "tag-bold";
+  if (r.kind === "italic") return "tag-italic";
+  if (r.kind === "underline") return "tag-underline";
   return "tag-default";
 }
 
@@ -280,7 +360,7 @@ function tagOutputOf(token) {
 function tagValueOf(token) {
   const attrs = token && token.attrs;
   if (!attrs || typeof attrs !== "object") return "";
-  let raw = attrs.attributes;
+  const raw = attrs.attributes;
   const items = Array.isArray(raw) ? raw : (raw && typeof raw === "object" ? Object.values(raw) : []);
   let val = "";
   let display = "";
@@ -297,29 +377,65 @@ function tagValueOf(token) {
   return (val || display || "").replace(/\r?\n/g, "↵").slice(0, 48);
 }
 
-function tagDisplayLabel(run) {
+function tagDisplayLabel(run, rule) {
+  const r = rule || tagRuleFor(run.token || {});
   const token = run.token || {};
   const output = tagOutputOf(token);
-  const fallback = String(run.label || run.name || "tag").replace(/^mq:/, "");
-  if (uiConfig.tag_display === "short") {
-    return output ? "#" + output : fallback.slice(0, 8);
-  }
-  const value = tagValueOf(token) || (fallback !== String(token.name || "") ? fallback : "");
   const prefix = output ? "#" + output : "";
-  const text = [prefix, value || fallback].filter(Boolean).join(" ");
-  return text || "tag";
+  const fallback = String(run.label || run.name || "tag").replace(/^mq:/, "");
+  if (r.kind === "placeholder") return (prefix + " ■").trim();
+  if (r.kind === "color") return (prefix + " C").trim();
+  if (r.kind === "bold") return (prefix + " B").trim();
+  if (r.kind === "italic") return (prefix + " I").trim();
+  if (r.kind === "underline") return (prefix + " U").trim();
+  if (r.kind === "hidden") return prefix || fallback.slice(0, 8);
+  if (uiConfig.tag_display === "short") return prefix || fallback.slice(0, 8);
+  const value = tagValueOf(token) || (fallback !== String(token.name || "") ? fallback : "");
+  return [prefix, value || fallback].filter(Boolean).join(" ") || "tag";
 }
 
-function renderTagPill(run) {
+function renderTagPill(run, rule) {
+  const r = rule || tagRuleFor(run.token || {});
   const token = JSON.stringify(run.token || { t: "tag", name: run.name || "", display: { text: run.label || "" } });
-  return `<span class="tag-pill ${tagPillClass(run)}" contenteditable="false" title="${esc(run.name || "tag")}" data-token="${esc(token)}">${esc(tagDisplayLabel(run))}</span>`;
+  const style = r.kind === "color" && r.color ? ` style="--tag-accent:${esc(r.color)}"` : "";
+  return `<span class="tag-pill ${tagPillClass(run, r)}"${style} contenteditable="false" title="${esc(run.name || "tag")}" data-token="${esc(token)}">${esc(tagDisplayLabel(run, r))}</span>`;
+}
+
+function tagCloseMatches(rule, token) {
+  if (!rule || !rule.close) return false;
+  const name = String(token && token.name || "");
+  const display = String(token && (token.display && token.display.text || token.display) || "");
+  return rulePatternMatches(rule.close, name, display);
+}
+
+function textStyleSpan(text, state) {
+  const styles = [];
+  if (state.bold) styles.push("font-weight:700");
+  if (state.italic) styles.push("font-style:italic");
+  if (state.underline) styles.push("text-decoration:underline");
+  if (state.color) styles.push("color:" + state.color);
+  return styles.length ? `<span style="${styles.join(";")}">${text}</span>` : text;
 }
 
 function renderRuns(lineRuns) {
   if (!Array.isArray(lineRuns)) return "";
-  return lineRuns.map((run) => run.t === "tag" ? renderTagPill(run) : esc(run.v || "")).join("");
+  let out = "";
+  const state = { bold: false, italic: false, underline: false, color: null };
+  for (const run of lineRuns) {
+    if (run.t === "text") { out += textStyleSpan(esc(run.v || ""), state); continue; }
+    if (run.t !== "tag") continue;
+    const rule = tagRuleFor(run.token || {});
+    if (rule.kind === "newline") continue;
+    const name = String(run.name || (run.token && run.token.name) || "");
+    const isClose = /^\$?\/|close/i.test(String((run.token && (run.token.tagKind || run.token.kind)) || "")) || tagCloseMatches(rule, run.token);
+    if (rule.kind === "bold") state.bold = !isClose;
+    else if (rule.kind === "italic") state.italic = !isClose;
+    else if (rule.kind === "underline") state.underline = !isClose;
+    else if (rule.kind === "color") state.color = isClose ? null : rule.color;
+    out += renderTagPill(run, rule);
+  }
+  return out;
 }
-
 function targetLineTokens(lineEl) {
   const tokens = [];
   const pushText = (value) => {
@@ -898,9 +1014,14 @@ async function saveCurrentSegment(confirm) {
       pendingRowStatus.set(String(seg.key), { status: "confirmed", until: Date.now() + 12000 });
       engineRefreshQuietUntil = Date.now() + 2500;
     }
+    if (!confirm) {
+      pendingRowStatus.set(String(seg.key), { status: "edited", until: Date.now() + 2200 });
+      engineRefreshQuietUntil = Math.max(engineRefreshQuietUntil, Date.now() + 900);
+    }
     seg.tgtLines = tgtLines;
     seg.tgt = tgtLines.join(" ");
     seg.tgtRuns = tokensToRuns(tokens);
+    seg._serverTgt = tgtLines.join(" ");
     seg._hasTags = tokens.some((token) => token && token.t === "tag");
     seg.status = confirm ? "confirmed" : "edited";
     seg._dirty = false;
@@ -1018,6 +1139,86 @@ function insertConcordance(fragmentOnly) {
   toast(fragment ? "已插入选中片段" : "已插入语词检索整条");
 }
 
+function formatRuleLines(key) {
+  return (ruleEntries(key) || []).map((raw) => {
+    if (typeof raw === "string") return raw;
+    const entry = raw || {};
+    if (key === "colorTags") return [entry.pattern || "", entry.color || "", entry.close || ""].filter(Boolean).join(" | ");
+    if (["boldTags", "italicTags", "underlineTags"].includes(key)) return [entry.pattern || "", entry.close || ""].filter(Boolean).join(" | ");
+    return entry.pattern || "";
+  }).join("\n");
+}
+
+function parseRuleLines(key, text) {
+  const out = [];
+  for (const rawLine of String(text || "").split("\n")) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    const parts = line.split("|").map((x) => x.trim());
+    if (key === "colorTags") {
+      if (!parts[0]) continue;
+      const item = { pattern: parts[0] };
+      if (parts[1]) item.color = parts[1];
+      if (parts[2]) item.close = parts[2];
+      out.push(item);
+    } else if (["boldTags", "italicTags", "underlineTags"].includes(key)) {
+      if (!parts[0]) continue;
+      const item = { pattern: parts[0] };
+      if (parts[1]) item.close = parts[1];
+      out.push(item);
+    } else if (parts[0]) {
+      out.push(parts[0]);
+    }
+  }
+  return out;
+}
+
+const TAG_RULE_FIELDS = {
+  newlineTags: "#ruleNewline", placeholderTags: "#rulePlaceholder",
+  hiddenTags: "#ruleHidden", colorTags: "#ruleColor",
+  boldTags: "#ruleBold", italicTags: "#ruleItalic", underlineTags: "#ruleUnderline",
+};
+
+function renderTagRulesEditor() {
+  for (const key of Object.keys(TAG_RULE_FIELDS)) {
+    const el = document.querySelector(TAG_RULE_FIELDS[key]);
+    if (el) el.value = formatRuleLines(key);
+  }
+}
+
+function openTagRules() {
+  const overlay = document.querySelector("#tagRulesOverlay");
+  if (!overlay) return;
+  renderTagRulesEditor();
+  overlay.hidden = false;
+}
+
+function closeTagRules() {
+  const overlay = document.querySelector("#tagRulesOverlay");
+  if (overlay) overlay.hidden = true;
+}
+
+function saveTagRulesEditor() {
+  const next = {};
+  for (const key of Object.keys(TAG_RULE_FIELDS)) {
+    const el = document.querySelector(TAG_RULE_FIELDS[key]);
+    next[key] = parseRuleLines(key, el ? el.value : "");
+  }
+  tagRules = next;
+  try { localStorage.setItem(TAG_RULES_KEY, JSON.stringify(next)); } catch (_) {}
+  closeTagRules();
+  if (segments.length) renderEditor(segments[state.current]);
+  toast("Tag 规则已保存");
+}
+
+function resetTagRulesEditor() {
+  tagRules = defaultTagRules();
+  try { localStorage.removeItem(TAG_RULES_KEY); } catch (_) {}
+  renderTagRulesEditor();
+  if (segments.length) renderEditor(segments[state.current]);
+  toast("已恢复默认 Tag 规则");
+}
+
 function initOverlays() {
   const command = document.querySelector("#commandBtn");
   if (command) command.addEventListener("click", () => openConcordance());
@@ -1038,8 +1239,11 @@ function initOverlays() {
   });
   document.querySelector("#helpClose")?.addEventListener("click", () => { document.querySelector("#helpOverlay").hidden = true; });
   document.querySelector("#assetCaptureClose")?.addEventListener("click", () => { document.querySelector("#assetCaptureOverlay").hidden = true; });
+  document.querySelector("#tagRulesClose")?.addEventListener("click", closeTagRules);
+  document.querySelector("#tagRulesSave")?.addEventListener("click", saveTagRulesEditor);
+  document.querySelector("#tagRulesReset")?.addEventListener("click", resetTagRulesEditor);
   document.querySelector("#assetCaptureSave")?.addEventListener("click", saveAssetCapture);
-  document.querySelectorAll("#concordanceOverlay, #helpOverlay, #assetCaptureOverlay").forEach((overlay) => {
+  document.querySelectorAll("#concordanceOverlay, #helpOverlay, #assetCaptureOverlay, #tagRulesOverlay").forEach((overlay) => {
     overlay.addEventListener("click", (e) => { if (e.target === overlay) overlay.hidden = true; });
   });
   document.addEventListener("keydown", (e) => {
@@ -1049,6 +1253,7 @@ function initOverlays() {
       if (help) help.hidden = true;
       const assets = document.querySelector("#assetCaptureOverlay");
       if (assets) assets.hidden = true;
+      closeTagRules();
     }
     if (!e.ctrlKey && !e.metaKey && e.key === "?" &&
         !(document.activeElement && document.activeElement.closest && document.activeElement.closest("input, textarea, [contenteditable=true]"))) {
@@ -1116,7 +1321,6 @@ async function refreshWorkspaceFromEngine() {
           if (Date.now() >= pending.until) { pendingRowStatus.delete(String(seg.key)); continue; }
           if (["draft", "untranslated", "edited"].includes(seg.status)) seg.status = pending.status;
         }
-        if (host.hideEngine) host.hideEngine();
         if (preservedKey) {
           const idx = segments.findIndex((seg) => seg.key === preservedKey);
           if (idx >= 0) state.current = idx;
@@ -1129,7 +1333,6 @@ async function refreshWorkspaceFromEngine() {
         updateDataSource();
         loadSegmentDetail(state.current);
         engineRefreshTries = 0;
-        if (host.hideEngine) host.hideEngine();
         toast(`memoQ 文档已就绪：${segments.length} 段`);
         return true;
       }
@@ -1239,6 +1442,7 @@ async function loadSegmentDetail(index) {
     const normalized = await host.sidecar.call("workspace.normalize_segment", { segment: raw.value });
     if (!normalized || !normalized.ok || !normalized.result || !normalized.result.ok) return;
     Object.assign(seg, normalized.result.segment);
+    seg._serverTgt = String(seg.tgt || "");
     const restoredDraft = restoreDraft(seg);
     seg._hasTags = Array.isArray(raw.value.tokens) && raw.value.tokens.some((t) => t && t.t === "tag");
     if (segments[state.current] !== seg) return;
@@ -1275,6 +1479,7 @@ async function loadSegmentDetail(index) {
     renderQA();
     renderEditor(seg);
     if (restoredDraft) toast("已恢复本地草稿");
+    else if (seg._draftConflict) toast("本地草稿与服务器版本不一致，未自动覆盖");
     loadHitsForSegment(seg, index);
     loadContextForSegment(seg, index);
     $("#statusNote").textContent = `第 ${seg.no} 段 · 已载入译文`;
@@ -1331,6 +1536,8 @@ $$("[data-action]").forEach((el) => el.addEventListener("click", async () => {
     if (welcome) welcome.hidden = false;
   } else if (action === "设置" || action === "主题与背景" || action === "编辑器字号" || action === "Tag 显示长短") {
     openSettings();
+  } else if (action === "Tag 规则") {
+    openTagRules();
   } else if (action === "快捷键") {
     document.querySelector("#helpOverlay").hidden = false;
   } else if (action === "查找替换") {
