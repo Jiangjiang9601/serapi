@@ -629,6 +629,115 @@ def _config_update(params):
         return {"ok": False, "error": "save-failed", "detail": err[:200]}
     return {"ok": True, "config": _public_config(cfg)}
 
+
+
+def _cookie_save(params):
+    """Persist a cookie snapshot at a main-process-provided path.
+
+    Electron's main process is sandboxed away from the profile directory on this
+    machine; the sidecar is a normal process and can write it.
+    """
+    path = Path(str((params or {}).get("path") or ""))
+    cookies = (params or {}).get("cookies")
+    if not path.name == "cookies.json":
+        return {"ok": False, "error": "bad-cookie-path"}
+    if not isinstance(cookies, list):
+        return {"ok": False, "error": "bad-cookie-data"}
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(cookies, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(path)
+        return {"ok": True, "count": len(cookies)}
+    except Exception as exc:
+        return {"ok": False, "error": "save-failed", "detail": str(exc)[:160]}
+
+
+def _cookie_load(params):
+    path = Path(str((params or {}).get("path") or ""))
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return {"ok": True, "cookies": data if isinstance(data, list) else []}
+    except Exception as exc:
+        return {"ok": False, "error": "load-failed", "detail": str(exc)[:160]}
+
+
+
+
+def _dpapi_protect(data: bytes):
+    import ctypes
+    from ctypes import wintypes
+
+    class DATA_BLOB(ctypes.Structure):
+        _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+    in_buf = ctypes.create_string_buffer(data)
+    in_blob = DATA_BLOB(len(data), ctypes.cast(in_buf, ctypes.POINTER(ctypes.c_char)))
+    out_blob = DATA_BLOB()
+    if not ctypes.windll.crypt32.CryptProtectData(
+        ctypes.byref(in_blob), None, None, None, None, 1, ctypes.byref(out_blob)
+    ):
+        raise OSError("CryptProtectData failed")
+    try:
+        return ctypes.string_at(out_blob.pbData, out_blob.cbData)
+    finally:
+        ctypes.windll.kernel32.LocalFree(out_blob.pbData)
+
+
+def _dpapi_unprotect(data: bytes):
+    import ctypes
+    from ctypes import wintypes
+
+    class DATA_BLOB(ctypes.Structure):
+        _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+    in_buf = ctypes.create_string_buffer(data)
+    in_blob = DATA_BLOB(len(data), ctypes.cast(in_buf, ctypes.POINTER(ctypes.c_char)))
+    out_blob = DATA_BLOB()
+    if not ctypes.windll.crypt32.CryptUnprotectData(
+        ctypes.byref(in_blob), None, None, None, None, 1, ctypes.byref(out_blob)
+    ):
+        raise OSError("CryptUnprotectData failed")
+    try:
+        return ctypes.string_at(out_blob.pbData, out_blob.cbData)
+    finally:
+        ctypes.windll.kernel32.LocalFree(out_blob.pbData)
+
+
+def _cookie_save_secure(params):
+    cookies = (params or {}).get("cookies")
+    if not isinstance(cookies, list):
+        return {"ok": False, "error": "bad-cookie-data"}
+    try:
+        import winreg
+        raw = json.dumps(cookies, ensure_ascii=False).encode("utf-8")
+        blob = _dpapi_protect(raw)
+        key = winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Serapi")
+        try:
+            winreg.SetValueEx(key, "CookieSnapshot", 0, winreg.REG_BINARY, blob)
+        finally:
+            winreg.CloseKey(key)
+        return {"ok": True, "count": len(cookies)}
+    except Exception as exc:
+        return {"ok": False, "error": "secure-save-failed", "detail": str(exc)[:160]}
+
+
+def _cookie_load_secure(_params):
+    try:
+        import winreg
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Serapi")
+        try:
+            blob, _kind = winreg.QueryValueEx(key, "CookieSnapshot")
+        finally:
+            winreg.CloseKey(key)
+        raw = _dpapi_unprotect(bytes(blob))
+        cookies = json.loads(raw.decode("utf-8"))
+        return {"ok": True, "cookies": cookies if isinstance(cookies, list) else []}
+    except FileNotFoundError:
+        return {"ok": True, "cookies": []}
+    except Exception as exc:
+        return {"ok": False, "error": "secure-load-failed", "detail": str(exc)[:160]}
+
 METHODS = {
     "ping": _ping,
     "version": _version,
@@ -644,6 +753,10 @@ METHODS = {
     "workspace.normalize_context": _workspace_normalize_context,
     "dictionary.query": _dictionary_query,
     "dictionary.add": _dictionary_add,
+    "cookie.save": _cookie_save,
+    "cookie.save_secure": _cookie_save_secure,
+    "cookie.load_secure": _cookie_load_secure,
+    "cookie.load": _cookie_load,
     "write.decide": _write_decide,
 }
 

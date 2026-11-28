@@ -54,7 +54,7 @@
 | P2 | 段信息完整度 | 旧版上下文 ID、原始 ID、注释；新版隐藏无意义 ID | speaker/maxLen/preview extras 已接；新编辑器 contextId/comment 仍为空 | 新版段信息字段有限 |
 | P2 | 窗口背景/视觉资产 | 支持窗口背景、主题生命周期 | 设置内可选择/清除自定义窗口背景图（data URL，本地保存）；主题生命周期完整资产仍未接 | 背景可用，主题资产待补 |
 | P2 | 更新/签名/安装 | 更新提示、安装包；签名按发布配置 | 未签名；SignPath 待审批 | 发布信任链待补 |
-| P2 | 真实 SSO / Cookie 跨升级 | 持久登录 | 已尝试 Documents/.serapi/userData；本机 Electron 主进程不能写用户目录，仍回退 exe 目录；安装版升级可能保留，zip 覆盖会丢 | 需安装器/凭据服务方案 |
+| P2 | 真实 SSO / Cookie 跨升级 | 持久登录 | 主进程不能写用户目录；sidecar 写 Documents/TEMP 也被 ACL 拒绝；已试 DPAPI+注册表（sidecar WinError 5 拒绝）；当前仍回退 exe 目录 | 本机环境无法落用户级凭据，需安装器/凭据服务或放宽 ACL |
 
 ## 快捷键差异
 

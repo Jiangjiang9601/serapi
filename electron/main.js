@@ -733,18 +733,8 @@ function writeCookieSnapshot(data) {
   return false;
 }
 
-async function restoreSessionCookies(profile) {
-  const saved = readCookieSnapshot();
-  if (!Array.isArray(saved)) return;
-  // Migrate the old exe-local snapshot to the first writable durable location
-  // when one exists (Documents/.serapi). Failure keeps the old path working.
-  const previousCookiePath = cookiePathOverride;
-  try {
-    cookiePathOverride = null;
-    writeCookieSnapshot(saved);
-    if (!cookiePathOverride) cookiePathOverride = previousCookiePath;
-  } catch (_) { cookiePathOverride = previousCookiePath; }
-  for (const cookie of saved) {
+async function applyCookieSnapshot(profile, saved) {
+  for (const cookie of saved || []) {
     try {
       if (!cookie || !cookie.name || !cookie.value || !cookie.domain) continue;
       const host = String(cookie.domain).replace(/^\./, '');
@@ -762,16 +752,60 @@ async function restoreSessionCookies(profile) {
   }
 }
 
+async function restoreSecureCookies(profile) {
+  if (!sidecarReady || !sidecar) return false;
+  try {
+    const reply = await sidecar.call('cookie.load_secure', {}, 6000);
+    const cookies = reply && reply.ok && reply.result && reply.result.ok ? reply.result.cookies : null;
+    if (!Array.isArray(cookies) || !cookies.length) return false;
+    await applyCookieSnapshot(profile, cookies);
+    return true;
+  } catch (_) { return false; }
+}
+
+async function restoreSessionCookies(profile) {
+  const saved = readCookieSnapshot();
+  if (!Array.isArray(saved)) return;
+  // Migrate the old exe-local snapshot to the first writable durable location
+  // when one exists (Documents/.serapi). Failure keeps the old path working.
+  const previousCookiePath = cookiePathOverride;
+  try {
+    cookiePathOverride = null;
+    writeCookieSnapshot(saved);
+    if (!cookiePathOverride) cookiePathOverride = previousCookiePath;
+  } catch (_) { cookiePathOverride = previousCookiePath; }
+  await applyCookieSnapshot(profile, saved);
+}
+
+function serializeCookieSnapshot(cookies) {
+  return (cookies || []).map((c) => ({
+    name: c.name, value: c.value, domain: c.domain, path: c.path,
+    secure: !!c.secure, httpOnly: !!c.httpOnly, sameSite: c.sameSite,
+    expirationDate: c.expirationDate, session: !!c.session,
+  }));
+}
+
+async function persistCookiesViaSidecar() {
+  if (!sidecarReady || !sidecar) return false;
+  try {
+    const cookies = await profileForSession().cookies.get({});
+    const payload = serializeCookieSnapshot(cookies);
+    if (!payload.length) return false;
+    const reply = await sidecar.call('cookie.save_secure', { cookies: payload }, 6000);
+    if (reply && reply.ok && reply.result && reply.result.ok) {
+      cookiePathOverride = cookieCandidates()[0];
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
 function scheduleCookieSave(profile) {
   clearTimeout(cookieSaveTimer);
   cookieSaveTimer = setTimeout(async () => {
     try {
       const cookies = await profile.cookies.get({});
-      const serializable = (cookies || []).map((c) => ({
-        name: c.name, value: c.value, domain: c.domain, path: c.path,
-        secure: !!c.secure, httpOnly: !!c.httpOnly, sameSite: c.sameSite,
-        expirationDate: c.expirationDate, session: !!c.session,
-      }));
+      const serializable = serializeCookieSnapshot(cookies);
       writeCookieSnapshot(serializable);
     } catch (err) {
       console.error('[serapi] cookie snapshot failed:', err && err.code, String(err && err.message || err).slice(0, 120));
