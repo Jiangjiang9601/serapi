@@ -5,7 +5,7 @@
   const ERA_NAMES = ["明治", "大正", "昭和", "平成", "令和"];
 
   function normalizeDigits(value) {
-    return String(value == null ? "" : value).replace(/[０-９]/g, (ch) =>
+    return String(value == null ? "" : value).replace(/[\uFF10-\uFF19]/g, (ch) =>
       String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
   }
 
@@ -44,6 +44,17 @@
     { re: /(?<h>\d{1,2})時(?:(?<m>\d{1,2})分)?/g, make: (m) => timeData(m, "jp") },
     { re: /(?<h>\d{1,2}):(?<m>\d{1,2})(?::(?<s>\d{1,2}))?/g, make: (m) => timeData(m, "clock") },
   ];
+
+  // Version / code / number carry-over. These are deliberately last: the
+  // date/time matchers above must win when they overlap a numeric token.
+  RULES.push(
+    { re: /(?<![A-Za-z0-9_])[Vv][Ee][Rr]\.?\s*\d+(?:\.\d+)+(?![A-Za-z0-9_])/g,
+      make: (m) => ({ kind: "version", value: m[0] }) },
+    { re: /(?<![A-Za-z0-9_])[A-Za-z]+[-_]?\d[A-Za-z0-9_-]*(?![A-Za-z0-9_])/g,
+      make: (m) => ({ kind: "code", value: m[0] }) },
+    { re: /(?<![A-Za-z0-9_])(?:\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(?![A-Za-z0-9_])/g,
+      make: (m) => ({ kind: "number", value: m[0] }) },
+  );
 
   function findVariables(text) {
     const source = String(text || "");

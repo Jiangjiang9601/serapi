@@ -938,3 +938,12 @@ body.dark .confirm-card { background: #202425; border-color: rgba(255,255,255,.1
 .diff-add { color: #1e6645; background: #dff1e4; border-radius: 2px; }
 .diff-del { color: #963933; background: #f8e1df; border-radius: 2px; text-decoration: line-through; }
 .diff-legend { display: flex; gap: 8px; margin-top: 4px; font-size: 8px; color: var(--faint); }
+
+
+.update-card { width: min(470px, calc(100vw - 48px)); }
+.update-body { padding: 18px 22px 22px; display: grid; gap: 14px; }
+.update-version { display: flex; align-items: center; gap: 10px; font: 600 18px var(--sans); color: var(--ink); }
+.update-version #updateCurrent { color: var(--muted); font-weight: 500; }
+.update-arrow { color: var(--jade); }
+.update-copy { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.65; }
+.update-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

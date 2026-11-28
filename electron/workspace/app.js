@@ -3464,6 +3464,64 @@ function setUpdateState(text) {
   if (el) el.textContent = text;
 }
 
+const UPDATE_DEFER_KEY = "serapi:updateDeferUntil";
+
+function updateDeferUntil() {
+  try { return Number(localStorage.getItem(UPDATE_DEFER_KEY) || 0); } catch (_) { return 0; }
+}
+
+function deferUpdateReminder() {
+  try { localStorage.setItem(UPDATE_DEFER_KEY, String(Date.now() + 24 * 60 * 60 * 1000)); } catch (_) {}
+  closeUpdateOverlay();
+  toast("已设置 24 小时后再提醒");
+}
+
+function closeUpdateOverlay() {
+  const overlay = document.querySelector("#updateOverlay");
+  if (overlay) overlay.hidden = true;
+}
+
+function openUpdateOverlay(update, manual) {
+  const overlay = document.querySelector("#updateOverlay");
+  if (!overlay || !update) return;
+  const title = document.querySelector("#updateTitle");
+  const current = document.querySelector("#updateCurrent");
+  const latest = document.querySelector("#updateLatest");
+  const summary = document.querySelector("#updateSummary");
+  if (title) title.textContent = `发现新版本 ${update.latest || ""}`.trim();
+  if (current) current.textContent = `当前 ${update.current || ""}`.trim();
+  if (latest) latest.textContent = `最新 ${update.latest || ""}`.trim();
+  if (summary) summary.textContent = "下载并安装后即可使用新功能与修复。下载在系统浏览器中进行。";
+  overlay.hidden = false;
+  const bind = (selector, handler) => {
+    const el = document.querySelector(selector);
+    if (el) el.onclick = handler;
+  };
+  bind("#updateOverlayClose", closeUpdateOverlay);
+  bind("#updateLater", deferUpdateReminder);
+  bind("#updateSkipNow", () => {
+    try { if (update.latest) localStorage.setItem(UPDATE_SKIP_KEY, update.latest); } catch (_) {}
+    closeUpdateOverlay();
+    toast(`已跳过 ${update.latest || "此版本"}`);
+    setUpdateState(`新版本 ${update.latest || ""} 已跳过`);
+  });
+  bind("#updateDownload", async () => {
+    try {
+      const opened = window.serapiHost && window.serapiHost.openExternal
+        ? await window.serapiHost.openExternal(update.url)
+        : false;
+      if (!opened) toast("无法打开下载页，请稍后重试");
+    } catch (_) { toast("无法打开下载页，请稍后重试"); }
+  });
+  overlay.onclick = (event) => { if (event.target === overlay) closeUpdateOverlay(); };
+  if (manual) closeSettingsOnUpdateOpen();
+}
+
+function closeSettingsOnUpdateOpen() {
+  // Keep settings usable: the overlay sits above it, and closing the overlay
+  // returns to the same panel.
+}
+
 async function runUpdateCheck(manual) {
   const host = window.serapiHost;
   if (!host || !host.checkUpdate) { if (manual) toast("更新检查不可用"); return; }
@@ -3477,30 +3535,30 @@ async function runUpdateCheck(manual) {
   lastUpdateInfo = update;
   try { localStorage.setItem(UPDATE_LAST_KEY, String(Date.now())); } catch (_) {}
   if (!update.newer) {
+    try { localStorage.removeItem(UPDATE_DEFER_KEY); } catch (_) {}
     setUpdateState(`已是最新版本 ${update.current}`);
     if (manual) toast(`已是最新版本 ${update.current}`);
     return;
   }
   let skipped = "";
   try { skipped = localStorage.getItem(UPDATE_SKIP_KEY) || ""; } catch (_) {}
-  if (skipped === update.latest) {
+  if (!manual && skipped === update.latest) {
     setUpdateState(`新版本 ${update.latest} 已跳过`);
     return;
   }
-  setUpdateState(`发现新版本 ${update.latest}（当前 ${update.current}）`);
-  if (manual) {
-    if (window.confirm(`发现新版本 ${update.latest}（当前 ${update.current}）。\n打开下载页？`)) {
-      if (host.openExternal) host.openExternal(update.url);
-    }
-  } else {
-    toast(`发现新版本 ${update.latest}，可在设置里查看`);
+  if (!manual && Date.now() < updateDeferUntil()) {
+    setUpdateState(`新版本 ${update.latest} 已延后提醒`);
+    return;
   }
+  setUpdateState(`发现新版本 ${update.latest}（当前 ${update.current}）`);
+  if (manual || Date.now() >= updateDeferUntil()) openUpdateOverlay(update, !!manual);
 }
 
 function maybeAutoUpdateCheck() {
   try {
     const last = Number(localStorage.getItem(UPDATE_LAST_KEY) || 0);
     if (Date.now() - last < 24 * 60 * 60 * 1000) return;
+    if (Date.now() < updateDeferUntil()) return;
   } catch (_) {}
   setTimeout(() => { runUpdateCheck(false).catch(() => {}); }, 7000);
 }

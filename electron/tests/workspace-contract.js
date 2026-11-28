@@ -49,6 +49,10 @@ assert.ok(app.includes('function syncNativeFilterInfo'), 'native filter count re
 assert.ok(app.includes('function refreshAfterNativeFilter'), 'native filter refreshes rows after filtering');
 assert.ok(html.includes('filterInfo'), 'filter bar has a native filter count slot');
 assert.ok(app.includes('host.projectInfo'), 'page header prefers real project metadata');
+assert.ok(app.includes('function openUpdateOverlay'), 'update results use an in-app overlay');
+assert.ok(!app.includes('window.confirm'), 'update flow no longer uses native confirm');
+assert.ok(app.includes('function updateDeferUntil'), 'update reminders can be deferred for a day');
+assert.ok(html.includes('updateOverlay') && html.includes('updateDownload'), 'update overlay has download/skip controls');
 assert.ok(app.includes('function suggestTagRuleClose'), 'tag rule editor suggests matching close tags');
 assert.ok(app.includes('function tagRuleLooksClose'), 'tag close detection understands token kinds');
 assert.ok(app.includes('function exportAssets'), 'personal assets can be exported');
