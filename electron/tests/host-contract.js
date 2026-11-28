@@ -155,7 +155,9 @@ assert.match(main, /clearStorageData\(\{ storages: \['cookies', 'cachestorage', 
   'a Chromium major change clears login state only');
 assert.ok(!/storages:\s*\[[^\]]*localstorage/.test(main),
   'UI preferences in localStorage survive a profile migration');
-assert.match(main, /first run with an existing profile/, 'an unmarked legacy profile is treated as stale once');
+assert.match(main, /path\.join\(sessionDataDir \|\| USER_DATA_PATH, 'profile-version\.json'\)/, 'the profile marker lives in the writable session directory');
+assert.ok(!/first run with an existing profile/.test(main), 'an unmarked legacy profile is preserved instead of wiping its login on the first marker run');
+assert.match(main, /if \(!marker\) return '';/, 'missing marker does not trigger a login reset');
 assert.ok(main.indexOf('PROFILE_MIGRATION') < main.indexOf('await restoreSessionCookies(profile)'),
   'the profile migration runs before the saved cookie snapshot is restored');
 assert.match(main, /if \(PROFILE_MIGRATION\) query\.welcome = '1'/,

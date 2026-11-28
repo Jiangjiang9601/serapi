@@ -82,7 +82,10 @@ if (sessionDataDir) {
 // login POST came back 400. Remember which Chromium wrote the profile and drop
 // ONLY the login state when the major changes; UI preferences live in
 // localStorage and must survive.
-const PROFILE_MARKER = path.join(USER_DATA_PATH, 'profile-version.json');
+// On this Windows host LocalAppData is ACL-denied, so the marker used to
+// fail silently and every start looked like a stale profile -> login wiped.
+// Put it with the writable Chromium session store instead.
+const PROFILE_MARKER = path.join(sessionDataDir || USER_DATA_PATH, 'profile-version.json');
 const CHROMIUM_MAJOR = parseInt(String(process.versions.chrome || '0'), 10) || 0;
 
 function readProfileMarker() {
@@ -106,7 +109,10 @@ const PREEXISTING_PROFILE = (() => {
 const PROFILE_MIGRATION = (() => {
   if (ISOLATED_PROFILE) return '';
   const marker = readProfileMarker();
-  if (!marker) return PREEXISTING_PROFILE ? 'first run with an existing profile' : '';
+  // No marker: this may be a profile from a build before markers existed, or a
+  // fresh user-reset profile. Never wipe a working login just because the
+  // marker is missing; write one and preserve the session.
+  if (!marker) return '';
   const major = Number(marker.chromiumMajor || 0);
   if (major && major !== CHROMIUM_MAJOR) return `Chromium ${major} -> ${CHROMIUM_MAJOR}`;
   return '';
@@ -114,7 +120,7 @@ const PROFILE_MIGRATION = (() => {
 
 function writeProfileMarker() {
   try {
-    fs.mkdirSync(USER_DATA_PATH, { recursive: true });
+    fs.mkdirSync(path.dirname(PROFILE_MARKER), { recursive: true });
     fs.writeFileSync(PROFILE_MARKER, JSON.stringify({
       chromiumMajor: CHROMIUM_MAJOR,
       chromium: String(process.versions.chrome || ''),
