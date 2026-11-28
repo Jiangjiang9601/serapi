@@ -85,5 +85,8 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Serapi"
     }
+  },
+  "dependencies": {
+    "ws": "^8.23.1"
   }
 }

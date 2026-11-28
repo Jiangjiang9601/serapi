@@ -16,6 +16,7 @@ function installSafeConsole() {
 }
 installSafeConsole();
 const { buildBundle } = require('./bridge-inject');
+const externalEngine = require('./external-engine');
 const { SidecarClient } = require('./sidecar-client');
 const {
   getUserDataPath,
@@ -25,6 +26,7 @@ const {
   isExecutablePath,
 } = require('./platform-paths');
 const ENGINE_API = require('./engine-api-allowlist.json').methods;
+const EXTERNAL_ENGINE_DEBUG = String(process.env.SERAPI_EXTERNAL_ENGINE_DEBUG || '').trim();
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -1054,6 +1056,7 @@ ipcMain.handle('engine:load', (_event, rawUrl) => {
   return { ok: true, url };
 });
 async function invokeEngineLint(payload) {
+  if (EXTERNAL_ENGINE_DEBUG) return externalEngine.lint(Number(EXTERNAL_ENGINE_DEBUG), payload);
   if (!engine) return { ok: false, error: 'engine-not-ready' };
   let safe;
   try { safe = JSON.parse(JSON.stringify(payload || {})); } catch (_e) { return { ok: false, error: 'bad-payload' }; }
@@ -1078,6 +1081,7 @@ async function invokeEngineLint(payload) {
 async function invokeEngineApi(name, args) {
   const method = String(name || '');
   if (!ENGINE_API_ALLOWED.has(method)) return { ok: false, error: 'method-not-allowed' };
+  if (EXTERNAL_ENGINE_DEBUG) return externalEngine.invoke(Number(EXTERNAL_ENGINE_DEBUG), method, args);
   if (!engine) return { ok: false, error: 'engine-not-ready' };
   let argv = Array.isArray(args) ? args : [];
   try { argv = JSON.parse(JSON.stringify(argv)); } catch (_e) { return { ok: false, error: 'bad-args' }; }
