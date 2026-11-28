@@ -261,21 +261,26 @@ M5 的「关窗后重开窗口不回来」是明确的真机 bug，PR 修了、�
 
 ---
 
-## 5. 可直接贴回 PR 的评语（精简版）
+## 5. 逐条评语与处理状态
 
-1. `electron/tests/packaging-contract.js`：`fs.statSync(launcher).mode & 0o111` 在 Windows 上恒为 0（实测 `0o100666 & 0o111 = 0`），`npm test` 会在维护者机器上直接红。请用 `process.platform !== 'win32'` 门控，Windows 侧改断言 shebang。
-2. `electron/package.json`：`test` 行丢了基线新增的 `tests/workspace-contract.js`。rebase 时请保留全部 5 个契约。
-3. `electron/tests/platform-paths.test.js`：建议改名 `platform-contract.js`、输出 `PLATFORM_CONTRACT: PASS`，与其余四个契约一致。
-4. `electron/tests/host-contract.js`：`handlerBody()` 用 `split("app.on('")` 切片，依赖源码排版且 handler 内再注册会被截断。建议抽 `resolveActivateAction({ windowCount })` 纯函数来守，而不是正则切 main.js。
-5. `electron/main.js` `startSidecar()`：`isExecutablePath(python) && !fs.existsSync(python)` 让 `SERAPI_PYTHON=py` 这类裸命令名不再快速失败；Windows 上建议保持基线的严格检查，并在 PR 里声明这是刻意差异。
-6. `electron/scripts/build-sidecar.cjs`：去掉 `pyinstaller.exe` 预检后，Windows 上没装 PyInstaller 只会看到 `No module named PyInstaller`。建议加一次 `-c "import PyInstaller"` 预检并打印安装命令。
-7. `start-serapi.command`：启动已构建的 `.app` 却要求 `node_modules`（还会 `npm ci` 联网重装），这段应删除；`dist/mac-arm64` 建议提成变量。
-8. `electron/tests/host-contract.js`：托盘守卫只断言 `tray-mac-22.png` 存在与 `scaleFactor: 2`，但 Electron 文档要求 macOS 菜单栏图标是 Template Image（`…Template.png` + `…Template@2x.png`，144dpi），彩色图标在深色菜单栏不会反色。建议改派生单色模板图。
-9. `electron/main.js` `chooseSessionDataDir()`（基线新增）：`path.dirname(process.execPath)` 在 macOS 上等于 `Serapi.app/Contents/MacOS`，cookie 会写进 bundle 内部，破坏签名且升级即丢登录态。macOS 请分流到 `userData/session`。
-10. `electron/main.js` `INSTANCE_PIPE`（基线新增）：`\\.\pipe\…` 是 Windows 语法，POSIX 下会被当普通路径，要么污染 cwd 要么 bind 失败后静默放弃仲裁。请按平台取 `os.tmpdir()` 下的 socket 路径。
-11. `docs/BUGS.md`：本次修的是真机 bug，请按仓库规则补一行账本（现象 → 根因类别 → 守卫位置）。
-12. `CHANGELOG.md`：`[SMOKE_RESULTS.md](SMOKE_RESULTS.md)` 断链，应为 `docs/SMOKE_RESULTS.md`。
-13. `docs/SMOKE.md` M4：quarantine 未触发 = Gatekeeper 未验证，结果列应写 ☐ 而不是 ☑。
+这一节保留当时评审的原话，**状态列是合并后回填的**（2026-11-29）。贡献者已确认其中三处为自己
+的缺陷并接受改法，其余按下面的结论处理。
+
+| # | 评语 | 状态 | 处理说明 |
+|---|---|---|---|
+| 1 | `packaging-contract.js` 的 `fs.statSync(launcher).mode & 0o111` 在 Windows 上恒为 0（实测 `0o100666 & 0o111 = 0`），会让维护者机器直接红 | ✅ 已修 | 加 `process.platform !== 'win32'` 门控，Windows 侧改断言 shebang；资产存在性仍由原有断言覆盖 |
+| 2 | `electron/package.json` 的 `test` 行丢了基线新增的 `tests/workspace-contract.js` | ✅ 已修 | 恢复为 host → platform → sidecar → workspace → packaging 全量 |
+| 3 | `platform-paths.test.js` 应改名 `platform-contract.js`、输出 `PLATFORM_CONTRACT: PASS` | ✅ 已修 | 改名并改输出；`test_platform_guards.py` 会持续校验命名/顺序/输出 |
+| 4 | `host-contract.js` 的 `handlerBody()` 用 `split("app.on('")` 切片太脆，建议抽 `resolveActivateAction({ windowCount })` 纯函数 | ⏳ 未做 | 现有断言已能守住 `activate` 回归；抽纯函数要改 `main.js` 结构，留作后续，不阻塞合并 |
+| 5 | `startSidecar()` 用 `isExecutablePath(python) && !fs.existsSync(python)`，`SERAPI_PYTHON=py` 这类裸命令名不再快速失败 | ⏳ 未改 | 作者后续提交已把 win32 的 **默认路径** 收窄回基线；裸名仍跳过检查。属刻意的跨平台差异，待真机确认后再定 |
+| 6 | `build-sidecar.cjs` 去掉 `pyinstaller.exe` 预检后，Windows 上只会看到 `No module named PyInstaller` | ✅ 已修 | 加 `python -c "import PyInstaller"` 预检，失败时打印可复制的安装命令 |
+| 7 | `start-serapi.command` 启动已构建的 `.app` 却要求 `node_modules`（还会 `npm ci`），且写死 `dist/mac-arm64` | ✅ 已修 | 删掉 `npm ci`，改为依次探测 `mac-arm64` / `mac-universal` / `mac` |
+| 8 | 菜单栏图标应为 Template Image（`…Template.png` + `…Template@2x.png`），彩色图在深色菜单栏不会反色 | 🔜 跟进分支 | 改 artwork 需要真机判断；已记入 `LIMITATIONS.md` 与 `SMOKE.md` M8，由贡献者出单色模板图 |
+| 9 | `chooseSessionDataDir()` 用 `path.dirname(process.execPath)`，macOS 上等于写进 `Serapi.app/Contents/MacOS` | ✅ 已修 | macOS/Linux 改到 `<userData>/session`；Windows 保留 exe 旁目录（ACL 兜底）。M3 需在推送后复测 |
+| 10 | `INSTANCE_PIPE` 是 Windows 语法，POSIX 下会被当普通路径 | ✅ 已修（换方案） | 没有改成 `os.tmpdir()` 的 socket，而是**限定 Windows 才启用管道选举**：POSIX 的 unix socket 文件在崩溃后会残留，下次启动会被误判成「已有实例」而直接退出，风险更大 |
+| 11 | PR 修的是真机 bug，应按仓库规则补 `docs/BUGS.md` | ✅ 已修 | 已补 `activate` 那一行（现象 → 逻辑错误 → host-contract 断言 + SMOKE M5） |
+| 12 | `CHANGELOG.md` 的 `[SMOKE_RESULTS.md](SMOKE_RESULTS.md)` 断链 | ✅ 已修 | 改为 `docs/SMOKE_RESULTS.md`，并更正守卫数量与 M1–M8 编号 |
+| 13 | `docs/SMOKE.md` M4：quarantine 未触发 = Gatekeeper 未验证 | ✅ 已修 | 改为 ☐ 未验证；后续按贡献者的 `codesign` 证据细化了判定口径（见 D3 补充） |
 
 ---
 
