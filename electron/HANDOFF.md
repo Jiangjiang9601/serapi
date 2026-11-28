@@ -32,8 +32,8 @@ Branch: `electron-migration` (main untouched)
 - PyInstaller one-directory sidecar; packaged app launches and talks to it
 - Electron builder `--dir` and zip; unsigned zip ~111 MB
 - Single instance, tray, global `Ctrl+Shift+W`
-- Host / platform / sidecar / workspace / packaging contract tests; L1 PASS
-- macOS arm64 packaging: dmg + zip, `Serapi.icns`, `.command` launcher, platform-specific profile and extension-less Mach-O sidecar; five Electron contract guards, packaged sidecar ping/version PASS on Python 3.14.10 (author's machine)
+- Host / platform / sidecar / workspace / packaging / net-trust / session-cookies / error-codes / i18n contract tests; L1 PASS
+- macOS arm64 packaging: dmg + zip, `Serapi.icns`, `.command` launcher, platform-specific profile and extension-less Mach-O sidecar; nine Electron contract guards, packaged sidecar ping/version PASS on Python 3.14.10 (author's machine)
 
 ## Only remaining
 
