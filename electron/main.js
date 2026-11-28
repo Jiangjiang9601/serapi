@@ -40,6 +40,7 @@ const NET_LOG_PATH = String(process.env.SERAPI_NET_LOG || '').trim();
 // Clean-room login test: a fresh Chromium profile must not be re-poisoned by the
 // saved cookie snapshot, and the run must not overwrite the real snapshot.
 const ISOLATED_PROFILE = process.env.SERAPI_ISOLATED_PROFILE === '1';
+const { buildPayload } = require('./i18n');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -413,6 +414,22 @@ function installNetworkTrust(profile) {
     }));
     callback(trusted);
   });
+}
+
+let i18nCache = new Map();
+function getI18nPayload(namespace) {
+  if (!i18nCache.has(namespace)) {
+    try {
+      i18nCache.set(namespace, buildPayload(namespace));
+    } catch (err) {
+      console.error('[serapi] i18n load failed:', err && err.message);
+      i18nCache.set(namespace, {
+        source: 'zh-CN', fallback: 'zh-CN', locale: 'zh-CN',
+        namespace, messages: {},
+      });
+    }
+  }
+  return i18nCache.get(namespace);
 }
 
 function viewBounds() {
@@ -950,7 +967,7 @@ async function injectBridge(targetView) {
   target.__serapiInjected = true;
   if (target === engine) engineInjected = true;
   try {
-    if (!bridgeBundle) bridgeBundle = buildBundle(APP_DIR);
+    if (!bridgeBundle) bridgeBundle = buildBundle(APP_DIR, getI18nPayload('inject'));
     await target.webContents.executeJavaScript(bridgeBundle, true);
     console.log('[serapi] engine bridge injected');
     if (process.env.SERAPI_REAL_DIAG === '1') {
@@ -1650,6 +1667,9 @@ ipcMain.handle('engine:api', async (_event, name, args) => {
   return result;
 });
 ipcMain.handle('engine:lint', (_event, payload) => invokeEngineLint(payload));
+ipcMain.on('i18n:catalog', (event) => {
+  event.returnValue = getI18nPayload('electron');
+});
 ipcMain.handle('sidecar:call', async (_event, method, params) => {
   const name = String(method || '');
   if (!sidecar) return { ok: false, error: 'sidecar-not-started' };
