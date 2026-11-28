@@ -285,6 +285,14 @@ function createTabStrip() {
     },
   });
   tabStrip.setBackgroundColor('#f3f1eb');
+  tabStrip.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown') return;
+    const key = String(input.key || '');
+    if (key === 'Escape' || (input.control && input.shift && key.toLowerCase() === 'w')) {
+      event.preventDefault();
+      setEngineVisible(false);
+    }
+  });
   tabStrip.webContents.on('did-finish-load', () => broadcastTabs());
   tabStrip.webContents.loadFile(TABSTRIP_ENTRY);
 }
@@ -408,6 +416,11 @@ function createViews() {
     } catch (_) {}
   });
   engine.webContents.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && String(input.key || '') === 'Escape') {
+      event.preventDefault();
+      setEngineVisible(false);
+      return;
+    }
     if (input.type !== 'keyDown' || !input.control) return;
     const key = String(input.key || '').toLowerCase();
     if (key === 'tab') {

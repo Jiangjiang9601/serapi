@@ -10,6 +10,7 @@
     "listRows",
     "readSource",
     "readSegment",
+    "activateRow",
     "listTags",
     "segmentInfo",
     "tmHitsReq",

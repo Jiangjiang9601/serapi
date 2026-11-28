@@ -1183,7 +1183,9 @@ function handleTermEvent(event) {
   }
   if (event.type === "term-entry") {
     if (!termPending || termPending.kind !== "entry" || String(termPending.req) !== String(data.req)) return;
-    if (!data.ok) {
+    // New-editor term-entry events are successful payloads without an explicit
+    // ok flag; only emit failure when an err is present or ok is false.
+    if (data.ok === false || data.err) {
       setTermStatus("读取术语条目失败：" + String(data.err || "memoQ 拒绝"), true);
       return;
     }
@@ -1355,6 +1357,10 @@ async function loadHitsForSegment(seg, index) {
   const host = window.serapiHost;
   if (!host || !host.invokeEngineApi || !host.sidecar) return;
   try {
+    // memoQ's new hits endpoint is bound to the active editor row. Selecting a
+    // row only in the workspace is not enough; activate it in memoQ first.
+    await host.invokeEngineApi("activateRow", [seg.no]).catch(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 120));
     const started = await host.invokeEngineApi("tmHitsReq", [seg.no]);
     if (!started || !started.ok) return;
     let raw = null;

@@ -28,6 +28,8 @@ assert.match(autoreplace, /buildCandidate/, 'Japanese variable replacement helpe
 assert.match(app, /buildAutoreplaceHit/, 'AR enhanced hit wired');
 assert.ok(allow.methods.includes('filterReq'), 'native filter API allowed');
 assert.ok(allow.methods.includes('termEntryReq'), 'term entry edit API allowed');
+assert.ok(allow.methods.includes('activateRow'), 'hits activate the memoQ row first');
+assert.ok(app.includes('activateRow'), 'workspace activates rows before tmHits');
 assert.ok(app.includes('function openTermEdit('), 'existing term edit wiring');
 assert.ok(app.includes('function applyWindowBackground('), 'custom window background wired');
 assert.ok(app.includes('function rememberAssetQuery('), 'asset query history wired');

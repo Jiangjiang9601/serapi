@@ -95,3 +95,10 @@ npm run smoke:source
 ```
 
 覆盖：实时段、header 语言、Tag 构建器、设置/更新、术语库读取、过滤、AR、资产历史、Engine bridge、Engine tab 条。
+
+
+## 引擎返回与 TB 命中修复（2026-11-29）
+
+- Engine tab 条新增“← 返回”按钮；Engine 内 Esc 返回；Ctrl+Shift+W 本地按键处理继续保留。
+- TM/TB 命中前先 `activateRow`，修复“行已切走（当前 0）”导致第 5 段 TB 命中为 0。
+- `term-entry` 新编辑器成功事件没有 `ok` 字段，按“无 err 即成功”处理，修复已有术语编辑误报“memoQ 拒绝”。

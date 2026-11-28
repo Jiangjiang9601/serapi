@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('tabbar', {
+  back: () => ipcRenderer.invoke('engine:hide'),
   list: () => ipcRenderer.invoke('tabs:list'),
   create: () => ipcRenderer.invoke('tabs:create'),
   activate: (id) => ipcRenderer.invoke('tabs:activate', String(id)),

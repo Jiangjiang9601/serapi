@@ -31,6 +31,12 @@
     color: var(--muted); cursor: pointer; line-height: 12px; font-size: 13px; padding: 0;
   }
   .tab-close:hover { background: rgba(0,0,0,.08); color: #b91c1c; }
+  .back {
+    height: 26px; margin-bottom: 1px; padding: 0 9px; flex: 0 0 auto;
+    border: 1px solid var(--line); border-radius: 7px; background: var(--panel);
+    color: var(--active); cursor: pointer; font-size: 11px; font-weight: 600;
+  }
+  .back:hover { border-color: var(--active); background: var(--active-soft); }
   .add {
     width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 7px;
     background: var(--panel); color: var(--muted); cursor: pointer; font-size: 16px;
@@ -41,6 +47,7 @@
 </style>
 </head>
 <body>
+  <button class="back" id="backBtn" title="返回工作区（Esc）">← 返回</button>
   <div id="tabs" style="display:flex; gap:4px; min-width:0; overflow:hidden;"></div>
   <div class="spacer"></div>
   <button class="add" id="addBtn" title="新建引擎页">＋</button>
