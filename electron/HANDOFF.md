@@ -16,7 +16,9 @@ Branch: `electron-migration` (main untouched)
 - Real write chain verified once on a disposable test segment: `writeSegment` →
   marker read-back → `confirmSegment` (status advanced) → original target restored;
   no marker left behind
-- Last write smoke did change that test segment's status; text was restored
+- Tag rule editor verified on a real tag-bearing row (color pill + colored text)
+- Status jitter final sequence: edited → confirmed → reviewer1, no revert
+- Draft drift guard verified: stale local draft did not overwrite newer server text
 - Confirm race fixed: `row-action-result` updates the real server status; pending
   optimistic status is not overwritten by stale list refreshes. Verified via UI:
   1s 已确认 → 5s reviewer1 → 10s reviewer1, no revert.
