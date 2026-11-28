@@ -590,6 +590,26 @@ body.dark .tag-pill { color: #9fd7c4; background: rgba(120, 200, 170, 0.10); bor
 
 /* Outer theme variants (accent only; layout is fixed). */
 body.theme-blue { --jade: #2563eb; --jade-soft: rgba(37, 99, 235, .10); }
+/* theme lifecycle assets: every outer theme owns its ambient background, not
+   just an accent swap. A custom window background remains a separate layer. */
+body.theme-blue {
+  background-image:
+    radial-gradient(1100px 620px at 8% 0%, rgba(196, 222, 255, .72), transparent 62%),
+    radial-gradient(900px 620px at 100% 8%, rgba(214, 232, 255, .8), transparent 64%),
+    radial-gradient(900px 700px at 55% 110%, rgba(224, 236, 255, .5), transparent 60%);
+}
+body.theme-violet {
+  background-image:
+    radial-gradient(1100px 620px at 8% 0%, rgba(226, 208, 255, .72), transparent 62%),
+    radial-gradient(900px 620px at 100% 8%, rgba(247, 220, 250, .8), transparent 64%),
+    radial-gradient(900px 700px at 55% 110%, rgba(218, 226, 255, .5), transparent 60%);
+}
+body.theme-warm {
+  background-image:
+    radial-gradient(1100px 620px at 8% 0%, rgba(255, 226, 196, .78), transparent 62%),
+    radial-gradient(900px 620px at 100% 8%, rgba(255, 218, 207, .8), transparent 64%),
+    radial-gradient(900px 700px at 55% 110%, rgba(255, 240, 214, .55), transparent 60%);
+}
 body.theme-violet { --jade: #6d28d9; --jade-soft: rgba(109, 40, 217, .10); }
 body.theme-warm { --jade: #b45309; --jade-soft: rgba(180, 83, 9, .11); }
 body.dark { --jade: #8fd4c0; --jade-soft: rgba(143, 212, 192, .12); }

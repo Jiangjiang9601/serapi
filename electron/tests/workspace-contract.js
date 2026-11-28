@@ -5,6 +5,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const app = fs.readFileSync(path.join(root, 'workspace', 'app.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'workspace', 'index.html'), 'utf8');
+const css = fs.readFileSync(path.join(root, 'workspace', 'styles.css'), 'utf8');
 const allow = JSON.parse(fs.readFileSync(path.join(root, 'engine-api-allowlist.json'), 'utf8'));
 const autoreplace = fs.readFileSync(path.join(root, 'workspace', 'autoreplace.js'), 'utf8');
 
@@ -49,6 +50,9 @@ assert.ok(app.includes('function syncNativeFilterInfo'), 'native filter count re
 assert.ok(app.includes('function refreshAfterNativeFilter'), 'native filter refreshes rows after filtering');
 assert.ok(html.includes('filterInfo'), 'filter bar has a native filter count slot');
 assert.ok(app.includes('host.projectInfo'), 'page header prefers real project metadata');
+assert.match(css, /body\.theme-blue[\s\S]*background-image/, 'blue theme has its own ambient background');
+assert.match(css, /body\.theme-violet[\s\S]*background-image/, 'violet theme has its own ambient background');
+assert.match(css, /body\.theme-warm[\s\S]*background-image/, 'warm theme has its own ambient background');
 assert.ok(app.includes('function openUpdateOverlay'), 'update results use an in-app overlay');
 assert.ok(!app.includes('window.confirm'), 'update flow no longer uses native confirm');
 assert.ok(app.includes('function updateDeferUntil'), 'update reminders can be deferred for a day');
