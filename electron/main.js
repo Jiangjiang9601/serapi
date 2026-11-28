@@ -75,6 +75,11 @@ const sessionDataDir = chooseSessionDataDir();
 if (sessionDataDir) {
   try { app.setPath('sessionData', sessionDataDir); } catch (_) {}
 }
+// When Chromium has a writable, persistent session store, that store is the
+// single source of truth. Replaying the old JSON cookie snapshot on every start
+// restores stale CSRF/auth cookies after a profile reset and makes the login
+// POST return 400 forever. Snapshots remain only for unwritable-profile hosts.
+const DURABLE_SESSION_STORE = Boolean(sessionDataDir);
 
 // The Chromium profile is an artifact too. Opening a profile written by an older
 // Chromium major is what turned memoQ login into a permanent "服务器不可用": the
@@ -1067,8 +1072,15 @@ async function restoreSecureCookies(profile) {
   } catch (_) { return false; }
 }
 
+function discardLegacyCookieSnapshots() {
+  for (const candidate of cookieCandidates()) {
+    try { fs.unlinkSync(candidate); } catch (_) {}
+  }
+}
+
 async function restoreSessionCookies(profile) {
   if (ISOLATED_PROFILE) return;
+  if (DURABLE_SESSION_STORE) { discardLegacyCookieSnapshots(); return; }
   const saved = readCookieSnapshot();
   if (!Array.isArray(saved) || !saved.length) return;
   // Migrate the old exe-local snapshot to the first writable durable location
@@ -1134,7 +1146,7 @@ async function persistCookiesViaSidecar() {
 }
 
 function scheduleCookieSave(profile) {
-  if (ISOLATED_PROFILE) return;
+  if (ISOLATED_PROFILE || DURABLE_SESSION_STORE) return;
   clearTimeout(cookieSaveTimer);
   cookieSaveTimer = setTimeout(async () => {
     try {
