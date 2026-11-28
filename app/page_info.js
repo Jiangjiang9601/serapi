@@ -50,6 +50,20 @@
           var v = String(n.textContent || '').replace(/\s+/g, ' ').trim();
           if (v && v.length <= 32 && langs.indexOf(v) < 0 && langs.length < 3) langs.push(v);
         });
+        // memoQ preview tables expose the real language codes in labels such as
+        // "JA - Sheet1!A (原文)" and "CHS - Sheet1!B (翻译 - zho-CN)".
+        try {
+          var srcCode = '';
+          var tgtCode = '';
+          document.querySelectorAll('td.left').forEach(function (cell) {
+            var text = String(cell.textContent || '').replace(/\s+/g, ' ').trim();
+            var m = /^([A-Za-z]{2,8})\s*-.*\((?:原文|翻译)/.exec(text);
+            if (!m) return;
+            if (text.indexOf('原文') >= 0 && !srcCode) srcCode = m[1];
+            if (text.indexOf('翻译') >= 0 && !tgtCode) tgtCode = m[1];
+          });
+          if (srcCode && tgtCode) langs.unshift(srcCode + ' → ' + tgtCode);
+        } catch (e) {}
         var project = p[1] ? p[0] : '';
         var file = p[1] || p[0] || '';
         return { ok: true, title: t.slice(0, 200), project: project.slice(0, 120),
