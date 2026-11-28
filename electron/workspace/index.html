@@ -215,6 +215,29 @@
     </div>
   </div>
 </div>
+<div class="overlay" id="termOverlay" hidden>
+  <div class="overlay-card term-card" role="dialog" aria-modal="true" aria-label="添加术语">
+    <div class="overlay-head">
+      <div><div class="eyebrow">memoQ 术语</div><h2>添加术语</h2></div>
+      <button class="text-btn" id="termClose">关闭</button>
+    </div>
+    <div class="term-form">
+      <label>原文术语<input id="termSource" type="text" autocomplete="off"></label>
+      <label>译文术语<input id="termTarget" type="text" autocomplete="off"></label>
+      <label>术语库<select id="termBase"></select></label>
+      <label>原文定义<input id="termSourceDef" type="text" autocomplete="off" placeholder="可选"></label>
+      <label>译文定义<input id="termTargetDef" type="text" autocomplete="off" placeholder="可选"></label>
+      <label>原文例句<input id="termSourceExample" type="text" autocomplete="off" placeholder="可选"></label>
+      <label>译文例句<input id="termTargetExample" type="text" autocomplete="off" placeholder="可选"></label>
+    </div>
+    <div class="term-status" id="termStatus"></div>
+    <div class="overlay-foot term-foot">
+      <span>写入 memoQ 术语库；失败不会改动当前译文。</span>
+      <span class="spacer"></span>
+      <button class="primary-btn" id="termSubmit">添加到术语库</button>
+    </div>
+  </div>
+</div>
 <div class="overlay" id="tagRulesOverlay" hidden>
   <div class="overlay-card tag-rules-card" role="dialog" aria-modal="true" aria-label="Tag 规则">
     <div class="overlay-head">
@@ -275,6 +298,11 @@
       <div><b>Ctrl+R</b><span>刷新真实段数据</span></div>
       <div><b>Ctrl+S</b><span>保存当前段</span></div>
       <div><b>Ctrl+Enter</b><span>保存并确认</span></div>
+      <div><b>Ctrl+E</b><span>添加 memoQ 术语</span></div>
+      <div><b>Ctrl+Q</b><span>快速添加术语</span></div>
+      <div><b>Ctrl+Shift+S</b><span>原文复制到译文</span></div>
+      <div><b>Ctrl+Shift+F</b><span>原文/译文过滤</span></div>
+      <div><b>Shift+Enter</b><span>拒绝当前段</span></div>
       <div><b>Ctrl+Shift+W</b><span>返回工作区/切换引擎</span></div>
       <div><b>↑ / ↓</b><span>段列表内切换段</span></div>
     </div>
@@ -340,7 +368,7 @@
       <div class="qa-toggles" id="qaRules"></div>
     </div>
     <div class="setting-row read-only">
-      <div><div class="setting-title">快捷键</div><div class="setting-note">Ctrl K 搜索 · Ctrl R 刷新真实数据 · Ctrl S 保存 · Ctrl ↵ 确认 · Ctrl ⇧ W 返回工作区</div></div>
+      <div><div class="setting-title">快捷键</div><div class="setting-note">Ctrl K 搜索 · Ctrl E 术语 · Ctrl Q 快捷术语 · Ctrl ⇧ F 过滤 · Shift ↵ 拒绝 · Ctrl S 保存</div></div>
     </div>
     <div class="settings-foot">设置写入本地 app.json；不会保存密码或项目正文。</div>
   </div>
