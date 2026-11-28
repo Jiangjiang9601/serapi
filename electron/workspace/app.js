@@ -3305,9 +3305,13 @@ function openHitMenu(hit, x, y) {
   const menu = document.querySelector("#hitMenu");
   if (!menu || !hit) return;
   const canEdit = hit.type === "TB" && hit.tbGuid && hit.entryId;
-  menu.querySelectorAll('[data-hit-action="edit"], [data-hit-action="delete"], .hit-menu-sep').forEach((el) => {
-    el.hidden = !canEdit;
-  });
+  // memoQ's new editor exposes GET/POST for term entries but returns HTTP 405
+  // for DELETE (probed 2026-11-29). Do not offer an action the server refuses;
+  // term deletion has to happen in memoQ's own term-base UI until an API exists.
+  const canDelete = false;
+  menu.querySelectorAll('[data-hit-action="edit"]').forEach((el) => { el.hidden = !canEdit; });
+  menu.querySelectorAll('[data-hit-action="delete"]').forEach((el) => { el.hidden = !canDelete; });
+  menu.querySelectorAll('.hit-menu-sep').forEach((el) => { el.hidden = !(canEdit || canDelete); });
   menu.hidden = false;
   const rect = menu.getBoundingClientRect();
   menu.style.left = `${Math.min(x, window.innerWidth - rect.width - 8)}px`;

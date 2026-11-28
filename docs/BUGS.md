@@ -100,3 +100,5 @@
 - **旧 Cookie 快照反复污染登录**：快照改为 `SerapiSession/cookies.json`，随 profile 目录重置；旧机器级快照启动时删除，不再读取。见 `electron/tests/host-contract.js`。
 - **打包复制运行中 profile 失败**：Chromium profile 不再放在 `node_modules/electron/dist`，优先用户数据目录；`electron-builder` 升级到 26.18.0。
 - **多标签切换 reload**：每个 Engine tab 独立 BrowserView，关闭只销毁自己的 view；守卫见 `electron/tests/host-contract.js`。
+
+- **术语删除 API 不可用**：新版 editor 的 `DELETE /resources/termbases/<tb>/entries/<id>` 返回 405；`entries/delete` 422/400 也不是删除路由。守卫：命中菜单隐藏删除项，避免假成功。真机待 memoQ 提供接口；测试探针条目需在 memoQ 术语库 UI 手动删除。
