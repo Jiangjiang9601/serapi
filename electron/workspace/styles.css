@@ -668,3 +668,21 @@ body.dark { --jade: #8fd4c0; --jade-soft: rgba(143, 212, 192, .12); }
   background: rgba(40, 92, 78, .08); color: var(--jade);
   font: 700 10px/1 var(--mono); vertical-align: 1px;
 }
+
+
+.seg-tag {
+  display: inline-block; margin: 1px 2px 0; padding: 0 5px;
+  border-radius: 999px; background: color-mix(in srgb, var(--jade) 10%, transparent);
+  color: var(--jade); font: 600 10px/16px var(--mono); vertical-align: 1px;
+  max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ctx-speaker { margin-left: 5px; color: var(--muted); font-weight: 600; }
+.ctx-item .ctx-tgt {
+  margin-top: 2px; color: var(--body); font-size: 11px; line-height: 1.35;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.info-extras { display: grid; gap: 3px; margin-top: 7px; }
+.info-extras div { display: flex; gap: 6px; justify-content: space-between; font-size: 11px; }
+.info-extras span { color: var(--faint); }
+.info-extras b { color: var(--body); font-weight: 500; text-align: right; }
+.context-track { height: auto; min-height: 62px; max-height: 96px; }

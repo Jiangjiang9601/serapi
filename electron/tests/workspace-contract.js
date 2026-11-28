@@ -12,6 +12,9 @@ assert.ok(app.includes('function openConcordance('), 'concordance overlay wired'
 assert.ok(app.includes('function restoreDraft('), 'local draft restore wired');
 assert.ok(app.includes('function insertNextTag('), 'F9 tag insert wired');
 assert.ok(app.includes('function renderTagPill('), 'tag capsule rendering wired');
+assert.ok(app.includes('function applyPreviewContext('), 'preview speaker/extras wiring');
+assert.ok(app.includes('function renderSegmentInfoExtras('), 'segment info extras wiring');
+assert.ok(app.includes('function segTagsHtml('), 'segment list tag values wired');
 assert.ok(app.includes('function buildTargetTokensFromDom('), 'tag-preserving write path wired');
 assert.ok(app.includes('pendingRowStatus'), 'confirm status guard present');
 assert.ok(app.includes('row-action-result'), 'native row status events handled');

@@ -1,6 +1,7 @@
 // Serapi Web Workspace v2 — synthetic prototype data, no network.
 let segments = [];
 let contextLines = [];
+let previewRows = {};
 let qaIssues = [];
 let hits = [];
 let projectInfo = {};
@@ -300,6 +301,14 @@ function visibleSegments() {
   return segments;
 }
 
+function segTagsHtml(seg) {
+  const tags = Array.isArray(seg.srcTags) ? seg.srcTags : [];
+  return tags.slice(0, 8).map((tag) => {
+    const label = String(tag.label || tag.name || "tag");
+    return `<span class="seg-tag" title="${esc(tag.name || label)}">${esc(label)}</span>`;
+  }).join("");
+}
+
 function renderSegmentList() {
   $("#segList").innerHTML = visibleSegments().map((s) => {
     const active = segments[state.current].no === s.no;
@@ -307,7 +316,7 @@ function renderSegmentList() {
     const qa = s.qa ? `<span class="seg-qas">● ${s.qa}</span>` : "";
     return `<div class="seg ${active ? "active" : ""}" data-no="${s.no}" data-status="${s.status}">
       <div class="seg-no">${s.no}</div><div class="seg-indicator"></div>
-      <div class="seg-txt"><div class="seg-src">${esc(s.src)}</div><div class="seg-tgt">${esc(s.tgt)}</div>
+      <div class="seg-txt"><div class="seg-src">${esc(s.src)}${segTagsHtml(s)}</div><div class="seg-tgt">${esc(s.tgt)}</div>
         <div class="seg-meta"><span class="badge ${statusClass[s.status]}">${statusLabels[s.status]}</span>${qa}<span class="seg-rate">${rate}</span></div>
       </div></div>`;
   }).join("");
@@ -327,18 +336,59 @@ function formatContextText(text) {
   });
 }
 
+function contextSpeaker(seg) {
+  const preview = previewFor(seg);
+  return String(preview.speaker || seg.speaker || "").trim();
+}
+
 function renderContext() {
   const seg = segments[state.current];
-  $("#ctxSpeaker").textContent = seg.speaker || "—";
-  const lines = contextLines.map(([label, fallbackText], i) => {
-    const neighbor = segments.find((item) => Number(item.no) === Number(seg.no) + (i - 2));
-    const text = neighbor && neighbor.src ? String(neighbor.src) : String(fallbackText || "");
-    return [label, text];
-  });
-  $("#contextTrack").innerHTML = lines.map(([label, text], i) => `<div class="ctx-item ${i === 2 ? "current" : ""}">
-    <div class="ctx-no">${i === 2 ? '<span class="ctx-current-mark"></span>' : ""}${label}</div>
-    <div class="ctx-src">${formatContextText(text)}</div></div>`).join("");
-  document.querySelector("#contextPanel").hidden = !lines.some(([, text]) => text);
+  if (!seg) return;
+  const speaker = contextSpeaker(seg);
+  const currentIndex = segments.findIndex((item) => Number(item.no) === Number(seg.no));
+  const sameSpeaker = (item) => speaker && contextSpeaker(item) === speaker;
+  const before = [];
+  const after = [];
+  for (let i = currentIndex - 1; i >= 0 && before.length < 2; i -= 1) {
+    if (sameSpeaker(segments[i])) before.unshift(segments[i]);
+  }
+  for (let i = currentIndex + 1; i < segments.length && after.length < 2; i += 1) {
+    if (sameSpeaker(segments[i])) after.push(segments[i]);
+  }
+  // Fill with adjacent dialogue when the current speaker has fewer context
+  // lines; the speaker chip still tells the user which lines belong to whom.
+  for (let i = currentIndex - 1; i >= 0 && before.length < 2; i -= 1) {
+    if (!before.includes(segments[i])) before.unshift(segments[i]);
+  }
+  for (let i = currentIndex + 1; i < segments.length && after.length < 2; i += 1) {
+    if (!after.includes(segments[i])) after.push(segments[i]);
+  }
+  const cards = [];
+  const seen = new Set();
+  const add = (item, label, rel) => {
+    if (!item || seen.has(item.no)) return;
+    seen.add(item.no);
+    const preview = previewFor(item);
+    cards.push({ seg: item, label, rel, speaker: String(preview.speaker || item.speaker || "").trim() });
+  };
+  before.forEach((item, i) => add(item, "前 " + (before.length - i), "before"));
+  add(seg, "当前", "current");
+  after.forEach((item, i) => add(item, "后 " + (i + 1), "after"));
+  const speakerLabel = speaker || "未知角色";
+  $("#ctxSpeaker").textContent = speakerLabel;
+  $("#ctxSpeaker").title = speaker ? "同角色语境" : "memoQ 没有返回该段角色";
+  $("#contextTrack").innerHTML = cards.map((card) => {
+    const item = card.seg;
+    const src = String(item.src || "");
+    const tgt = String(item.tgt || "");
+    const speakerName = card.speaker ? `<span class="ctx-speaker">${esc(card.speaker)}</span>` : "";
+    return `<div class="ctx-item ${card.rel === "current" ? "current" : ""}" data-no="${item.no}">
+      <div class="ctx-no">${card.rel === "current" ? '<span class="ctx-current-mark"></span>' : ""}${esc(card.label)}${speakerName}</div>
+      <div class="ctx-src">${formatContextText(src)}${segTagsHtml(item)}</div>
+      ${tgt ? `<div class="ctx-tgt">${esc(tgt)}</div>` : ""}
+    </div>`;
+  }).join("");
+  $("#contextPanel").hidden = cards.length === 0;
 }
 
 function tokensToRuns(tokens) {
@@ -616,6 +666,7 @@ function renderEditor(seg) {
   $$("#codePane .target-text").forEach((el) => el.addEventListener("input", () => {
     $("#statusNote").textContent = "草稿 · 有未保存修改";
     $("#targetState").textContent = "草稿";
+    pendingRowStatus.delete(String(seg.key));
     seg._dirty = true;
     seg.tgtLines = draftLinesFromDom();
     seg.tgt = seg.tgtLines.join(" ");
@@ -633,9 +684,35 @@ function renderEditor(seg) {
   $("#infoContext").textContent = seg.contextId || "—";
   $("#infoComments").textContent = Number.isFinite(seg.comments) ? seg.comments : "—";
   $("#infoLocked").textContent = seg.locked ? "是" : "—";
+  renderSegmentInfoExtras();
   document.querySelector("#statusCurrent").textContent =
     `${seg.no} / ${segments.length ? segments[segments.length - 1].no : seg.no}`;
   document.querySelector("#railId").textContent = "#" + seg.no;
+}
+
+function renderSegmentInfoExtras() {
+  const seg = segments[state.current];
+  const host = document.querySelector("#infoExtras");
+  if (!host) return;
+  if (!seg) { host.innerHTML = ""; return; }
+  const preview = previewFor(seg);
+  const extras = Array.isArray(preview.extras) ? preview.extras : [];
+  const speaker = String(preview.speaker || seg.speaker || "").trim();
+  if (speaker) document.querySelector("#infoSpeaker").textContent = speaker;
+  if (Array.isArray(preview.extras)) {
+    const ctx = preview.extras.find((x) => x && x.kind === "context");
+    if (ctx && ctx.value) document.querySelector("#infoContext").textContent = String(ctx.value);
+    const comments = preview.extras.filter((x) => x && x.kind === "comment" && x.value);
+    if (comments.length) {
+      document.querySelector("#infoComments").textContent = comments.length;
+      document.querySelector("#infoComments").title = comments.map((x) => String(x.value)).join("\n");
+    }
+  }
+  const labels = { maxLen: "字数上限", speaker: "角色", context: "上下文", comment: "注释" };
+  host.innerHTML = extras.filter((x) => x && x.kind !== "speaker").slice(0, 6).map((x) => {
+    const label = labels[x.kind] || x.label || "信息";
+    return `<div><span>${esc(label)}</span><b>${esc(String(x.value == null ? "" : x.value))}</b></div>`;
+  }).join("");
 }
 
 function renderQA() {
@@ -908,6 +985,25 @@ async function loadHitsForSegment(seg, index) {
   } catch (_) {}
 }
 
+function applyPreviewContext(rows) {
+  if (!Array.isArray(rows)) return;
+  for (const row of rows) {
+    if (!row || !Number.isFinite(Number(row.rowNo))) continue;
+    previewRows[Number(row.rowNo)] = row;
+    const seg = segments.find((item) => Number(item.no) === Number(row.rowNo));
+    if (!seg) continue;
+    if (row.speaker) seg.speaker = String(row.speaker);
+    if (row.maxLen) seg.maxLen = Number(row.maxLen) || 0;
+    if (Array.isArray(row.extras)) seg.previewExtras = row.extras;
+  }
+  renderContext();
+  renderSegmentInfoExtras();
+}
+
+function previewFor(seg) {
+  return (seg && previewRows[Number(seg.no)]) || {};
+}
+
 async function applyContextRows(rows, currentNo, currentText) {
   const host = window.serapiHost;
   if (!host || !host.sidecar) return;
@@ -930,6 +1026,7 @@ async function loadContextForSegment(seg, index) {
     const started = await host.invokeEngineApi("previewContextReq", []);
     if (segments[index] !== seg) return;
     if (started && started.ok && started.value && Array.isArray(started.value.rows)) {
+      applyPreviewContext(started.value.rows);
       await applyContextRows(started.value.rows, seg.no, seg.src);
     }
   } catch (_) {}
@@ -1526,7 +1623,8 @@ async function syncRowStatuses() {
         for (const incoming of next) {
           const seg = segments.find((x) => String(x.key) === String(incoming.key) || Number(x.no) === Number(incoming.no));
           if (!seg || !incoming.status || incoming.status === seg.status) continue;
-          if (statusRank(incoming.status) < statusRank(seg.status)) continue;
+          const pending = pendingRowStatus.get(String(seg.key));
+          if (pending && Date.now() < pending.until && statusRank(incoming.status) < statusRank(pending.status)) continue;
           seg.status = incoming.status;
           pendingRowStatus.set(String(seg.key), { status: incoming.status, until: Date.now() + 5000 });
           const row = document.querySelector(`#segList .seg[data-no="${seg.no}"]`);
@@ -1623,6 +1721,7 @@ function initEngineEvents() {
     if (event.type !== "preview-context") return;
     const data = event.data || {};
     if (!data.ok || !Array.isArray(data.rows) || !segments[state.current]) return;
+    applyPreviewContext(data.rows);
     applyContextRows(data.rows, segments[state.current].no, segments[state.current].src);
   });
 }

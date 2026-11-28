@@ -46,3 +46,8 @@
 | 从资源管理器/无 stdout 管道启动后，主进程注入 bridge 时 `console.log` 触发 `EPIPE: broken pipe` 并弹主进程 JS error | 集成崩溃：GUI 进程 stdout 不可写 | `electron/tests/host-contract.js` 断言 `installSafeConsole` / stdout error handler；`docs/SMOKE.md` E6 |
 | memoQ 里确认或编辑后，工作区状态/译文不实时刷新 | 只依赖 DOM 事件，缺轮询与当前段重读 | `docs/SMOKE.md` E7；`workspace/app.js` 的 `syncRowStatuses` / `scheduleDetailSync` |
 | 语境卡片显示原始 `mq:rxt` 或 preview sourcecell 占位串 | 上下文文本来源不对、未格式化标签 | `docs/SMOKE.md` E8；`workspace/app.js` `renderContext` + `formatContextText` |
+
+| 打开文档时已确认/已审校行只显示草稿 | sidecar 状态映射缺 reviewer1/reviewer2，落在默认 draft | `electron/tests/workspace-contract.js` / `docs/SMOKE.md` E9；`electron/sidecar.py` `_STATUS_MAP` |
+| 左栏段列表显示 `[mq:rxt]` 而不是 tag 值 | listRows 丢掉 srcTags；未把 displaytext 映射进摘要 | `electron/tests/workspace-contract.js` / `docs/SMOKE.md` E9；`sidecar.py` `srcTags` + `segTagsHtml` |
+| 语境/段信息拿不到 speaker/字数上限等 preview 信息 | previewContextReq 命中缓存时只返回 cached，不带 rows，且 context 只用本段源文 | `electron/tests/workspace-contract.js` / `docs/SMOKE.md` E10；`preview_context.js` 返回 rows；`applyPreviewContext` |
+| 语境栏与左栏重复 | 语境直接重复前后段列表 | `docs/SMOKE.md` E10；`renderContext` 增加角色 chip、同角色优先/相邻补位、目标译文 |

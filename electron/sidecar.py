@@ -182,6 +182,8 @@ def _workspace_snapshot(_params):
 _STATUS_MAP = {
     "manuallyConfirmed": "confirmed",
     "proofread": "reviewer1",
+    "reviewer1": "reviewer1",
+    "reviewer2": "reviewer2",
     "confirmed": "confirmed",
     "partiallyEdited": "edited",
     "edited": "edited",
@@ -223,6 +225,20 @@ def _workspace_normalize(params):
             rate = int(rate) if rate is not None and rate != "" else None
         except (TypeError, ValueError):
             rate = None
+        src_tags = []
+        for tag in item.get("srcTags") or []:
+            if not isinstance(tag, dict):
+                continue
+            display = tag.get("display") or {}
+            label = ""
+            if isinstance(display, dict):
+                label = str(display.get("text") or "")
+            elif isinstance(display, str):
+                label = display
+            name = str(tag.get("name") or "")
+            if name in ("mq:ch", "br") or (label or "").lower() == "br":
+                continue
+            src_tags.append({"name": name, "label": label or name})
         rows.append({
             "no": row_no,
             "key": str(item.get("rowId") or ("row-%s" % row_no)),
@@ -232,6 +248,7 @@ def _workspace_normalize(params):
             "qa": 0,
             "src": " ".join(src_lines)[:240],
             "tgt": " ".join(tgt_lines)[:240],
+            "srcTags": src_tags,
             "srcLines": src_lines,
             "tgtLines": tgt_lines,
             "locked": bool(item.get("locked")),

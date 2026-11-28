@@ -48,7 +48,7 @@
       var old = window.__md._previewCtx;
       if (old && old.doc === docKey && old.status === 'done') {
         deps.push('preview-context', { ok: true, cached: true, rows: old.rows });
-        return { ok: true, cached: true };
+        return { ok: true, cached: true, rows: old.rows };
       }
       if (old && old.doc === docKey && old.status === 'pending') {
         return { ok: true, pending: true };
