@@ -152,9 +152,6 @@ function applySnapshot(snapshot) {
   state.current = Math.max(0, Math.min(segments.length - 1, Number(snapshot.current) || 0));
   state.currentLine = Math.max(0, Number(snapshot.currentLine) || 0);
   state.selectedHit = 0;
-  if (projectInfo.name) document.querySelector(".crumb-project").textContent = projectInfo.name;
-  if ("file" in projectInfo) document.querySelector(".crumb-file").textContent = projectInfo.file || "—";
-  if ("languages" in projectInfo) document.querySelector(".lang").textContent = projectInfo.languages || "—";
   if (projectInfo.progress) {
     const p = projectInfo.progress;
     $("#progressText").textContent = `${Number(p.done || 0).toLocaleString()} / ${Number(p.total || 0).toLocaleString()}`;
@@ -318,6 +315,18 @@ function renderSegmentList() {
   $$("#segList .seg").forEach((el) => el.addEventListener("click", () => selectSegment(Number(el.dataset.no))));
 }
 
+function formatContextText(text) {
+  const escaped = esc(text);
+  return escaped.replace(/\[(\/?)([^\[\]\s]+)\]/g, (whole, slash, rawName) => {
+    const name = String(rawName || "");
+    if (!/^mq:|^[A-Za-z][A-Za-z0-9:_-]*$/.test(name)) return whole;
+    let label = "◆";
+    if (/^mq:ch$/i.test(name) || /^br$/i.test(name)) label = "↵";
+    else if (/rxt|rtx|color|style/i.test(name)) label = "◆";
+    return `<span class="ctx-tag" title="${esc(name)}">${slash ? "/" : ""}${label}</span>`;
+  });
+}
+
 function renderContext() {
   const seg = segments[state.current];
   $("#ctxSpeaker").textContent = seg.speaker || "—";
@@ -328,7 +337,7 @@ function renderContext() {
   });
   $("#contextTrack").innerHTML = lines.map(([label, text], i) => `<div class="ctx-item ${i === 2 ? "current" : ""}">
     <div class="ctx-no">${i === 2 ? '<span class="ctx-current-mark"></span>' : ""}${label}</div>
-    <div class="ctx-src">${esc(text)}</div></div>`).join("");
+    <div class="ctx-src">${formatContextText(text)}</div></div>`).join("");
   document.querySelector("#contextPanel").hidden = !lines.some(([, text]) => text);
 }
 

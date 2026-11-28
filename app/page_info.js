@@ -44,7 +44,7 @@
       try {
         var t = String(document.title || '').trim();
         var p = t.split(/\s+[|·–—-]\s+/).map(function (x) { return String(x || '').trim(); })
-          .filter(function (x) { return x && !/memoq|webtrans/i.test(x); });
+          .filter(function (x) { return x && !/memoq|webtrans|loading\s+your\s+document/i.test(x); });
         var langs = [];
         document.querySelectorAll('[class*="language-pair"],[data-testid*="language-pair"]').forEach(function (n) {
           var v = String(n.textContent || '').replace(/\s+/g, ' ').trim();
