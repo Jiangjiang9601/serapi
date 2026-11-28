@@ -67,3 +67,9 @@
 | Engine 确认后编辑器状态滞后 | 集成：status 缓存轮询过慢 | `workspace/app.js` 0.9s 轮询 + refreshRowCacheByRow；`docs/SMOKE.md` E7 |
 | Ctrl+Enter 确认后不跳下一行 | 逻辑错误：只确认未导航 | `workspace/app.js` 确认后跳下一个未锁定段；`docs/SMOKE.md` E11 |
 | macOS 关窗后重新打开，窗口不回来（菜单栏图标在、无第二个 Dock 图标、窗口不可见） | 逻辑错误：macOS 单实例由系统保证，重开只发 `activate`；关闭只是隐藏，而 `activate` 只在窗口数为 0 时建窗 | `electron/tests/host-contract.js` 的 `activate` 断言（按 handler 体切片，避免误匹配相邻 handler）；`docs/SMOKE.md` M5 |
+
+| TB 详情缺少多语种/定义/例句 | 功能缺口：详情只展示 s/t/meta | `workspace/app.js` termDetailReq + `docs/SMOKE.md` E12 |
+| TB 右键没有编辑/删除入口 | 功能缺口 | `workspace/index.html` hitMenu / `workspace/app.js` initHitMenu；`docs/SMOKE.md` E12 |
+| 设置面板按钮文字竖排、关闭按钮难读 | CSS 冲突：ghost-btn 固定 27px 与文字按钮共用 | `workspace/styles.css` ghost-btn 拆分 + 关闭按钮样式；`docs/SMOKE.md` E12 |
+| 段列表筛选按钮歪斜 | 字体粗细/行高不一致 | `workspace/styles.css` filter 固定高度和 flex 居中；`docs/SMOKE.md` E12 |
+| 译文↑↓在单行内跳到行首行尾 | 未实现跨行/跨段移动 | `workspace/app.js` moveTargetCaret；`docs/SMOKE.md` E12 |

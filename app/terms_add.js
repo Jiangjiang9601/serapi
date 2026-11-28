@@ -169,6 +169,41 @@
             var tgtLang = langs[tgtCode] || {};
             var srcTerms = srcLang.terms || [];
             var tgtTerms = tgtLang.terms || [];
+            function collectExamples(value, out, depth) {
+              if (!value || depth > 3 || out.length >= 8) return;
+              if (typeof value === 'string') return;
+              if (Array.isArray(value)) {
+                value.forEach(function (item) { collectExamples(item, out, depth + 1); });
+                return;
+              }
+              if (typeof value !== 'object') return;
+              Object.keys(value).forEach(function (key) {
+                var item = value[key];
+                if (/(example|sample|例句|用例)/i.test(key)) {
+                  var text = item && typeof item === 'object'
+                    ? String(item.value || item.text || item.term || '') : String(item || '');
+                  if (text.trim() && out.indexOf(text.trim()) < 0) out.push(text.trim());
+                } else if (item && typeof item === 'object') {
+                  collectExamples(item, out, depth + 1);
+                }
+              });
+            }
+            function languageDetail(code, lang) {
+              var terms = (lang.terms || []).map(function (term) {
+                return String((term && term.term) || '');
+              }).filter(function (term) { return !!term; });
+              var examples = [];
+              collectExamples(lang, examples, 0);
+              return {
+                code: String(code || ''),
+                terms: terms,
+                definition: String(lang.definition || ''),
+                examples: examples,
+              };
+            }
+            var languageDetails = Object.keys(langs).map(function (code) {
+              return languageDetail(code, langs[code] || {});
+            });
             deps.push('term-entry', {
               req: req, tbGuid: tbGuid,
               entryId: entry.entryId === undefined ? entryId : entry.entryId,
@@ -180,6 +215,7 @@
               sourceExample: '', targetExample: '',
               sourceLang: srcCode, targetLang: tgtCode,
               languages: Object.keys(langs),
+              languageDetails: languageDetails,
             });
           }).catch(function (e) { deps.fail('term-entry', req, e.message || e); });
           return { ok: true };
@@ -221,14 +257,47 @@
             targetLang: String(tgt.LanguageCode || ''),
             languages: (entry.LanguageLevelMetaInfos || []).map(function (lang) {
               return String(lang.LanguageCode || '');
-            })
+            }),
+            languageDetails: [
+              { code: String(src.LanguageCode || ''), terms: [String(srcTerm.TermText || '')],
+                definition: deps.metaValue(src, 'Definition'), examples: [] },
+              { code: String(tgt.LanguageCode || ''), terms: [String(tgtTerm.TermText || '')],
+                definition: deps.metaValue(tgt, 'Definition'),
+                examples: [deps.metaValue(srcTerm, 'Example'), deps.metaValue(tgtTerm, 'Example')].filter(Boolean) },
+            ]
           });
         }).catch(function (e) { deps.fail('term-entry', req, e.message || e); });
       } catch (e) { deps.fail('term-entry', req, e.message || e); }
       return { ok: true };
     }
 
-    return { termGetEntry, termAddReq, termEntryReq };
+    function termDeleteReq(req, params) {
+      params = params || {};
+      var tbGuid = String(params.tbGuid || '');
+      var entryId = params.entryId;
+      if (!tbGuid || entryId === undefined || entryId === null || entryId === '') {
+        return deps.fail('term-delete', req, '缺少术语条目信息');
+      }
+      try {
+        if (deps.detect() !== 'new') return deps.fail('term-delete', req, '删除术语仅新版支持');
+        var doc = String((deps.docBase && deps.docBase()) || '');
+        var hdr = deps.headers ? deps.headers() : {};
+        deps.fetch(doc + '/resources/termbases/' + encodeURIComponent(tbGuid)
+          + '/entries/' + encodeURIComponent(String(entryId)), {
+            method: 'DELETE', headers: hdr,
+          }).then(function (r) {
+            if (r.status !== 200 && r.status !== 204) {
+              return r.text().then(function (text) {
+                throw new Error('HTTP ' + r.status + ' ' + String(text || '').slice(0, 120));
+              });
+            }
+            deps.push('term-delete', { req: req, tbGuid: tbGuid, entryId: String(entryId), ok: true });
+          }).catch(function (e) { deps.fail('term-delete', req, e.message || e); });
+      } catch (e) { deps.fail('term-delete', req, e.message || e); }
+      return { ok: true };
+    }
+
+    return { termGetEntry, termAddReq, termEntryReq, termDeleteReq };
   }
   window.__mdTermsAdd = { create: create };
 })();

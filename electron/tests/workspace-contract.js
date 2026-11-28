@@ -28,6 +28,11 @@ assert.match(autoreplace, /buildCandidate/, 'Japanese variable replacement helpe
 assert.match(app, /buildAutoreplaceHit/, 'AR enhanced hit wired');
 assert.ok(allow.methods.includes('filterReq'), 'native filter API allowed');
 assert.ok(allow.methods.includes('termEntryReq'), 'term entry edit API allowed');
+assert.ok(allow.methods.includes('termDetailReq'), 'TB detail API allowed');
+assert.ok(app.includes('termDetailReq'), 'TB detail uses termDetailReq');
+assert.ok(app.includes('id="hitMenu"') || fs.readFileSync(path.join(root, 'workspace', 'index.html'), 'utf8').includes('id="hitMenu"'), 'TB right-click menu present');
+assert.ok(app.includes('moveTargetCaret'), 'arrow keys navigate target lines');
+assert.ok(app.includes('tbShowLanguages'), 'TB detail display settings present');
 assert.ok(allow.methods.includes('activateRow'), 'hits activate the memoQ row first');
 assert.ok(allow.methods.includes('refreshRowCacheByRow'), 'status refresh can bypass row cache');
 assert.ok(app.includes('已确认第'), 'Ctrl+Enter confirm jumps to the next unlocked row');

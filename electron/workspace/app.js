@@ -10,6 +10,20 @@ let dataSourceAnnounced = false;
 let qaConfig = null;
 let uiConfig = { outer_theme: "teal", editor_theme: "green", editor_font_size: 16, editor_line_style: "zebra", tag_display: "long" };
 
+const TB_DETAIL_PREFS_KEY = "serapi:tbDetailPrefs";
+function readTbDetailPrefs() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(TB_DETAIL_PREFS_KEY) || "{}");
+    return { languages: raw.languages !== false, definitions: raw.definitions !== false, examples: raw.examples !== false };
+  } catch (_) {
+    return { languages: true, definitions: true, examples: true };
+  }
+}
+let tbDetailPrefs = readTbDetailPrefs();
+const tbDetailPending = new Map();
+let tbDetailReqSeq = 0;
+let termDeletePending = null;
+
 const TAG_RULES_KEY = "serapi:tagRules";
 const TAG_RULE_DEFAULTS = {
   newlineTags: ["mq:ch"], colorTags: [], boldTags: [], italicTags: [],
@@ -841,16 +855,115 @@ function selectHit(index) {
   state.selectedHit = index;
   renderHits();
 }
+function requestTbDetail(h) {
+  if (!h || h.type !== "TB" || !h.tbGuid || !h.entryId) return;
+  if (h._tbDetail || h._tbDetailLoading) return;
+  h._tbDetailLoading = true;
+  const req = `tb-detail-${++tbDetailReqSeq}`;
+  tbDetailPending.set(req, h);
+  window.serapiHost.invokeEngineApi("termDetailReq", [req, { tbGuid: h.tbGuid, entryId: h.entryId }])
+    .catch((err) => {
+      h._tbDetailLoading = false;
+      h._tbDetailError = String(err && err.message || err);
+      if (hits[state.selectedHit] === h) renderHitDetail();
+    });
+}
+
+function tbLanguageCards(h) {
+  const d = h._tbDetail || {};
+  const details = Array.isArray(d.languageDetails) ? d.languageDetails
+    : (Array.isArray(d.languages) ? d.languages : []);
+  let cards = details.filter((item) => item && (item.code || (item.terms && item.terms.length)));
+  if (!tbDetailPrefs.languages && cards.length) {
+    const pair = [String(d.sourceLang || ""), String(d.targetLang || "")].filter(Boolean);
+    const filtered = cards.filter((item) => pair.includes(String(item.code || "")));
+    cards = filtered.length ? filtered : cards.slice(0, 2);
+  }
+  return cards;
+}
+
+function tbDetailHtml(h) {
+  if (!h || h.type !== "TB") return "";
+  if (h._tbDetailError) return `<div class="detail-meta">术语详情读取失败：${esc(h._tbDetailError)}</div>`;
+  if (!h._tbDetail) return h._tbDetailLoading ? '<div class="tb-detail-loading">正在读取术语详情…</div>' : "";
+  const d = h._tbDetail;
+  const cards = tbLanguageCards(h);
+  // The detail endpoint's language picker can be reversed for JA->CHS; identify
+  // the source/target languages by which language actually contains the hit terms.
+  const codeForTerm = (text) => {
+    const needle = String(text || "").trim();
+    if (!needle) return "";
+    const found = cards.find((card) => (card.terms || []).some((term) => String(term).trim() === needle));
+    return found ? String(found.code || "") : "";
+  };
+  const sourceCode = codeForTerm(h.src) || String(d.sourceLang || "");
+  const targetCode = codeForTerm(h.tgt) || String(d.targetLang || "");
+  const roleFor = (code) => {
+    if (String(code) === sourceCode) return "原文";
+    if (String(code) === targetCode) return "译文";
+    return "";
+  };
+  cards.sort((a, b) => {
+    const rank = (card) => String(card.code || "") === sourceCode ? 0 : (String(card.code || "") === targetCode ? 1 : 2);
+    return rank(a) - rank(b);
+  });
+  let html = '<div class="tb-detail">';
+  for (const card of cards) {
+    const terms = Array.isArray(card.terms) ? card.terms.filter(Boolean) : [];
+    const definition = String(card.definition || "").trim();
+    const examples = Array.isArray(card.examples) ? card.examples.filter(Boolean) : [];
+    if (!terms.length && !definition && !examples.length) continue;
+    const role = roleFor(card.code);
+    html += `<div class="tb-lang"><div class="tb-lang-head"><b>${esc(card.code || "?")}</b>${role ? `<span class="tb-lang-role">${role}</span>` : ""}</div>`;
+    if (terms.length && tbDetailPrefs.languages) {
+      html += `<div class="tb-terms">${terms.map((term) => `<span class="tb-term">${esc(term)}</span>`).join("")}</div>`;
+    }
+    if (definition && tbDetailPrefs.definitions) {
+      html += `<div class="tb-def"><b>定义</b>${esc(definition)}</div>`;
+    }
+    if (examples.length && tbDetailPrefs.examples) {
+      html += `<div class="tb-example"><b>例句</b>${examples.map(esc).join(" / ")}</div>`;
+    }
+    html += "</div>";
+  }
+  if (cards.length && tbDetailPrefs.examples) {
+    const hasExamples = cards.some((card) => (card.examples || []).some(Boolean));
+    if (!hasExamples) {
+      for (const [label, value] of [["原文例句", d.sourceExamples], ["译文例句", d.targetExamples]]) {
+        const text = Array.isArray(value) ? value.filter(Boolean).join(" / ") : String(value || "");
+        if (String(text || "").trim()) html += `<div class="tb-example"><b>${label}</b>${esc(text)}</div>`;
+      }
+    }
+  }
+  // Fallback: flat fields from the term-entry payload.
+  if (!cards.length) {
+    if (tbDetailPrefs.definitions) {
+      for (const [label, value] of [["原文定义", d.sourceDefinition], ["译文定义", d.targetDefinition]]) {
+        if (String(value || "").trim()) html += `<div class="tb-def"><b>${label}</b>${esc(value)}</div>`;
+      }
+    }
+    if (tbDetailPrefs.examples) {
+      for (const [label, value] of [["原文例句", d.sourceExamples], ["译文例句", d.targetExamples]]) {
+        const text = Array.isArray(value) ? value.filter(Boolean).join(" / ") : String(value || "");
+        if (String(text || "").trim()) html += `<div class="tb-example"><b>${label}</b>${esc(text)}</div>`;
+      }
+    }
+  }
+  html += "</div>";
+  return html;
+}
+
 function renderHitDetail() {
   const h = hits[state.selectedHit];
   if (!h) { $("#hitDetail").innerHTML = ""; return; }
-  const typeLabel = h.type === "TB" ? "TB 术语" : (h.type === "AR" ? "AR 增强替换" : "TM 记忆");
+  const typeLabel = h.type === "TB" ? "术语" : (h.type === "AR" ? "AR 增强替换" : "TM 记忆");
+  const detail = h.type === "TB" ? tbDetailHtml(h) : "";
   $("#hitDetail").innerHTML = `<div class="detail-title"><span class="detail-rate">${h.type === "TB" ? "TB" : (h.type === "AR" ? "AR" : h.rate)}</span><span>${typeLabel}</span></div>
     <div class="detail-meta">${esc(h.meta)}</div>
     <div class="detail-segments"><div><span>原文</span><p>${esc(h.src)}</p></div><div><span>译文</span><p>${esc(h.tgt)}</p></div></div>
-    <div class="detail-actions"><b>双击插入</b><span>·</span><span>Ctrl+数字快捷插入</span>${h.type === "TB" && h.tbGuid && h.entryId ? `<span class="spacer"></span><button class="text-btn" id="termEditHit">编辑术语</button>` : ""}</div>`;
-  const editBtn = document.querySelector("#termEditHit");
-  if (editBtn) editBtn.addEventListener("click", () => openTermEdit(h.tbGuid, h.entryId, h));
+    ${detail}
+    <div class="detail-actions"><b>双击插入</b><span>·</span><span>Ctrl+数字快捷插入</span>${h.type === "TB" && h.tbGuid && h.entryId ? `<span class="spacer"></span><span>右键编辑/删除</span>` : ""}</div>`;
+  if (h.type === "TB" && h.tbGuid && h.entryId) requestTbDetail(h);
 }
 
 let savedTargetRange = null;
@@ -1257,7 +1370,16 @@ function handleTermEvent(event) {
       .catch((err) => toast("快速添加术语失败：" + String(err && err.message || err)));
     return;
   }
-  if (event.type === "term-entry") {
+  if (event.type === "term-detail" || event.type === "term-entry") {
+    const detailHit = tbDetailPending.get(String(data.req));
+    if (detailHit) {
+      tbDetailPending.delete(String(data.req));
+      detailHit._tbDetailLoading = false;
+      if (data.ok === false || data.err) detailHit._tbDetailError = String(data.err || "读取失败");
+      else detailHit._tbDetail = data;
+      if (hits[state.selectedHit] === detailHit) renderHitDetail();
+      return;
+    }
     if (!termPending || termPending.kind !== "entry" || String(termPending.req) !== String(data.req)) return;
     // New-editor term-entry events are successful payloads without an explicit
     // ok flag; only emit failure when an err is present or ok is false.
@@ -1313,6 +1435,17 @@ function handleTermEvent(event) {
   }
   if (event.type === "term-quick-err") {
     toast("添加术语失败：" + String(data.err || "unknown"));
+  }
+  if (event.type === "term-delete") {
+    if (!termDeletePending || String(termDeletePending.req) !== String(data.req)) return;
+    termDeletePending = null;
+    if (data.ok) {
+      toast("术语条目已删除");
+      const seg = segments[state.current];
+      if (seg) loadHitsForSegment(seg, state.current);
+    } else {
+      toast("删除失败：" + String(data.err || "memoQ 拒绝"));
+    }
   }
 }
 
@@ -1383,6 +1516,11 @@ function renderQaSettings() {
     const on = rules[key] !== false;
     return `<button class="qa-toggle${on ? " active" : ""}" data-qa="${key}" aria-pressed="${on}">${QA_RULE_LABELS[key]}</button>`;
   }).join("");
+  const summary = document.querySelector("#qaRulesSummary");
+  if (summary) {
+    const active = Object.keys(QA_RULE_LABELS).filter((key) => rules[key] !== false).map((key) => QA_RULE_LABELS[key]);
+    summary.textContent = active.length ? active.join(" / ") : "未启用任何规则";
+  }
   box.querySelectorAll(".qa-toggle").forEach((btn) => {
     btn.addEventListener("click", () => {
       const key = btn.dataset.qa;
@@ -1402,6 +1540,18 @@ function renderQaSettings() {
 async function initQaSettings() {
   await ensureQaConfig();
   renderQaSettings();
+}
+
+function openQaSettings() {
+  const overlay = document.querySelector("#qaSettings");
+  if (!overlay) return;
+  overlay.hidden = false;
+  initQaSettings();
+}
+
+function closeQaSettings() {
+  const overlay = document.querySelector("#qaSettings");
+  if (overlay) overlay.hidden = true;
 }
 
 function buildAutoreplaceHit(seg, hitList) {
@@ -2605,7 +2755,7 @@ $$("[data-action]").forEach((el) => el.addEventListener("click", async () => {
     const welcome = document.querySelector("#welcome");
     if (welcome) welcome.hidden = false;
   } else if (action === "设置" || action === "主题与背景" || action === "编辑器字号" || action === "Tag 显示长短") {
-    openSettings();
+    openSettings(el.dataset.setting || "");
   } else if (action === "Tag 规则") {
     openTagRules();
   } else if (action === "检查更新") {
@@ -2729,6 +2879,163 @@ function applyUiConfig(config) {
   if (typeof segments !== "undefined" && segments.length) renderEditor(segments[state.current]);
 }
 
+function closeHitMenu() {
+  const menu = document.querySelector("#hitMenu");
+  if (menu) menu.hidden = true;
+}
+
+function openHitMenu(hit, x, y) {
+  const menu = document.querySelector("#hitMenu");
+  if (!menu || !hit) return;
+  const canEdit = hit.type === "TB" && hit.tbGuid && hit.entryId;
+  menu.querySelectorAll('[data-hit-action="edit"], [data-hit-action="delete"], .hit-menu-sep').forEach((el) => {
+    el.hidden = !canEdit;
+  });
+  menu.hidden = false;
+  const rect = menu.getBoundingClientRect();
+  menu.style.left = `${Math.min(x, window.innerWidth - rect.width - 8)}px`;
+  menu.style.top = `${Math.min(y, window.innerHeight - rect.height - 8)}px`;
+}
+
+function initHitMenu() {
+  if (window.__hitMenuBound) return;
+  const list = document.querySelector("#hitList");
+  const menu = document.querySelector("#hitMenu");
+  if (!list || !menu) return;
+  window.__hitMenuBound = true;
+  list.addEventListener("contextmenu", (event) => {
+    const row = event.target.closest ? event.target.closest(".hit") : null;
+    if (!row) return;
+    const index = Number(row.dataset.index);
+    const hit = hits[index];
+    if (!hit) return;
+    event.preventDefault();
+    selectHit(index);
+    openHitMenu(hit, event.clientX, event.clientY);
+  });
+  const detail = document.querySelector("#hitDetail");
+  if (detail) {
+    detail.addEventListener("contextmenu", (event) => {
+      const hit = hits[state.selectedHit];
+      if (!hit || hit.type !== "TB" || !hit.tbGuid || !hit.entryId) return;
+      event.preventDefault();
+      openHitMenu(hit, event.clientX, event.clientY);
+    });
+  }
+  document.addEventListener("click", (event) => {
+    if (!menu.contains(event.target)) closeHitMenu();
+  });
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeHitMenu(); });
+  window.addEventListener("blur", closeHitMenu);
+  menu.addEventListener("click", async (event) => {
+    const button = event.target.closest ? event.target.closest("[data-hit-action]") : null;
+    if (!button) return;
+    const action = button.dataset.hitAction;
+    const hit = hits[state.selectedHit];
+    closeHitMenu();
+    if (!hit) return;
+    if (action === "insert") { insertHit(state.selectedHit); return; }
+    if (action === "copy-src") {
+      try { await navigator.clipboard.writeText(String(hit.src || "")); toast("已复制原文"); } catch (_) { toast("复制失败"); }
+      return;
+    }
+    if (action === "copy-tgt") {
+      try { await navigator.clipboard.writeText(String(hit.tgt || "")); toast("已复制译文"); } catch (_) { toast("复制失败"); }
+      return;
+    }
+    if (action === "edit") { openTermEdit(hit.tbGuid, hit.entryId, hit); return; }
+    if (action === "delete") {
+      if (!window.confirm("从术语库删除这个条目？\n\n此操作不可撤销。")) return;
+      const req = nextTermReq();
+      termDeletePending = { req };
+      try {
+        await window.serapiHost.invokeEngineApi("termDeleteReq", [req, { tbGuid: hit.tbGuid, entryId: hit.entryId }]);
+      } catch (err) {
+        termDeletePending = null;
+        toast("删除失败：" + String(err && err.message || err));
+      }
+    }
+  });
+}
+
+function caretTextNodes(el) {
+  const nodes = [];
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      const parent = node.parentElement;
+      if (parent && parent.closest(".tag-pill")) return NodeFilter.FILTER_REJECT;
+      return node.nodeValue ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+    },
+  });
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  return nodes;
+}
+
+function caretTextOffset(el) {
+  const selection = window.getSelection && window.getSelection();
+  if (!selection || !selection.rangeCount) return 0;
+  const range = selection.getRangeAt(0);
+  if (!el.contains(range.startContainer)) return 0;
+  const probe = document.createRange();
+  try {
+    probe.selectNodeContents(el);
+    probe.setEnd(range.startContainer, range.startOffset);
+    return probe.toString().length;
+  } catch (_) { return 0; }
+}
+
+function placeCaretInTarget(el, offset) {
+  if (!el) return;
+  const nodes = caretTextNodes(el);
+  let left = Math.max(0, Number(offset) || 0);
+  let node = nodes[nodes.length - 1] || null;
+  let local = node ? node.nodeValue.length : 0;
+  for (const candidate of nodes) {
+    if (left <= candidate.nodeValue.length) { node = candidate; local = left; break; }
+    left -= candidate.nodeValue.length;
+  }
+  const range = document.createRange();
+  if (node) range.setStart(node, Math.max(0, Math.min(local, node.nodeValue.length)));
+  else { range.selectNodeContents(el); range.collapse(false); }
+  range.collapse(true);
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+  el.focus();
+  markTargetLine(el.closest(".code-row"));
+  savedTargetRange = range.cloneRange();
+}
+
+function moveTargetCaret(delta) {
+  const active = targetElementOf(document.activeElement) || targetElementOf((window.getSelection() && window.getSelection().anchorNode));
+  if (!active) return false;
+  const row = active.closest(".code-row");
+  const lines = row ? Array.from(row.querySelectorAll(".target-text")) : [];
+  const index = lines.indexOf(active);
+  const offset = caretTextOffset(active);
+  const nextIndex = index + delta;
+  if (nextIndex >= 0 && nextIndex < lines.length) {
+    placeCaretInTarget(lines[nextIndex], offset);
+    return true;
+  }
+  const nextSegmentIndex = state.current + delta;
+  if (nextSegmentIndex < 0 || nextSegmentIndex >= segments.length) return false;
+  selectSegment(segments[nextSegmentIndex].no);
+  const target = document.querySelector(delta > 0 ? "#codePane .target-text" : "#codePane .code-row:last-child .target-text");
+  if (target) placeCaretInTarget(target, offset);
+  return true;
+}
+
+document.addEventListener("keydown", (event) => {
+  if (event.defaultPrevented || event.isComposing) return;
+  if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+  if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+  const target = targetElementOf(event.target);
+  if (!target) return;
+  event.preventDefault();
+  moveTargetCaret(event.key === "ArrowDown" ? 1 : -1);
+}, true);
+
 const ENGINE_AUTO_CLOSE_KEY = "serapi:engineAutoClose";
 const QUICK_TERM_KEY = "serapi:quickTermMemory";
 const UPDATE_LAST_KEY = "serapi:updateLastCheck";
@@ -2848,6 +3155,12 @@ function renderSettingsState() {
   });
   const autoClose = document.querySelector("#engineAutoClose");
   if (autoClose) autoClose.checked = engineAutoCloseEnabled();
+  const tbLangs = document.querySelector("#tbShowLanguages");
+  if (tbLangs) tbLangs.checked = !!tbDetailPrefs.languages;
+  const tbDefs = document.querySelector("#tbShowDefinitions");
+  if (tbDefs) tbDefs.checked = !!tbDetailPrefs.definitions;
+  const tbExamples = document.querySelector("#tbShowExamples");
+  if (tbExamples) tbExamples.checked = !!tbDetailPrefs.examples;
   const memory = readQuickTermMemory();
   const memoryEl = document.querySelector("#quickTermMemory");
   if (memoryEl) memoryEl.textContent = memory ? (memory.name || memory.guid).slice(0, 40) : "未记忆";
@@ -2895,6 +3208,21 @@ function initSettings() {
   document.querySelector("#engineAutoClose")?.addEventListener("change", (event) => {
     applyEngineAutoClose(!!(event.target && event.target.checked));
   });
+  const bindTbPref = (id, key) => {
+    document.querySelector(id)?.addEventListener("change", (event) => {
+      tbDetailPrefs = { ...tbDetailPrefs, [key]: !!(event.target && event.target.checked) };
+      try { localStorage.setItem(TB_DETAIL_PREFS_KEY, JSON.stringify(tbDetailPrefs)); } catch (_) {}
+      renderHitDetail();
+    });
+  };
+  document.querySelector("#qaRulesEdit")?.addEventListener("click", openQaSettings);
+  document.querySelector("#qaSettingsClose")?.addEventListener("click", closeQaSettings);
+  document.querySelector("#qaSettings")?.addEventListener("click", (event) => {
+    if (event.target === event.currentTarget) closeQaSettings();
+  });
+  bindTbPref("#tbShowLanguages", "languages");
+  bindTbPref("#tbShowDefinitions", "definitions");
+  bindTbPref("#tbShowExamples", "examples");
   document.querySelector("#quickTermClear")?.addEventListener("click", clearQuickTermMemory);
   document.querySelector("#updateCheck")?.addEventListener("click", () => runUpdateCheck(true));
   document.querySelector("#backgroundPick")?.addEventListener("click", async () => {
@@ -2925,12 +3253,25 @@ function initSettings() {
   renderSettingsState();
 }
 
-function openSettings() {
+let settingFlashTimer = null;
+function openSettings(highlightId) {
   const overlay = document.querySelector("#settings");
   if (!overlay) return;
   overlay.hidden = false;
   renderSettingsState();
   initQaSettings();
+  if (highlightId) {
+    setTimeout(() => {
+      const row = document.getElementById(highlightId);
+      if (!row) return;
+      row.scrollIntoView({ block: "center", behavior: "smooth" });
+      row.classList.remove("setting-highlight");
+      void row.offsetWidth;
+      row.classList.add("setting-highlight");
+      clearTimeout(settingFlashTimer);
+      settingFlashTimer = setTimeout(() => row.classList.remove("setting-highlight"), 1400);
+    }, 30);
+  }
 }
 
 async function initWelcome(forceShow) {
@@ -3116,4 +3457,5 @@ async function bootWorkspace() {
   loadSegmentDetail(state.current);
   maybeAutoUpdateCheck();
 }
+initHitMenu();
 bootWorkspace();

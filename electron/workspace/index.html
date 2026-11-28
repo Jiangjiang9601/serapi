@@ -49,9 +49,9 @@
     </div>
     <div class="more-menu" id="moreMenu" role="menu">
       <button role="menuitem" data-action="快捷键">快捷键 <kbd>?</kbd></button>
-      <button role="menuitem" data-action="主题与背景">主题与背景</button>
-      <button role="menuitem" data-action="编辑器字号">编辑器字号</button>
-      <button role="menuitem" data-action="Tag 显示长短">Tag 显示长短</button>
+      <button role="menuitem" data-action="主题与背景" data-setting="settingTheme">主题与背景</button>
+      <button role="menuitem" data-action="编辑器字号" data-setting="settingFontSize">编辑器字号</button>
+      <button role="menuitem" data-action="Tag 显示长短" data-setting="settingTagDisplay">Tag 显示长短</button>
       <button role="menuitem" data-action="查找替换">查找替换 <kbd>Ctrl H</kbd></button>
       <button role="menuitem" data-action="检查更新">检查更新</button>
     </div>
@@ -332,10 +332,25 @@
     <div class="welcome-foot"><span class="welcome-dot"></span>本机运行 · 不保存凭证</div>
   </div>
 </div>
+<div class="settings qa-settings" id="qaSettings" hidden>
+  <div class="settings-card qa-card">
+    <div class="settings-head"><div><div class="eyebrow">Serapi</div><h1>质量检查</h1></div><button class="text-btn" id="qaSettingsClose">关闭</button></div>
+    <div class="setting-note">只提醒，不修改译文；规则修改后当前段立即重跑。后续新增规则会自动出现在这里。</div>
+    <div class="qa-toggles" id="qaRules"></div>
+    <div class="settings-foot">设置写入本地；关闭窗口即生效。</div>
+  </div>
+</div>
+<div class="hit-menu" id="hitMenu" hidden>
+  <button data-hit-action="edit">编辑术语</button>
+  <button data-hit-action="copy-src">复制原文</button>
+  <button data-hit-action="copy-tgt">复制译文</button>
+  <div class="hit-menu-sep"></div>
+  <button class="danger" data-hit-action="delete">删除术语</button>
+</div>
 <div class="settings" id="settings" hidden>
   <div class="settings-card">
     <div class="settings-head"><div><div class="eyebrow">Serapi</div><h1>设置</h1></div><button class="text-btn" id="settingsClose">关闭</button></div>
-    <div class="setting-row">
+    <div class="setting-row" id="settingTheme">
       <div><div class="setting-title">界面主题</div><div class="setting-note">工作区表面与文字明暗</div></div>
       <div class="segmented" id="outerTheme">
         <button data-outer="teal">暖青</button><button data-outer="blue">蓝色</button>
@@ -343,7 +358,7 @@
         <button data-outer="dark">深色</button>
       </div>
     </div>
-    <div class="setting-row">
+    <div class="setting-row" id="settingFontSize">
       <div><div class="setting-title">编辑器字号</div><div class="setting-note">只影响原文/译文</div></div>
       <div class="stepper"><button id="fontMinus">−</button><span id="fontValue">16</span><button id="fontPlus">＋</button></div>
     </div>
@@ -372,15 +387,23 @@
       <div><div class="setting-title">版本更新</div><div class="setting-note" id="updateState">尚未检查</div></div>
       <div class="settings-inline"><button class="ghost-btn" id="updateCheck">检查更新</button><button class="text-btn" id="updateSkip">跳过此版本</button></div>
     </div>
-    <div class="setting-row">
+    <div class="setting-row" id="settingTagDisplay">
       <div><div class="setting-title">Tag 显示</div><div class="setting-note">短显 / 长显</div></div>
       <div class="segmented" id="tagDisplay">
         <button data-tagdisplay="short">短显</button><button data-tagdisplay="long">长显</button>
       </div>
     </div>
     <div class="setting-row">
-      <div><div class="setting-title">质量检查规则</div><div class="setting-note">只提醒，不修改译文；修改后当前段立即重跑</div></div>
-      <div class="qa-toggles" id="qaRules"></div>
+      <div><div class="setting-title">术语详情</div><div class="setting-note">右侧 TB 命中说明显示范围</div></div>
+      <div class="settings-inline tb-detail-toggles">
+        <label class="settings-check"><input id="tbShowLanguages" type="checkbox">多语种</label>
+        <label class="settings-check"><input id="tbShowDefinitions" type="checkbox">定义</label>
+        <label class="settings-check"><input id="tbShowExamples" type="checkbox">例句</label>
+      </div>
+    </div>
+    <div class="setting-row" id="settingQaRules">
+      <div><div class="setting-title">质量检查规则</div><div class="setting-note" id="qaRulesSummary">数字 / Tag / 全半角 / 术语 / 行长度</div></div>
+      <div class="settings-inline"><button class="ghost-btn" id="qaRulesEdit">编辑</button></div>
     </div>
     <div class="setting-row">
       <div><div class="setting-title">窗口背景</div><div class="setting-note" id="backgroundState">未设置；建议浅色图片</div></div>
