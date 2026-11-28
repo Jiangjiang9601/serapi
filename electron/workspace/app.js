@@ -1,11 +1,11 @@
-// Serapi Web Workspace v2 — synthetic prototype data, no network.
+// Serapi Web Workspace — real Engine rows only; empty state uses welcome.
 let segments = [];
 let contextLines = [];
 let previewRows = {};
 let qaIssues = [];
 let hits = [];
 let projectInfo = {};
-let workspaceSource = "synthetic";
+let workspaceSource = "empty";
 let dataSourceAnnounced = false;
 let qaConfig = null;
 let uiConfig = { outer_theme: "teal", editor_theme: "green", editor_font_size: 16, editor_line_style: "zebra", tag_display: "long" };
@@ -101,7 +101,7 @@ function updateDataSource() {
       toast(`已加载 memoQ 实时数据：${segments.length} 段`);
     }
   } else {
-    el.textContent = "数据：演示";
+    el.textContent = "数据：未连接";
     el.classList.remove("live");
   }
 }
@@ -144,6 +144,7 @@ async function loadBuildInfo() {
 
 function applySnapshot(snapshot) {
   if (!snapshot || !Array.isArray(snapshot.segments) || !snapshot.segments.length) return false;
+  document.body.classList.remove("workspace-empty");
   segments = snapshot.segments;
   contextLines = Array.isArray(snapshot.contextLines) ? snapshot.contextLines : [];
   qaIssues = Array.isArray(snapshot.qa) ? snapshot.qa : [];
@@ -180,7 +181,7 @@ async function loadEngineSnapshot() {
   const host = window.serapiHost;
   if (!host || !host.invokeEngineApi || !host.sidecar) return false;
   // The engine page may still be loading when the workspace boots. Retry
-  // briefly before falling back to the synthetic snapshot.
+  // briefly; with no data the welcome screen takes over instead of demo rows.
   for (let attempt = 0; attempt < 4; attempt++) {
     try {
       const listed = await host.invokeEngineApi("listRows", []);
@@ -202,23 +203,11 @@ async function loadEngineSnapshot() {
   return false;
 }
 
-async function loadSyntheticSnapshot() {
-  if (!window.serapiHost || !window.serapiHost.sidecar) return false;
-  try {
-    const reply = await window.serapiHost.sidecar.call("workspace.snapshot", {});
-    if (!reply || !reply.ok || !reply.result) return false;
-    return applySnapshot(reply.result);
-  } catch (_) {
-    return false;
-  }
-}
-
 async function loadWorkspaceSnapshot() {
-  if (await loadEngineSnapshot()) return true;
-  return loadSyntheticSnapshot();
+  return loadEngineSnapshot();
 }
 
-const state = { current: 2, currentLine: 3, filter: "all", hitFilter: "all", selectedHit: 0, contextCollapsed: false };
+const state = { current: 2, currentLine: 3, filter: "all", hitFilter: "all", selectedHit: 0, contextCollapsed: false, filterText: "", filterRegex: false };
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -294,11 +283,21 @@ function autosaveNote() {
 
 
 function visibleSegments() {
-  if (state.filter === "all") return segments;
-  if (state.filter === "attention") return segments.filter((s) => s.qa > 0);
-  if (state.filter === "review") return segments.filter((s) => ["reviewer1", "reviewer2"].includes(s.status));
-  if (state.filter === "done") return segments.filter((s) => ["confirmed", "reviewer1", "reviewer2"].includes(s.status));
-  return segments;
+  let rows = segments;
+  if (state.filter === "attention") rows = rows.filter((s) => s.qa > 0);
+  else if (state.filter === "review") rows = rows.filter((s) => ["reviewer1", "reviewer2"].includes(s.status));
+  else if (state.filter === "done") rows = rows.filter((s) => ["confirmed", "reviewer1", "reviewer2"].includes(s.status));
+  const query = String(state.filterText || "").trim();
+  if (query) {
+    try {
+      const re = state.filterRegex ? new RegExp(query, "i") : null;
+      rows = rows.filter((s) => {
+        const hay = String(s.src || "") + "\n" + String(s.tgt || "");
+        return re ? re.test(hay) : hay.toLowerCase().indexOf(query.toLowerCase()) >= 0;
+      });
+    } catch (_) {}
+  }
+  return rows;
 }
 
 function segTagsHtml(seg) {
@@ -368,6 +367,35 @@ function contextSpeaker(seg) {
   return String(preview.speaker || seg.speaker || "").trim();
 }
 
+function speakerTranslations(seg) {
+  const speaker = contextSpeaker(seg);
+  if (!speaker) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of segments) {
+    if (Number(item.no) === Number(seg.no)) continue;
+    if (contextSpeaker(item) !== speaker) continue;
+    const target = String(item.tgt || "").trim();
+    if (!target || seen.has(target)) continue;
+    seen.add(target);
+    out.push({ no: item.no, target, source: String(item.src || "") });
+    if (out.length >= 8) break;
+  }
+  return out;
+}
+
+function renderSpeakerTranslations(seg) {
+  const box = document.querySelector("#ctxSpeakerTm");
+  const list = document.querySelector("#ctxTmList");
+  const count = document.querySelector("#ctxTmCount");
+  if (!box || !list || !count) return;
+  const entries = speakerTranslations(seg);
+  if (!entries.length) { box.hidden = true; return; }
+  box.hidden = false;
+  count.textContent = entries.length + " 条";
+  list.innerHTML = entries.map((entry) => `<button class="ctx-tm" data-no="${entry.no}" title="${esc(entry.source)}">${esc(entry.target)}<small>行 ${entry.no}</small></button>`).join("");
+}
+
 function renderContext() {
   const seg = segments[state.current];
   if (!seg) return;
@@ -416,6 +444,7 @@ function renderContext() {
     </div>`;
   }).join("");
   $("#contextPanel").hidden = cards.length === 0;
+  renderSpeakerTranslations(seg);
 }
 
 function tokensToRuns(tokens) {
@@ -674,6 +703,12 @@ function codeRows(seg, qaLine = -1) {
   }
   return rows.join("");
 }
+
+document.addEventListener("click", (event) => {
+  const chip = event.target && event.target.closest ? event.target.closest("#ctxTmList .ctx-tm") : null;
+  if (!chip) return;
+  selectSegment(Number(chip.dataset.no));
+});
 
 function renderEditor(seg) {
   $("#editorRow").textContent = "第 " + seg.no + " 段";
@@ -1126,6 +1161,45 @@ async function lookupSelectedWord(word) {
     document.querySelector("#dictSection .dict-source").textContent = hit.name || "词典";
     section.hidden = false;
   } catch (_) {}
+}
+
+async function rejectCurrentSegment() {
+  if (workspaceSource !== "engine-listRows") return;
+  const host = window.serapiHost;
+  const seg = segments[state.current];
+  if (!host || !seg) return;
+  await saveCurrentSegment(false);
+  try {
+    const rejected = await host.invokeEngineApi("rejectSegment", [seg.no]);
+    if (!rejected || !rejected.ok || !rejected.value || !rejected.value.ok) {
+      toast("拒绝失败：" + ((rejected && (rejected.value && rejected.value.err || rejected.error)) || "unknown"));
+      return;
+    }
+    pendingRowStatus.set(String(seg.key), { status: "rejected", until: Date.now() + 8000 });
+    seg.status = "rejected";
+    renderSegmentList();
+    renderEditor(seg);
+    $("#statusNote").textContent = `第 ${seg.no} 段 · 已拒绝`;
+    toast("已拒绝当前段");
+  } catch (err) {
+    toast("拒绝失败：" + String(err && err.message || err));
+  }
+}
+
+function copySourceToTarget() {
+  const seg = segments[state.current];
+  if (!seg) return;
+  const sourceLines = Array.isArray(seg.srcLines) && seg.srcLines.length ? seg.srcLines : [String(seg.src || "")];
+  seg.tgtLines = sourceLines.map((line) => String(line || ""));
+  seg.tgt = seg.tgtLines.join(" ");
+  seg.tgtRuns = seg.tgtLines.map((line) => [{ t: "text", v: line }]);
+  seg._dirty = true;
+  pendingRowStatus.delete(String(seg.key));
+  renderEditor(seg);
+  const target = document.querySelector("#codePane .target-text");
+  if (target) target.focus();
+  $("#statusNote").textContent = "已把原文复制到译文，尚未保存";
+  toast("已复制原文，Ctrl+S 保存");
 }
 
 async function saveCurrentSegment(confirm) {
@@ -1832,6 +1906,25 @@ $$("#filters .filter").forEach((btn) => btn.addEventListener("click", () => {
   $$("#filters .filter").forEach((b) => b.classList.toggle("active", b === btn));
   state.filter = btn.dataset.filter; renderSegmentList();
 }));
+const filterBar = document.querySelector("#filterBar");
+const filterText = document.querySelector("#filterText");
+const filterRegex = document.querySelector("#filterRegex");
+function toggleFilterBar(show) {
+  if (!filterBar) return;
+  const next = show === undefined ? filterBar.hidden : !!show;
+  filterBar.hidden = !next;
+  if (next && filterText) { filterText.focus(); filterText.select(); }
+}
+document.querySelector("#filterBtn")?.addEventListener("click", () => toggleFilterBar());
+filterText?.addEventListener("input", () => { state.filterText = filterText.value; renderSegmentList(); });
+filterRegex?.addEventListener("change", () => { state.filterRegex = !!filterRegex.checked; renderSegmentList(); });
+document.querySelector("#filterClear")?.addEventListener("click", () => {
+  state.filterText = ""; state.filterRegex = false;
+  if (filterText) filterText.value = "";
+  if (filterRegex) filterRegex.checked = false;
+  renderSegmentList();
+});
+
 $$("#hitFilters .mini-filter").forEach((btn) => btn.addEventListener("click", () => {
   $$("#hitFilters .mini-filter").forEach((b) => b.classList.toggle("active", b === btn));
   state.hitFilter = btn.dataset.type; renderHits();
@@ -2058,7 +2151,7 @@ function openSettings() {
   initQaSettings();
 }
 
-async function initWelcome() {
+async function initWelcome(forceShow) {
   const el = document.querySelector("#welcome");
   const host = window.serapiHost;
   if (!el) return;
@@ -2071,7 +2164,7 @@ async function initWelcome() {
   applyUiConfig(config);
   const query = new URLSearchParams(location.search);
   const force = query.has("welcome") || location.hash === "#welcome";
-  const shouldShow = !query.has("workspace") && (force || !config || !config.memoq_url);
+  const shouldShow = !query.has("workspace") && (forceShow || force || !config || !config.memoq_url);
   const input = document.querySelector("#serverInput");
   const history = document.querySelector("#serverHistory");
   if (config && config.memoq_url) input.value = config.memoq_url;
@@ -2134,10 +2227,15 @@ async function initWelcome() {
   };
   document.querySelector("#connectBtn").addEventListener("click", connect);
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") connect(); });
-  document.querySelector("#demoBtn").addEventListener("click", () => { el.hidden = true; });
 }
 
 document.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.metaKey) {
+    if (!e.target || !e.target.closest || !e.target.closest("#codePane")) return;
+    e.preventDefault();
+    rejectCurrentSegment();
+    return;
+  }
   if (e.key === "F9") {
     e.preventDefault();
     insertNextTag();
@@ -2150,6 +2248,11 @@ document.addEventListener("keydown", (e) => {
   if (e.key.toLowerCase() === "h") {
     e.preventDefault();
     openFindReplace();
+    return;
+  }
+  if (e.key.toLowerCase() === "f" && e.shiftKey) {
+    e.preventDefault();
+    toggleFilterBar();
     return;
   }
   if (e.key.toLowerCase() === "k") {
@@ -2178,7 +2281,8 @@ document.addEventListener("keydown", (e) => {
     refreshWorkspaceFromEngine();
   } else if (e.key.toLowerCase() === "s") {
     e.preventDefault();
-    saveCurrentSegment(false);
+    if (e.shiftKey) copySourceToTarget();
+    else saveCurrentSegment(false);
   } else if (e.key === "Enter") {
     e.preventDefault();
     saveCurrentSegment(true);
@@ -2188,9 +2292,10 @@ document.addEventListener("keydown", (e) => {
 if (location.hash === "#dark") document.body.classList.add("dark");
 
 async function bootWorkspace() {
+  document.body.classList.add("workspace-empty");
   await loadWorkspaceSnapshot();
   if (!segments.length) {
-    $("#segList").innerHTML = '<div class="empty-workspace">未收到工作区数据<br><span>请检查 Python sidecar</span></div>';
+    await initWelcome(true);
     return;
   }
   renderSegmentList();

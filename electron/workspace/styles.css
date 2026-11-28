@@ -687,3 +687,36 @@ body.dark { --jade: #8fd4c0; --jade-soft: rgba(143, 212, 192, .12); }
 .info-extras span { color: var(--faint); }
 .info-extras b { color: var(--body); font-weight: 500; text-align: right; }
 .context-track { height: auto; min-height: 62px; max-height: 96px; }
+
+
+.context-speaker-tm {
+  margin: 2px 10px 9px; padding: 7px 9px; border-top: 1px solid var(--line);
+  min-height: 0; overflow: hidden;
+}
+.ctx-tm-head { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; margin-bottom: 5px; }
+.ctx-tm-head b { color: var(--jade); font-size: 10px; }
+.ctx-tm-list { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+.ctx-tm {
+  flex: 0 0 auto; max-width: 190px; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--panel); color: var(--body);
+  padding: 5px 8px; font-size: 11px; text-align: left; cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ctx-tm:hover { border-color: var(--jade); color: var(--jade); background: var(--jade-soft); }
+.ctx-tm small { display: block; color: var(--faint); font-size: 9px; margin-top: 1px; }
+.context-track { max-height: 112px; }
+
+
+/* No synthetic/demo workspace underneath the welcome screen. */
+body.workspace-empty .workspace { opacity: 0; pointer-events: none; }
+body.workspace-empty .statusbar { opacity: .35; }
+
+
+.filter-bar { display: flex; align-items: center; gap: 6px; padding: 0 10px 7px; }
+.filter-bar input[type="search"] {
+  flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--panel); color: var(--ink); padding: 6px 8px; font-size: 11px; outline: none;
+}
+.filter-bar input[type="search"]:focus { border-color: var(--jade); }
+.filter-bar label { display: flex; align-items: center; gap: 3px; color: var(--muted); font: 10px var(--mono); }
+.filter-bar input[type="checkbox"] { accent-color: var(--jade); }

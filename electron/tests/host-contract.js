@@ -67,7 +67,8 @@ assert.match(workspaceJs, /config\.remember_server/, 'welcome saves the server t
 assert.match(workspaceJs, /initSettings/, 'workspace has a Web settings surface');
 assert.match(workspaceJs, /config\.update/, 'settings persist through the sidecar');
 assert.match(workspaceJs, /applyUiConfig/, 'UI preferences are applied to the workspace');
-assert.match(workspaceJs, /workspace\.snapshot/, 'workspace boots from the sidecar snapshot');
+assert.ok(!workspaceJs.includes('workspace.snapshot'), 'workspace has no synthetic snapshot fallback');
+assert.match(workspaceJs, /initWelcome/, 'empty workspace shows the connection welcome');
 assert.match(workspaceJs, /loadEngineSnapshot/, 'workspace tries real Engine rows first');
 assert.match(workspaceJs, /workspace\.normalize/, 'workspace normalizes Engine rows in the sidecar');
 assert.match(workspaceJs, /loadSegmentDetail/, 'workspace loads per-segment detail from the Engine');
