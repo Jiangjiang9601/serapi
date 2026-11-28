@@ -76,6 +76,11 @@
         tmHitsPoll: function () {
           return JSON.stringify(window.__fixtureTm || { status: 'none' });
         },
+        listTags: function (rowNo) {
+          var tag = { t: 'tag', id: '1', kind: 'empty', name: 'mq:rxt', display: 'color', tagType: 'inline',
+            attrs: { name: 'mq:rxt', type: 'inline', displayText: 'color', attributes: [] } };
+          return { ok: true, tags: [], sourceTags: Number(rowNo) === 2 ? [tag] : [] };
+        },
         segmentInfo: function (rowNo) {
           return {
             ok: true, rowNo: Number(rowNo) || 1, contextId: 'fixture-context', originalId: '',
@@ -88,8 +93,19 @@
           if (rowNo === 2) {
             return {
               ok: true, rowId: rowId, rowNo: 2, locked: false,
-              srcTokens: [{ t: 'text', v: '二番目の行です。長い段落の' }, { t: 'newline' }, { t: 'text', v: '折り返しを確認します。' }],
-              tokens: [{ t: 'text', v: '这是第二行。用于检查' }, { t: 'newline' }, { t: 'text', v: '长段落换行。' }]
+              srcTokens: [
+                { t: 'text', v: '二番目の行です。' },
+                { t: 'tag', id: '1', name: 'mq:rxt', display: { text: 'color' }, tagKind: 'empty', tagType: 'inline',
+                  attrs: { name: 'mq:rxt', type: 'inline', displayText: 'color', attributes: [] } },
+                { t: 'text', v: '長い段落の折り返しを確認します。' },
+                { t: 'newline' },
+                { t: 'text', v: '二行目です。' }
+              ],
+              tokens: [
+                { t: 'text', v: '这是第二行。用于检查' },
+                { t: 'newline' },
+                { t: 'text', v: '长段落换行。' }
+              ]
             };
           }
           return {

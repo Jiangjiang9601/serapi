@@ -287,6 +287,39 @@ def _tokens_to_lines(tokens):
     return lines or [""]
 
 
+def _tokens_to_runs(tokens):
+    """Token stream -> per-line runs for the Web capsule editor (no logging)."""
+    lines = [[]]
+    for token in tokens or []:
+        if not isinstance(token, dict):
+            continue
+        kind = token.get("t")
+        if kind == "text":
+            value = str(token.get("v") or "")
+            if not value:
+                continue
+            previous = lines[-1][-1] if lines[-1] else None
+            if previous and previous.get("t") == "text":
+                previous["v"] += value
+            else:
+                lines[-1].append({"t": "text", "v": value})
+        elif kind == "newline":
+            lines.append([])
+        elif kind == "tag":
+            display = token.get("display") or {}
+            label = ""
+            if isinstance(display, dict):
+                label = str(display.get("text") or "")
+            label = label or str(token.get("name") or "tag")
+            lines[-1].append({
+                "t": "tag",
+                "label": label,
+                "name": str(token.get("name") or (token.get("attrs") or {}).get("name") or ""),
+                "token": token,
+            })
+    return lines or [[]]
+
+
 def _workspace_normalize_segment(params):
     """Merge a raw Engine readSegment result into one workspace segment."""
     raw = (params or {}).get("segment") or {}
@@ -297,9 +330,11 @@ def _workspace_normalize_segment(params):
     tgt_tokens = raw.get("tokens")
     if isinstance(src_tokens, list):
         out["srcLines"] = _tokens_to_lines(src_tokens)
+        out["srcRuns"] = _tokens_to_runs(src_tokens)
         out["src"] = " ".join(out["srcLines"])[:240]
     if isinstance(tgt_tokens, list):
         out["tgtLines"] = _tokens_to_lines(tgt_tokens)
+        out["tgtRuns"] = _tokens_to_runs(tgt_tokens)
         out["tgt"] = " ".join(out["tgtLines"])[:240]
     if raw.get("rowId") is not None:
         out["key"] = str(raw.get("rowId"))

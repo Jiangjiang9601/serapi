@@ -534,3 +534,28 @@ body.dark .toast { background: #f1ece3; color: #171a1b; }
   .help-grid { grid-template-columns: 1fr; }
   .concordance-foot { flex-wrap: wrap; }
 }
+
+
+/* memoQ tag capsules: readable in place, intentionally not ordinary text. */
+.tag-pill {
+  display: inline-flex; align-items: center; gap: 3px;
+  margin: 0 2px; padding: 1px 6px;
+  border: 1px solid rgba(40, 92, 78, 0.22);
+  border-radius: 999px;
+  background: rgba(40, 92, 78, 0.08);
+  color: #2c6353;
+  font: 600 0.82em/1.45 var(--mono);
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+}
+.tag-pill::before {
+  content: ""; width: 5px; height: 5px; border-radius: 50%;
+  background: currentColor; opacity: 0.7;
+}
+.tag-pill.tag-newline { color: #8a6d2f; background: rgba(138, 109, 47, 0.10); border-color: rgba(138, 109, 47, 0.25); }
+.tag-pill.tag-style { color: #7a4b8c; background: rgba(122, 75, 140, 0.09); border-color: rgba(122, 75, 140, 0.22); }
+.tag-pill.tag-bold { font-weight: 800; }
+.tag-pill.tag-italic { font-style: italic; }
+.tag-pill.tag-underline { text-decoration: underline; }
+body.dark .tag-pill { color: #9fd7c4; background: rgba(120, 200, 170, 0.10); border-color: rgba(120, 200, 170, 0.22); }

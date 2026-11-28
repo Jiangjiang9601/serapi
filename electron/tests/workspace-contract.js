@@ -10,6 +10,9 @@ const allow = JSON.parse(fs.readFileSync(path.join(root, 'engine-api-allowlist.j
 assert.ok(app.includes('function insertHit('), 'hit insertion wired');
 assert.ok(app.includes('function openConcordance('), 'concordance overlay wired');
 assert.ok(app.includes('function restoreDraft('), 'local draft restore wired');
+assert.ok(app.includes('function insertNextTag('), 'F9 tag insert wired');
+assert.ok(app.includes('function renderTagPill('), 'tag capsule rendering wired');
+assert.ok(app.includes('function buildTargetTokensFromDom('), 'tag-preserving write path wired');
 assert.ok(app.includes('pendingRowStatus'), 'confirm status guard present');
 assert.ok(app.includes('row-action-result'), 'native row status events handled');
 assert.ok(app.includes('function lookupCurrentWord('), 'Ctrl+D lookup wired');

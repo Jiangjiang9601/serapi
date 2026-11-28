@@ -144,11 +144,12 @@ function draftLinesFromDom() {
     .map((el) => String(el.textContent || ""));
 }
 
-function saveDraft(seg, lines) {
+function saveDraft(seg, lines, tokens) {
   if (!seg || !Array.isArray(lines)) return;
   try {
     localStorage.setItem(draftKey(seg), JSON.stringify({
-      lines, srcLen: String(seg.src || "").length, at: Date.now(),
+      lines, tokens: Array.isArray(tokens) ? tokens : null,
+      srcLen: String(seg.src || "").length, at: Date.now(),
     }));
   } catch (_) {}
 }
@@ -159,7 +160,7 @@ function saveDraftSoon(seg) {
   if (note) note.textContent = "草稿保存中…";
   clearTimeout(draftTimers.get(seg.key));
   draftTimers.set(seg.key, setTimeout(() => {
-    saveDraft(seg, draftLinesFromDom());
+    saveDraft(seg, draftLinesFromDom(), buildTargetTokensFromDom());
     if (note) note.textContent = "草稿已保存";
   }, 280));
 }
@@ -176,6 +177,7 @@ function restoreDraft(seg) {
     if (joined === String(seg.tgt || "")) return false;
     seg.tgtLines = data.lines.slice();
     seg.tgt = joined;
+    if (Array.isArray(data.tokens)) seg.tgtRuns = tokensToRuns(data.tokens);
     seg._draftRestored = true;
     return true;
   } catch (_) { return false; }
@@ -224,21 +226,177 @@ function renderContext() {
     <div class="ctx-src">${esc(text)}</div></div>`).join("");
 }
 
+function tokensToRuns(tokens) {
+  const lines = [[]];
+  for (const token of tokens || []) {
+    if (!token || typeof token !== "object") continue;
+    if (token.t === "newline") { lines.push([]); continue; }
+    if (token.t === "text") {
+      const v = String(token.v || "");
+      if (!v) continue;
+      const last = lines[lines.length - 1][lines[lines.length - 1].length - 1];
+      if (last && last.t === "text") last.v += v;
+      else lines[lines.length - 1].push({ t: "text", v });
+    } else if (token.t === "tag") {
+      const display = token.display || {};
+      const label = String((display && display.text) || token.label || token.name || "tag");
+      lines[lines.length - 1].push({
+        t: "tag", label, name: String(token.name || ""), token,
+      });
+    }
+  }
+  return lines.length ? lines : [[]];
+}
+
+function runsFor(seg, side) {
+  const runs = side === "src" ? seg.srcRuns : seg.tgtRuns;
+  if (Array.isArray(runs)) return runs;
+  const lines = side === "src" ? (seg.srcLines || []) : (seg.tgtLines || []);
+  return lines.map((line) => (line ? [{ t: "text", v: String(line) }] : []));
+}
+
+function tagPillClass(run) {
+  const name = String(run && run.name || "").toLowerCase();
+  if (name.indexOf("mq:ch") >= 0 || name.indexOf("br") >= 0) return "tag-newline";
+  if (/rxt|rtx|color|colour|clr/.test(name)) return "tag-style";
+  if (/b|bold/.test(name)) return "tag-bold";
+  if (/i|italic/.test(name)) return "tag-italic";
+  if (/u|underline/.test(name)) return "tag-underline";
+  return "tag-default";
+}
+
+function renderTagPill(run) {
+  const token = JSON.stringify(run.token || { t: "tag", name: run.name || "", display: { text: run.label || "" } });
+  return `<span class="tag-pill ${tagPillClass(run)}" contenteditable="false" title="${esc(run.name || "tag")}" data-token="${esc(token)}">${esc(run.label || run.name || "tag")}</span>`;
+}
+
+function renderRuns(lineRuns) {
+  if (!Array.isArray(lineRuns)) return "";
+  return lineRuns.map((run) => run.t === "tag" ? renderTagPill(run) : esc(run.v || "")).join("");
+}
+
+function targetLineTokens(lineEl) {
+  const tokens = [];
+  const pushText = (value) => {
+    if (!value) return;
+    const last = tokens[tokens.length - 1];
+    if (last && last.t === "text") last.v += value;
+    else tokens.push({ t: "text", v: value });
+  };
+  const walk = (node) => {
+    if (node.nodeType === 3) { pushText(node.nodeValue); return; }
+    if (node.nodeType !== 1) return;
+    if (node.classList && node.classList.contains("tag-pill")) {
+      try {
+        const token = JSON.parse(node.getAttribute("data-token") || "{}");
+        if (token && token.t === "tag") tokens.push(token);
+      } catch (_) {}
+      return;
+    }
+    for (const child of node.childNodes) walk(child);
+  };
+  if (lineEl) {
+    for (const child of lineEl.childNodes) walk(child);
+    // Browsers may append a trailing <br>; it is only a caret helper.
+  }
+  return tokens;
+}
+
+function buildTargetTokensFromDom() {
+  const lines = Array.from(document.querySelectorAll("#codePane .target-text"));
+  const tokens = [];
+  lines.forEach((line, i) => {
+    if (i) tokens.push({ t: "newline" });
+    tokens.push(...targetLineTokens(line));
+  });
+  return tokens;
+}
+
+function tagSignature(token) {
+  if (!token) return "";
+  if (token.t === "newline" || token.name === "mq:ch") return "newline:mq:ch";
+  const attrs = token.attrs && typeof token.attrs === "object" ? token.attrs : {};
+  const attrValues = {};
+  const rawAttrs = attrs.attributes;
+  if (Array.isArray(rawAttrs)) {
+    for (const item of rawAttrs) if (item && typeof item === "object") attrValues[String(item.name || "")] = String(item.value || "");
+  } else if (rawAttrs && typeof rawAttrs === "object") {
+    for (const key of Object.keys(rawAttrs)) {
+      const item = rawAttrs[key];
+      attrValues[key] = String(item && typeof item === "object" ? (item.value || "") : item);
+    }
+  }
+  return "sig:" + JSON.stringify({
+    name: String(attrs.name || token.name || ""),
+    type: String(attrs.type || token.tagType || ""),
+    display: String(attrs.displayText || token.display || ""),
+    attributes: attrValues,
+    kind: String(token.kind || token.tagKind || ""),
+  });
+}
+
+async function insertNextTag() {
+  const host = window.serapiHost;
+  const seg = segments[state.current];
+  if (!host || !host.invokeEngineApi || !seg) return;
+  if (workspaceSource !== "engine-listRows") { toast("当前是演示数据"); return; }
+  const reply = await host.invokeEngineApi("listTags", [seg.no]);
+  if (!reply || !reply.ok || !reply.value || !reply.value.ok) {
+    toast("无法读取 Tag：" + String((reply && (reply.error || (reply.value && reply.value.err))) || "未知错误"));
+    return;
+  }
+  const have = {};
+  for (const token of reply.value.tags || []) {
+    const sig = tagSignature(token);
+    have[sig] = (have[sig] || 0) + 1;
+  }
+  let missing = null;
+  let remaining = 0;
+  for (const token of reply.value.sourceTags || []) {
+    const sig = tagSignature(token);
+    if (sig === "newline:mq:ch") continue;
+    if (have[sig] > 0) { have[sig] -= 1; continue; }
+    if (!missing) missing = token;
+    remaining += 1;
+  }
+  if (!missing) { toast("没有缺少的 Tag"); return; }
+  const converted = { ...missing, t: "tag", tagKind: missing.kind || missing.tagKind || "empty" };
+  const display = missing.display || (missing.attrs && missing.attrs.displayText) || missing.name || "tag";
+  const run = { t: "tag", label: String(display), name: String(missing.name || ""), token: converted };
+  const html = renderTagPill(run);
+  const target = activeTargetText();
+  if (!target) { toast("请先点进译文行"); return; }
+  target.focus();
+  const sel = window.getSelection();
+  if (sel && sel.rangeCount && target.contains(sel.anchorNode)) {
+    document.execCommand("insertHTML", false, html);
+  } else {
+    target.insertAdjacentHTML("beforeend", html);
+  }
+  seg.tgtLines = draftLinesFromDom();
+  seg.tgt = seg.tgtLines.join(" ");
+  seg.tgtRuns = tokensToRuns(buildTargetTokensFromDom());
+  seg._dirty = true;
+  saveDraftSoon(seg);
+  $("#statusNote").textContent = `已插入 Tag · 还剩 ${Math.max(0, remaining - 1)} 个`;
+  if (autosaveNote()) autosaveNote().textContent = "草稿保存中…";
+}
+
 function codeRows(seg, qaLine = -1) {
-  const count = Math.max(seg.srcLines.length, seg.tgtLines.length);
+  const count = Math.max(seg.srcLines.length, seg.tgtLines.length, runsFor(seg, "src").length, runsFor(seg, "tgt").length);
   const rows = [];
   for (let i = 0; i < count; i++) {
     const classes = ["code-row"];
     if (i === state.currentLine) classes.push("current");
     if (i === qaLine) classes.push("qa-row");
-    const src = seg.srcLines[i] === undefined ? "" : seg.srcLines[i];
-    const tgt = seg.tgtLines[i] === undefined ? "" : seg.tgtLines[i];
+    const srcRuns = runsFor(seg, "src")[i] || [];
+    const tgtRuns = runsFor(seg, "tgt")[i] || [];
     rows.push(`<div class="${classes.join(" ")}" data-line="${i}">
       <div class="line-no">${String(i + 1).padStart(2, "0")}</div>
-      <div class="line-text source-text">${esc(src)}</div>
+      <div class="line-text source-text">${renderRuns(srcRuns)}</div>
       <div class="row-divider"></div>
       <div class="line-no">${String(i + 1).padStart(2, "0")}</div>
-      <div class="line-text target-text" contenteditable="true" spellcheck="false">${esc(tgt)}</div>
+      <div class="line-text target-text" contenteditable="true" spellcheck="false">${renderRuns(tgtRuns)}</div>
     </div>`);
   }
   return rows.join("");
@@ -255,7 +413,7 @@ function renderEditor(seg) {
   if (qaLine) {
     const row = $("#codePane").querySelector(`.code-row[data-line="${qaLine.line}"]`);
     const text = row && row.querySelector(".target-text");
-    if (text && text.textContent.includes(qaLine.match)) {
+    if (text && !text.querySelector(".tag-pill") && text.textContent.includes(qaLine.match)) {
       text.innerHTML = esc(text.textContent).replace(qaLine.match, `<span class="qa-mark">${qaLine.match}</span>`);
     }
   }
@@ -543,17 +701,10 @@ async function saveCurrentSegment(confirm) {
   const host = window.serapiHost;
   const seg = segments[state.current];
   if (!host || !seg || !seg.key) return;
-  if (seg._hasTags) {
-    toast("该段含 memoQ tag，暂不支持从 Web 编辑器写回");
-    return;
-  }
   const targetEls = Array.from(document.querySelectorAll("#codePane .target-text"));
   const tgtLines = targetEls.map((el) => String(el.textContent || ""));
-  const tokens = [];
-  tgtLines.forEach((line, i) => {
-    if (i) tokens.push({ t: "newline" });
-    if (line) tokens.push({ t: "text", v: line });
-  });
+  const tokens = buildTargetTokensFromDom();
+  if (!tokens.length) tokens.push({ t: "text", v: "" });
   try {
     const stateReply = await host.invokeEngineApi("editorState", []);
     const flags = (stateReply && stateReply.ok && stateReply.value) || {};
@@ -591,6 +742,8 @@ async function saveCurrentSegment(confirm) {
     }
     seg.tgtLines = tgtLines;
     seg.tgt = tgtLines.join(" ");
+    seg.tgtRuns = tokensToRuns(tokens);
+    seg._hasTags = tokens.some((token) => token && token.t === "tag");
     seg.status = confirm ? "confirmed" : "edited";
     seg._dirty = false;
     seg._detailLoaded = false;
@@ -971,7 +1124,7 @@ async function loadSegmentDetail(index) {
 function selectSegment(no) {
   const idx = segments.findIndex((s) => s.no === no); if (idx < 0) return;
   const previous = segments[state.current];
-  if (previous && previous._dirty) saveDraft(previous, draftLinesFromDom());
+  if (previous && previous._dirty) saveDraft(previous, draftLinesFromDom(), buildTargetTokensFromDom());
   state.current = idx;
   renderSegmentList(); renderContext(); renderEditor(segments[idx]);
   $("#statusNote").textContent = `第 ${segments[idx].no} 段 · ${statusLabels[segments[idx].status]}`;
@@ -1254,6 +1407,11 @@ async function initWelcome() {
 }
 
 document.addEventListener("keydown", (e) => {
+  if (e.key === "F9") {
+    e.preventDefault();
+    insertNextTag();
+    return;
+  }
   const ctrl = e.ctrlKey || e.metaKey;
   if (!ctrl) return;
   const targetTag = String((e.target && e.target.tagName) || "").toLowerCase();
