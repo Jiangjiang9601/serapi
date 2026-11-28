@@ -1290,6 +1290,8 @@ let engineRefreshTries = 0;
 let engineRefreshInFlight = false;
 let engineRefreshQuietUntil = 0;
 const pendingRowStatus = new Map();
+const STATUS_RANK = { untranslated: 0, draft: 0, edited: 1, rejected: 1, confirmed: 2, reviewer1: 3, reviewer2: 4 };
+function statusRank(status) { return STATUS_RANK[String(status || "")] ?? 0; }
 
 function scheduleEngineRefresh(delay = 700) {
   clearTimeout(engineRefreshTimer);
@@ -1318,8 +1320,13 @@ async function refreshWorkspaceFromEngine() {
         for (const seg of segments) {
           const pending = pendingRowStatus.get(String(seg.key));
           if (!pending) continue;
-          if (Date.now() >= pending.until) { pendingRowStatus.delete(String(seg.key)); continue; }
-          if (["draft", "untranslated", "edited"].includes(seg.status)) seg.status = pending.status;
+          if (statusRank(seg.status) < statusRank(pending.status)) {
+            // A list snapshot older than the last native action must not pull the
+            // row status backwards (the "confirmed then draft" jitter).
+            seg.status = pending.status;
+          } else {
+            pendingRowStatus.delete(String(seg.key));
+          }
         }
         if (preservedKey) {
           const idx = segments.findIndex((seg) => seg.key === preservedKey);
@@ -1394,7 +1401,6 @@ function initEngineEvents() {
       const rowNo = Number(d.rowNo);
       const seg = segments.find((s2) => Number(s2.no) === rowNo);
       if (!seg) return;
-      pendingRowStatus.delete(String(seg.key));
       if (d.ok) {
         const raw = String(d.mappedStatus || d.status || "").toLowerCase();
         const mapped = d.mappedStatus
@@ -1403,12 +1409,14 @@ function initEngineEvents() {
             : /confirm/.test(raw) ? "confirmed" : "edited");
         seg.status = mapped;
         seg._hasUnsaved = false;
+        pendingRowStatus.set(String(seg.key), { status: mapped, until: Number.MAX_SAFE_INTEGER });
         clearDraft(seg);
         renderSegmentList();
         if (segments[state.current] === seg) renderEditor(seg);
         $("#statusNote").textContent = `第 ${seg.no} 段 · ${statusLabels[mapped] || mapped}`;
         toast(`第 ${seg.no} 段 · ${statusLabels[mapped] || mapped}`);
       } else {
+        pendingRowStatus.delete(String(seg.key));
         seg.status = "edited";
         renderSegmentList();
         if (segments[state.current] === seg) renderEditor(seg);
