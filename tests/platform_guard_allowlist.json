@@ -1,0 +1,17 @@
+{
+  "note": "已知且暂时接受的平台欠账。只允许存量：max 是当前出现次数，任何新增都会让 tests/test_platform_guards.py 失败。条目消失即视为已修复，把条目删掉即可（缩小 max 永远不会失败）。",
+  "entries": [
+    {
+      "file": "electron/main.js",
+      "rule": "EXECPATH_DERIVED_DIR",
+      "max": 2,
+      "reason": "Windows ACL 受限时 session 目录 / cookie 快照必须落在 exe 旁才能写；macOS 侧同一个写法会写进 Serapi.app/Contents/MacOS 内部（破坏签名、升级即丢登录态）。见 docs/REVIEW_PR-1.md M1，待 macOS 分支改造时迁移到 userData。"
+    },
+    {
+      "file": "electron/main.js",
+      "rule": "WINDOWS_PIPE_PATH",
+      "max": 1,
+      "reason": "单实例仲裁的 Windows 命名管道。POSIX 下该字符串会被当普通路径处理：cwd 可写就留下一个 socket 文件，不可写则 bind 失败后静默放弃仲裁。见 docs/REVIEW_PR-1.md M4，应改成按平台取 os.tmpdir() 下的 socket。"
+    }
+  ]
+}

@@ -21,6 +21,7 @@
 ## 2. 三层防线（质量门禁，按顺序执行）
 
 - [ ] **L0 离线测试**：每次提交前本地跑全量测试；只回报失败用例，不粘贴全量输出
+  - 其中包含两个静态守卫：`test_platform_guards.py`（平台写法 + 契约命名/顺序）、`test_process_guards.py`（BUGS 账本），两者都是秒级纯扫描
 - [ ] **L1 打包自检**：提交前通过静态资源清单检查（新增 JS/CSS/资源必须同步打包清单，清单测试不过不许推）
 - [ ] **L2 真机冒烟**：打 tag 前，在**打包好的安装包**（非源码目录）上验证本次改动面；patch 不强制跑完全部 N1–N24，但未覆盖项必须写入 `SMOKE_RESULTS.md` 和 Release notes。minor/major 仍要求 N1–N24 全过。
 
@@ -56,6 +57,28 @@
 - [ ] patch 未跑全量冒烟时，Release notes 必须明列未覆盖项
 - [ ] 不日内连发版本：每次发布 = CI + 文档 + 潜在热修的一整条 token 链，取消发布就是省钱
 
+## 7. 跨平台纪律（2026-11-29 起）
+
+背景：唯一的验收机是 Windows，贡献者可能在 macOS/Linux 上开发。
+
+- [ ] **平台分支必须可离线判定**：路径拼接、文件名、命令行参数、默认值、`if (platform === …)` 选分支——只要「输入是参数、输出是值」，就抽成不 `require('electron')` 的纯函数模块（范式：PR #1 的 `electron/platform-paths.js` 思路），并配一个能 `node` 直跑的断言文件
+- [ ] **不适用**：Electron/Qt API 调用、渲染、系统对话框、签名、打包动作一律留在原地，由真机冒烟守；不要为了统一而给 `app.dock.hide()` 之类包壳
+- [ ] **例外**：确实抽不动的平台分支，在 PR 里标 `待真机验证` 并加 `docs/SMOKE.md` 条目（规则 3 的精神）
+- [ ] **守卫本身不许只在某一个平台成立**：`fs.statSync().mode`、执行位、`iconutil` 之类 POSIX-only 判定必须 `process.platform` 门控，Windows 侧改断言 shebang / 文件存在
+- [ ] 自动校验：`python tests/test_platform_guards.py`（已进 L0）。已知存量欠账登记在 `tests/platform_guard_allowlist.json`，按最大出现次数登记，只减不增
+- [ ] 契约测试统一 `<name>-contract.js` + `<NAME>_CONTRACT: PASS`，`electron/package.json` 的 `test` 必须按 host → platform → sidecar → workspace → packaging 列全（同一脚本校验）
+
+**理由**：`main.js` 依赖 `electron`，离线跑不起来；平台逻辑写在里面就永远进不了 L0，只能靠真机。抽出来之后，mac 的「判定」在 Windows 上也能回归，真机只管「行为」——后者本来就只有 mac 能验，前者不是。
+
+## 8. 文档与账本纪律（2026-11-29 起）
+
+- [ ] **PR 必须写分叉点**：`.github/pull_request_template.md` 要求填「分叉点 commit / base tip / 落后提交数」；落后 >10 个提交先 rebase 再请求 review
+- [ ] **账本有守卫**：`python tests/test_process_guards.py`（已进 L0）。HEAD 提交含修复词 + 改到宿主/桥接代码 + 没改 `docs/BUGS.md` → 失败；本机无 git 时打印 SKIP，不阻塞
+- [ ] **冒烟结果只有两种**：`☑ 通过` / `☐ 未验证`。环境没触发（未打 quarantine、没有第二实例、没有真实服务器）一律算 `☐`，备注里写清为什么没触发
+- [ ] **文档里的命令必须整段可复制**：生成、打包、图标、导出这类步骤要给成「复制 → 粘贴 → 成功」的完整脚本；跨平台不可执行的（`iconutil`、`sips`）单独放 `scripts/` 并标注平台，禁止只写散文步骤
+
+**理由**：不可执行的生成流程 = 下一次一定有人手搓第二套资产；而「☑ 但没触发」比红更危险，因为它把「没测到」记成了「测过了」，直接掏空三层防线。
+
 ---
 
 ## 附：`docs/BUGS.md` 账本格式
@@ -68,3 +91,11 @@
 | proofread 误映射为已编辑 | API 语义 | tests/fixtures/api/rows_confirm.json + 冒烟 N-x |
 | Ctrl+Enter 闪退 | 集成崩溃 | SMOKE.md 步骤（真机不可离线测） |
 ```
+
+
+## 9. 人类可读 Tag 值（2026-11-29 起）
+
+- [ ] QA、段列表、语境、编辑器、术语/资产等所有面向人的 Tag 展示，必须优先使用 memoQ `displaytext` 值（如 `${Playername}`），无值再用 `#编号` 或通用“Tag”。
+- [ ] 禁止在面向人的文案里默认输出 `mq:*` 原始标签名；原始名只允许出现在内部 API、调试日志和必须匹配模式的高级规则输入中。
+- [ ] QA“缺少/多出 tag”必须带值或编号；lint 返回 `tagLabel`，UI 不得重新退化为原始名。
+- [ ] 新增 UI 表面沿用同一规则，并在 SMOKE/BUGS 留下检查项。

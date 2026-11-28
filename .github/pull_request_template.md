@@ -1,3 +1,12 @@
+## 基线与分叉点
+
+<!-- 目的：让 reviewer 一眼看出补丁是否打在最新代码上；落后 >10 个提交请先 rebase，否则补丁与语义都会失效。 -->
+
+- 分叉点 commit：`<sha>`
+- 提交时 base tip：`<sha>`
+- 落后提交数：`<git rev-list --count <base>..HEAD>`
+- [ ] 已 rebase 到最新 base（冲突重点文件已逐个复核，不只是「能 apply」）
+
 ## 变更说明
 
 <!-- 一句话说明本 PR 做了什么；如为重构，请写明“行为保持” -->
@@ -7,6 +16,7 @@
 - [ ] 新增/修改了回归测试：`tests/...`
 - [ ] 或已写入 `docs/SMOKE.md` 冒烟编号：`N...`
 - [ ] 已在 `docs/BUGS.md` 登记（如为 bug）
+- [ ] 新增的平台分支已落在可 `node` 直跑的纯函数里（`docs/AGENT_CHECKLIST.md` 第 7 节）
 
 ## 三层门禁
 

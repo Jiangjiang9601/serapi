@@ -30,6 +30,9 @@ FAST_PY = {
     "test_hit_coordinator.py",
     "test_incremental_sync.py",
     "test_overlay_coordinator.py",
+    # 静态守卫：秒级纯扫描，必须在每次提交前都跑（失败要发生在便宜的位置）。
+    "test_platform_guards.py",
+    "test_process_guards.py",
     "test_tag_display.py",
     "test_save_coordinator.py",
     "test_save_flow.py",
