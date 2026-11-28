@@ -84,3 +84,5 @@
 | ↑/↓ 在单行段会切换段 | 交互错误 | `moveTargetCaret` 只做编辑框行导航；`docs/SMOKE.md` E14 |
 
 | 浏览器用户名密码可登录，Serapi Engine 返回 400 | 兼容性/会话：Electron Chromium 124、旧 UA、旧 CSRF 缓存 | `electron/main.js` UA Chrome/158；Engine 缓存/CSRF 清理后待真机登录验证 |
+
+| Serapi 登录 400 | 兼容性/会话：旧 UA + 旧 CSRF/缓存 | 已换 Chrome/158 UA 并清理 Engine 缓存/CSRF；真机用户名密码登录成功（2026-11-29） |

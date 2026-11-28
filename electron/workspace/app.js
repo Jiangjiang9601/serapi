@@ -2315,7 +2315,19 @@ function resetTagRulesEditor() {
   toast("已恢复默认 Tag 规则");
 }
 
+function initCloseIcons() {
+  document.querySelectorAll(".overlay-head > .text-btn, .settings-head > .text-btn").forEach((button) => {
+    const id = String(button.id || "");
+    if (!/Close$/.test(id)) return;
+    button.classList.add("icon-close");
+    button.textContent = "×";
+    button.title = "关闭";
+    button.setAttribute("aria-label", "关闭");
+  });
+}
+
 function initOverlays() {
+  initCloseIcons();
   const command = document.querySelector("#commandBtn");
   if (command) command.addEventListener("click", () => openConcordance());
   document.querySelector("#concordanceClose")?.addEventListener("click", closeConcordance);
