@@ -747,6 +747,7 @@ body.workspace-empty .statusbar { opacity: .35; }
 
 
 .filter-bar { display: flex; align-items: center; gap: 6px; padding: 0 10px 7px; }
+.filter-info { margin-left: auto; color: var(--muted); font: 10px var(--mono, monospace); white-space: nowrap; }
 .filter-bar input[type="search"] {
   flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 8px;
   background: var(--panel); color: var(--ink); padding: 6px 8px; font-size: 11px; outline: none;

@@ -45,6 +45,10 @@ assert.ok(allow.methods.includes('activateRow'), 'hits activate the memoQ row fi
 assert.ok(allow.methods.includes('refreshRowCacheByRow'), 'status refresh can bypass row cache');
 assert.ok(app.includes('已确认第'), 'Ctrl+Enter confirm jumps to the next unlocked row');
 assert.ok(app.includes('hit-filter-count'), 'TM/TB/AR filter counts rendered');
+assert.ok(app.includes('function syncNativeFilterInfo'), 'native filter count refreshes the filter bar');
+assert.ok(app.includes('function refreshAfterNativeFilter'), 'native filter refreshes rows after filtering');
+assert.ok(html.includes('filterInfo'), 'filter bar has a native filter count slot');
+assert.ok(app.includes('host.projectInfo'), 'page header prefers real project metadata');
 assert.ok(app.includes('function suggestTagRuleClose'), 'tag rule editor suggests matching close tags');
 assert.ok(app.includes('function tagRuleLooksClose'), 'tag close detection understands token kinds');
 assert.ok(app.includes('function exportAssets'), 'personal assets can be exported');

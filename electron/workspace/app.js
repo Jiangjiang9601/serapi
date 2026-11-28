@@ -129,9 +129,19 @@ async function refreshPageMeta() {
     const reply = await host.invokeEngineApi("pageMeta", []);
     const meta = reply && reply.ok && reply.value && reply.value.ok ? reply.value : null;
     if (!meta) return;
-    const project = String(meta.project || "memoQ").trim() || "memoQ";
-    const file = String(meta.file || "").trim();
-    const lang = Array.isArray(meta.languages) && meta.languages.length ? String(meta.languages[0]).trim() : "";
+    let project = String(meta.project || "memoQ").trim() || "memoQ";
+    let file = String(meta.file || "").trim();
+    let lang = Array.isArray(meta.languages) && meta.languages.length ? String(meta.languages[0]).trim() : "";
+    if (host.projectInfo) {
+      try {
+        const info = await host.projectInfo();
+        if (info && info.ok) {
+          if (info.project) project = String(info.project).trim() || project;
+          if (info.file) file = String(info.file).trim() || file;
+          if (!lang && info.sourceLang && info.targetLang) lang = info.sourceLang + " → " + info.targetLang;
+        }
+      } catch (_) {}
+    }
     const projectEl = document.querySelector(".crumb-project");
     const fileEl = document.querySelector(".crumb-file");
     const langEl = document.querySelector(".crumb .lang");
@@ -2990,6 +3000,30 @@ const filterRegex = document.querySelector("#filterRegex");
 const filterDirection = document.querySelector("#filterDirection");
 let nativeFilterTimer = null;
 
+function setNativeFilterInfo(text) {
+  const el = document.querySelector("#filterInfo");
+  if (el) el.textContent = text || "";
+}
+
+async function syncNativeFilterInfo() {
+  const host = window.serapiHost;
+  if (!host || !host.invokeEngineApi) return;
+  try {
+    const listed = await host.invokeEngineApi("listRows", []);
+    const value = (listed && listed.value) || {};
+    const query = String(state.filterText || "").trim();
+    if (!query) { setNativeFilterInfo(""); return; }
+    const total = Number(value.total);
+    setNativeFilterInfo(`memoQ 筛选：${Number.isFinite(total) ? total.toLocaleString() : "…"} 段`);
+  } catch (_) {}
+}
+
+async function refreshAfterNativeFilter() {
+  await syncNativeFilterInfo();
+  await refreshWorkspaceFromEngine();
+  await syncNativeFilterInfo();
+}
+
 function scheduleNativeFilter() {
   clearTimeout(nativeFilterTimer);
   nativeFilterTimer = setTimeout(async () => {
@@ -3000,6 +3034,8 @@ function scheduleNativeFilter() {
     try {
       if (!query) {
         await host.invokeEngineApi("clearFilterReq", []);
+        setNativeFilterInfo("");
+        setTimeout(() => { refreshAfterNativeFilter().catch(() => {}); }, 500);
         return;
       }
       const reply = await host.invokeEngineApi("filterReq", [
@@ -3009,6 +3045,7 @@ function scheduleNativeFilter() {
         !!state.filterRegex,
       ]);
       if (!reply || !reply.ok) toast("memoQ 过滤失败：" + String(reply && (reply.error || reply.value && reply.value.err) || "unknown"));
+      setTimeout(() => { refreshAfterNativeFilter().catch(() => {}); }, 700);
     } catch (err) {
       toast("memoQ 过滤失败：" + String(err && err.message || err));
     }
