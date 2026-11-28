@@ -97,7 +97,7 @@
         </div>
         <div class="editor-foot">
           <span><kbd>Ctrl</kbd><kbd>↵</kbd> 确认</span><span><kbd>Ctrl</kbd><kbd>S</kbd> 保存</span>
-          <span class="spacer"></span><span class="autosave"><i></i>草稿已保存</span>
+          <span class="spacer"></span><span class="autosave"><i></i><span id="autosaveNote">草稿已保存</span></span>
         </div>
       </section>
     </section>
@@ -143,6 +143,47 @@
     <div class="status-source" id="dataSource">数据：演示</div>
     <div class="status-prototype" id="buildInfo">Electron</div>
   </footer>
+</div>
+<div class="overlay" id="concordanceOverlay" hidden>
+  <div class="overlay-card concordance-card" role="dialog" aria-modal="true" aria-label="语词检索">
+    <div class="overlay-head">
+      <div><div class="eyebrow">语词检索</div><h2>翻译记忆里的上下文</h2></div>
+      <button class="text-btn" id="concordanceClose">关闭</button>
+    </div>
+    <div class="concordance-search">
+      <input id="concordanceQuery" type="text" autocomplete="off" spellcheck="false" placeholder="输入要检索的词或选中译文里的片段">
+      <button class="primary-btn" id="concordanceRun">检索</button>
+    </div>
+    <div class="concordance-status" id="concordanceStatus">选中一个词后按 Ctrl+K，或在这里输入。</div>
+    <div class="concordance-list" id="concordanceList" role="listbox"></div>
+    <div class="concordance-foot">
+      <span>↑↓ 选择 · Enter 插入整条 · 在译文里选中片段可只插片段</span>
+      <span class="spacer"></span>
+      <button class="ghost-btn" id="concordanceInsertFragment">插入选中片段</button>
+      <button class="primary-btn" id="concordanceInsert">插入整条</button>
+    </div>
+  </div>
+</div>
+<div class="overlay" id="helpOverlay" hidden>
+  <div class="overlay-card help-card" role="dialog" aria-modal="true" aria-label="快捷键">
+    <div class="overlay-head">
+      <div><div class="eyebrow">快捷键</div><h2>Serapi 工作区</h2></div>
+      <button class="text-btn" id="helpClose">关闭</button>
+    </div>
+    <div class="help-grid">
+      <div><b>Ctrl+K</b><span>语词检索</span></div>
+      <div><b>Ctrl+D</b><span>查当前选区/光标词</span></div>
+      <div><b>Ctrl+1…9</b><span>插入第 N 条命中</span></div>
+      <div><b>双击命中</b><span>插入该条译文</span></div>
+      <div><b>Ctrl+G</b><span>按段号跳转</span></div>
+      <div><b>Ctrl+R</b><span>刷新真实段数据</span></div>
+      <div><b>Ctrl+S</b><span>保存当前段</span></div>
+      <div><b>Ctrl+Enter</b><span>保存并确认</span></div>
+      <div><b>Ctrl+Shift+W</b><span>返回工作区/切换引擎</span></div>
+      <div><b>↑ / ↓</b><span>段列表内切换段</span></div>
+    </div>
+    <div class="overlay-foot">点击遮罩或按 Esc 关闭。</div>
+  </div>
 </div>
 <div class="welcome" id="welcome" hidden>
   <div class="welcome-glow"></div>

@@ -132,6 +132,67 @@ const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
+const DRAFT_PREFIX = "serapi:draft:";
+const draftTimers = new Map();
+
+function draftKey(seg) {
+  return DRAFT_PREFIX + String(seg.key || seg.no) + ":" + String(seg.src || "").length;
+}
+
+function draftLinesFromDom() {
+  return Array.from(document.querySelectorAll("#codePane .target-text"))
+    .map((el) => String(el.textContent || ""));
+}
+
+function saveDraft(seg, lines) {
+  if (!seg || !Array.isArray(lines)) return;
+  try {
+    localStorage.setItem(draftKey(seg), JSON.stringify({
+      lines, srcLen: String(seg.src || "").length, at: Date.now(),
+    }));
+  } catch (_) {}
+}
+
+function saveDraftSoon(seg) {
+  if (!seg) return;
+  const note = document.querySelector("#autosaveNote");
+  if (note) note.textContent = "草稿保存中…";
+  clearTimeout(draftTimers.get(seg.key));
+  draftTimers.set(seg.key, setTimeout(() => {
+    saveDraft(seg, draftLinesFromDom());
+    if (note) note.textContent = "草稿已保存";
+  }, 280));
+}
+
+function restoreDraft(seg) {
+  if (!seg) return false;
+  try {
+    const raw = localStorage.getItem(draftKey(seg));
+    if (!raw) return false;
+    const data = JSON.parse(raw);
+    if (!data || !Array.isArray(data.lines)) return false;
+    if (String(data.srcLen) !== String(String(seg.src || "").length)) return false;
+    const joined = data.lines.join(" ");
+    if (joined === String(seg.tgt || "")) return false;
+    seg.tgtLines = data.lines.slice();
+    seg.tgt = joined;
+    seg._draftRestored = true;
+    return true;
+  } catch (_) { return false; }
+}
+
+function clearDraft(seg) {
+  if (!seg) return;
+  clearTimeout(draftTimers.get(seg.key));
+  draftTimers.delete(seg.key);
+  try { localStorage.removeItem(draftKey(seg)); } catch (_) {}
+}
+
+function autosaveNote() {
+  return document.querySelector("#autosaveNote");
+}
+
+
 function visibleSegments() {
   if (state.filter === "all") return segments;
   if (state.filter === "attention") return segments.filter((s) => s.qa > 0);
@@ -202,6 +263,9 @@ function renderEditor(seg) {
     $("#statusNote").textContent = "草稿 · 有未保存修改";
     $("#targetState").textContent = "草稿";
     seg._dirty = true;
+    seg.tgtLines = draftLinesFromDom();
+    seg.tgt = seg.tgtLines.join(" ");
+    saveDraftSoon(seg);
   }));
   $$("#codePane .code-row").forEach((row) => {
     row.addEventListener("click", () => {
@@ -251,6 +315,7 @@ function renderHits() {
   $$("#hitList .hit").forEach((el) => {
     const choose = () => selectHit(Number(el.dataset.index));
     el.addEventListener("click", choose);
+    el.addEventListener("dblclick", (e) => { e.preventDefault(); insertHit(Number(el.dataset.index)); });
     el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(); } });
   });
   renderHitDetail();
@@ -267,6 +332,99 @@ function renderHitDetail() {
     <div class="detail-meta">${esc(h.meta)}</div>
     <div class="detail-segments"><div><span>原文</span><p>${esc(h.src)}</p></div><div><span>译文</span><p>${esc(h.tgt)}</p></div></div>
     <div class="detail-actions"><b>双击插入</b><span>·</span><span>Ctrl+数字快捷插入</span></div>`;
+}
+
+function activeTargetText() {
+  const active = document.activeElement;
+  if (active && active.classList && active.classList.contains("target-text")) return active;
+  return document.querySelector("#codePane .code-row.current .target-text")
+    || document.querySelector("#codePane .target-text");
+}
+
+function insertTextAtTarget(text) {
+  const el = activeTargetText();
+  if (!el) return false;
+  const seg = segments[state.current];
+  el.focus();
+  const sel = window.getSelection();
+  if (sel && sel.rangeCount && el.contains(sel.anchorNode)) {
+    document.execCommand("insertText", false, text);
+  } else {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    range.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    document.execCommand("insertText", false, text);
+  }
+  if (seg) {
+    seg.tgtLines = draftLinesFromDom();
+    seg.tgt = seg.tgtLines.join(" ");
+    seg._dirty = true;
+    saveDraftSoon(seg);
+  }
+  $("#statusNote").textContent = "草稿 · 有未保存修改";
+  $("#targetState").textContent = "草稿";
+  if (autosaveNote()) autosaveNote().textContent = "草稿保存中…";
+  return true;
+}
+
+function insertHit(index) {
+  const h = visibleHits()[index];
+  if (!h) { toast("没有可插入的命中"); return; }
+  const text = String(h.tgt || "");
+  if (!text) { toast("该命中没有译文"); return; }
+  if (!insertTextAtTarget(text)) { toast("请先点进译文行"); return; }
+  toast(`已插入 ${h.type === "TB" ? "术语" : "TM"} 命中`);
+}
+
+function currentLookupWord() {
+  const sel = window.getSelection();
+  if (sel && !sel.isCollapsed) {
+    const text = String(sel.toString() || "").trim();
+    if (text && text.length <= 40) return text;
+  }
+  const active = document.activeElement;
+  if (!active || !active.classList || !active.classList.contains("target-text")) return "";
+  if (!sel || !sel.rangeCount) return "";
+  const range = sel.getRangeAt(0).cloneRange();
+  const node = range.startContainer;
+  const offset = range.startOffset;
+  if (node.nodeType !== 3) return "";
+  const text = String(node.textContent || "");
+  const isWord = (ch) => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ーA-Za-z0-9_]/u.test(ch);
+  let start = offset;
+  let end = offset;
+  while (start > 0 && isWord(text[start - 1])) start -= 1;
+  while (end < text.length && isWord(text[end])) end += 1;
+  return text.slice(start, end).trim();
+}
+
+function lookupCurrentWord() {
+  const word = currentLookupWord();
+  if (!word) { toast("请先选中要查的词，或在译文里放置光标"); return; }
+  lookupSelectedWord(word);
+}
+
+async function openFindReplace() {
+  const host = window.serapiHost;
+  if (!host || !host.invokeEngineApi) { toast("Engine 未就绪"); return; }
+  const reply = await host.invokeEngineApi("openFindReplace", []);
+  if (reply && reply.ok) {
+    host.showEngine();
+    toast("已打开 memoQ 查找替换");
+  } else {
+    toast("查找替换不可用：" + String((reply && (reply.error || (reply.value && reply.value.err))) || "未知错误"));
+  }
+}
+
+function jumpToSegment() {
+  const last = segments.length ? segments[segments.length - 1].no : 1;
+  const value = window.prompt(`跳转到段号（1–${last}）`);
+  if (value === null) return;
+  const seg = segments.find((item) => Number(item.no) === Number(value));
+  if (!seg) { toast("没有这个段号"); return; }
+  selectSegment(seg.no);
 }
 
 function focusQA(index) {
@@ -436,6 +594,8 @@ async function saveCurrentSegment(confirm) {
     seg.status = confirm ? "confirmed" : "edited";
     seg._dirty = false;
     seg._detailLoaded = false;
+    clearDraft(seg);
+    if (autosaveNote()) autosaveNote().textContent = "草稿已保存";
     renderSegmentList();
     renderEditor(seg);
     $("#statusNote").textContent = confirm
@@ -445,6 +605,143 @@ async function saveCurrentSegment(confirm) {
   } catch (err) {
     toast("写入失败：" + String(err && err.message || err));
   }
+}
+
+const concordanceState = { req: 0, items: [], selected: 0, text: "", timer: null };
+
+function openConcordance(prefill) {
+  const overlay = document.querySelector("#concordanceOverlay");
+  const input = document.querySelector("#concordanceQuery");
+  if (!overlay || !input) return;
+  overlay.hidden = false;
+  const word = String(prefill || currentLookupWord() || "").trim();
+  if (word) input.value = word;
+  input.focus();
+  input.select();
+  if (word) runConcordance();
+}
+
+function closeConcordance() {
+  const overlay = document.querySelector("#concordanceOverlay");
+  if (overlay) overlay.hidden = true;
+}
+
+async function runConcordance() {
+  const host = window.serapiHost;
+  const input = document.querySelector("#concordanceQuery");
+  const status = document.querySelector("#concordanceStatus");
+  const text = String(input && input.value || "").trim();
+  if (!text) { if (input) input.focus(); return; }
+  if (!host || !host.invokeEngineApi) { if (status) status.textContent = "Engine 未就绪"; return; }
+  const req = ++concordanceState.req;
+  concordanceState.items = [];
+  concordanceState.selected = 0;
+  const list = document.querySelector("#concordanceList");
+  if (list) list.innerHTML = "";
+  if (status) status.textContent = "检索中…";
+  clearTimeout(concordanceState.timer);
+  concordanceState.timer = setTimeout(() => {
+    if (status && concordanceState.req === req) status.textContent = "检索超时，请重试";
+  }, 12000);
+  try {
+    const reply = await host.invokeEngineApi("concordanceReq", [req, text, "source"]);
+    if (!reply || !reply.ok) {
+      if (status) status.textContent = "检索失败：" + String((reply && reply.error) || "Engine API 不可用");
+    }
+  } catch (err) {
+    if (status) status.textContent = "检索失败：" + String(err && err.message || err).slice(0, 100);
+  }
+}
+
+function selectConcordance(index) {
+  const items = concordanceState.items;
+  if (!items.length) return;
+  concordanceState.selected = Math.max(0, Math.min(items.length - 1, index));
+  document.querySelectorAll("#concordanceList .concordance-item").forEach((el, i) => {
+    el.classList.toggle("selected", i === concordanceState.selected);
+  });
+}
+
+function renderConcordanceResults(data) {
+  clearTimeout(concordanceState.timer);
+  const list = document.querySelector("#concordanceList");
+  const status = document.querySelector("#concordanceStatus");
+  const items = Array.isArray(data && data.items) ? data.items : [];
+  concordanceState.items = items;
+  concordanceState.selected = 0;
+  if (!list) return;
+  if (status) status.textContent = `共 ${Number(data && data.total || items.length)} 条语词检索结果`;
+  if (!items.length) {
+    list.innerHTML = '<div class="rail-empty">没有匹配的翻译记忆片段</div>';
+    return;
+  }
+  list.innerHTML = items.map((item, i) => `<div class="concordance-item${i === 0 ? " selected" : ""}" data-index="${i}" role="option" tabindex="0">
+    <div class="ci-src">${esc(item.src || "")}</div>
+    <div class="ci-tgt">${esc(item.tgt || "")}</div>
+    <div class="ci-meta"><span>${esc(item.res || item.doc || "TM")}</span><span>${esc(item.time || "")}</span><span>${esc(item.project || "")}</span></div>
+  </div>`).join("");
+  list.querySelectorAll(".concordance-item").forEach((el) => {
+    el.addEventListener("click", () => selectConcordance(Number(el.dataset.index)));
+    el.addEventListener("dblclick", () => { selectConcordance(Number(el.dataset.index)); insertConcordance(false); });
+  });
+}
+
+function concordanceFragment() {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed) return "";
+  const node = sel.anchorNode;
+  const el = node && (node.nodeType === 3 ? node.parentElement : node);
+  if (!el || !el.closest || !el.closest("#concordanceList")) return "";
+  return String(sel.toString() || "").trim();
+}
+
+function insertConcordance(fragmentOnly) {
+  const item = concordanceState.items[concordanceState.selected];
+  if (!item) { toast("没有可插入的结果"); return; }
+  const fragment = concordanceFragment();
+  if (fragmentOnly && !fragment) { toast("先在检索结果里选中一个片段"); return; }
+  const text = fragment || String(item.tgt || "");
+  if (!text) { toast("该结果没有可插入译文"); return; }
+  closeConcordance();
+  if (!insertTextAtTarget(text)) { toast("请先点进译文行"); return; }
+  toast(fragment ? "已插入选中片段" : "已插入语词检索整条");
+}
+
+function initOverlays() {
+  const command = document.querySelector("#commandBtn");
+  if (command) command.addEventListener("click", () => openConcordance());
+  document.querySelector("#concordanceClose")?.addEventListener("click", closeConcordance);
+  document.querySelector("#concordanceRun")?.addEventListener("click", runConcordance);
+  document.querySelector("#concordanceInsert")?.addEventListener("click", () => insertConcordance(false));
+  document.querySelector("#concordanceInsertFragment")?.addEventListener("click", () => insertConcordance(true));
+  const input = document.querySelector("#concordanceQuery");
+  input?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); runConcordance(); }
+    if (e.key === "Escape") { e.preventDefault(); closeConcordance(); }
+  });
+  const list = document.querySelector("#concordanceList");
+  list?.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); selectConcordance(concordanceState.selected + 1); }
+    if (e.key === "ArrowUp") { e.preventDefault(); selectConcordance(concordanceState.selected - 1); }
+    if (e.key === "Enter") { e.preventDefault(); insertConcordance(false); }
+  });
+  document.querySelector("#helpClose")?.addEventListener("click", () => { document.querySelector("#helpOverlay").hidden = true; });
+  document.querySelectorAll("#concordanceOverlay, #helpOverlay").forEach((overlay) => {
+    overlay.addEventListener("click", (e) => { if (e.target === overlay) overlay.hidden = true; });
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      closeConcordance();
+      const help = document.querySelector("#helpOverlay");
+      if (help) help.hidden = true;
+    }
+    if (!e.ctrlKey && !e.metaKey && e.key === "?" &&
+        !(document.activeElement && document.activeElement.closest && document.activeElement.closest("input, textarea, [contenteditable=true]"))) {
+      e.preventDefault();
+      const help = document.querySelector("#helpOverlay");
+      if (help) help.hidden = false;
+    }
+  });
 }
 
 function initDictionarySelection() {
@@ -562,6 +859,18 @@ function initEngineEvents() {
       scheduleEngineRefresh(event.type === "bridge-ready" ? 1200 : 500);
       return;
     }
+    if (event.type === "concordance-results") {
+      if (String(event.data && event.data.req) !== String(concordanceState.req)) return;
+      renderConcordanceResults(event.data || {});
+      return;
+    }
+    if (event.type === "concordance-error") {
+      if (String(event.data && event.data.req) !== String(concordanceState.req)) return;
+      clearTimeout(concordanceState.timer);
+      const status = document.querySelector("#concordanceStatus");
+      if (status) status.textContent = "检索失败：" + String((event.data && event.data.err) || "未知错误").slice(0, 140);
+      return;
+    }
     if (event.type === "row-action-result") {
       const d = event.data || {};
       const rowNo = Number(d.rowNo);
@@ -576,6 +885,7 @@ function initEngineEvents() {
             : /confirm/.test(raw) ? "confirmed" : "edited");
         seg.status = mapped;
         seg._hasUnsaved = false;
+        clearDraft(seg);
         renderSegmentList();
         if (segments[state.current] === seg) renderEditor(seg);
         $("#statusNote").textContent = `第 ${seg.no} 段 · ${statusLabels[mapped] || mapped}`;
@@ -614,6 +924,7 @@ async function loadSegmentDetail(index) {
     const normalized = await host.sidecar.call("workspace.normalize_segment", { segment: raw.value });
     if (!normalized || !normalized.ok || !normalized.result || !normalized.result.ok) return;
     Object.assign(seg, normalized.result.segment);
+    const restoredDraft = restoreDraft(seg);
     seg._hasTags = Array.isArray(raw.value.tokens) && raw.value.tokens.some((t) => t && t.t === "tag");
     if (segments[state.current] !== seg) return;
     try {
@@ -648,6 +959,7 @@ async function loadSegmentDetail(index) {
     renderSegmentList();
     renderQA();
     renderEditor(seg);
+    if (restoredDraft) toast("已恢复本地草稿");
     loadHitsForSegment(seg, index);
     loadContextForSegment(seg, index);
     $("#statusNote").textContent = `第 ${seg.no} 段 · 已载入译文`;
@@ -658,6 +970,8 @@ async function loadSegmentDetail(index) {
 
 function selectSegment(no) {
   const idx = segments.findIndex((s) => s.no === no); if (idx < 0) return;
+  const previous = segments[state.current];
+  if (previous && previous._dirty) saveDraft(previous, draftLinesFromDom());
   state.current = idx;
   renderSegmentList(); renderContext(); renderEditor(segments[idx]);
   $("#statusNote").textContent = `第 ${segments[idx].no} 段 · ${statusLabels[segments[idx].status]}`;
@@ -690,22 +1004,26 @@ $("#moreBtn").addEventListener("click", (e) => {
 document.addEventListener("click", (e) => {
   if (!e.target.closest("#moreMenu") && !e.target.closest("#moreBtn")) $("#moreMenu").classList.remove("open");
 });
-$$("[data-action]").forEach((el) => el.addEventListener("click", () => {
-  if (el.dataset.action === "引擎" && window.serapiHost) {
+$$("[data-action]").forEach((el) => el.addEventListener("click", async () => {
+  const action = el.dataset.action;
+  if (action === "引擎" && window.serapiHost) {
     window.serapiHost.showEngine();
     toast("切换到 memoQ Engine WebView");
-  } else if (el.dataset.action === "账号" && window.serapiHost) {
+  } else if (action === "账号" && window.serapiHost) {
     const welcome = document.querySelector("#welcome");
     if (welcome) welcome.hidden = false;
-  } else if (el.dataset.action === "设置") {
+  } else if (action === "设置" || action === "主题与背景" || action === "编辑器字号" || action === "Tag 显示长短") {
     openSettings();
+  } else if (action === "快捷键") {
+    document.querySelector("#helpOverlay").hidden = false;
+  } else if (action === "查找替换") {
+    await openFindReplace();
   } else {
-    toast(`${el.dataset.action} · 原型入口`);
+    toast(`${action} · 待迁移`);
   }
   $("#moreMenu").classList.remove("open");
 }));
-$("#openDict").addEventListener("click", () => toast("打开完整词典浮层 · 原型入口"));
-$("#commandBtn").addEventListener("click", () => toast("命令面板 · 原型入口"));
+$("#openDict").addEventListener("click", () => lookupCurrentWord());
 
 function toast(text) {
   const el = $("#toast"); el.textContent = text; el.classList.add("show");
@@ -938,6 +1256,33 @@ async function initWelcome() {
 document.addEventListener("keydown", (e) => {
   const ctrl = e.ctrlKey || e.metaKey;
   if (!ctrl) return;
+  const targetTag = String((e.target && e.target.tagName) || "").toLowerCase();
+  if (targetTag === "input" || targetTag === "textarea" || targetTag === "select") return;
+  if (e.key.toLowerCase() === "h") {
+    e.preventDefault();
+    openFindReplace();
+    return;
+  }
+  if (e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    openConcordance();
+    return;
+  }
+  if (e.key.toLowerCase() === "d") {
+    e.preventDefault();
+    lookupCurrentWord();
+    return;
+  }
+  if (e.key.toLowerCase() === "g") {
+    e.preventDefault();
+    jumpToSegment();
+    return;
+  }
+  if (/^[1-9]$/.test(e.key)) {
+    e.preventDefault();
+    insertHit(Number(e.key) - 1);
+    return;
+  }
   if (e.key.toLowerCase() === "r") {
     e.preventDefault();
     refreshWorkspaceFromEngine();
@@ -967,6 +1312,7 @@ async function bootWorkspace() {
   loadBuildInfo();
   initWelcome();
   initSettings();
+  initOverlays();
   initEngineEvents();
   scheduleEngineRefresh(2500);
   pollEngineForRealRows();

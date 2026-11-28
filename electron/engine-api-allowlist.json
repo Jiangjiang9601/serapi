@@ -18,6 +18,7 @@
     "termDetailReq",
     "writeSegment",
     "confirmSegment",
-    "rejectSegment"
+    "rejectSegment",
+    "openFindReplace"
   ]
 }
