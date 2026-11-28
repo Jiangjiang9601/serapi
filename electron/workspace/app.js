@@ -708,9 +708,8 @@ async function initWelcome() {
   } catch (_) {}
   applyUiConfig(config);
   const query = new URLSearchParams(location.search);
-  if (query.has("workspace")) return;
   const force = query.has("welcome") || location.hash === "#welcome";
-  if (!force && config && config.memoq_url) return;
+  const shouldShow = !query.has("workspace") && (force || !config || !config.memoq_url);
   const input = document.querySelector("#serverInput");
   const history = document.querySelector("#serverHistory");
   if (config && config.memoq_url) input.value = config.memoq_url;
@@ -726,9 +725,11 @@ async function initWelcome() {
       btn.addEventListener("click", () => { input.value = btn.dataset.url; input.focus(); });
     });
   }
-  el.hidden = false;
-  input.focus();
-  input.select();
+  if (shouldShow) {
+    el.hidden = false;
+    input.focus();
+    input.select();
+  }
 
   const error = document.querySelector("#welcomeError");
   const connect = async () => {

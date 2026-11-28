@@ -223,6 +223,22 @@ async function captureAndQuit(target) {
         console.error('[serapi] capture write failed:', err);
       }
     }
+    if (process.env.SERAPI_CAPTURE_CONNECT_URL) {
+      try {
+        const connectUrl = JSON.stringify(String(process.env.SERAPI_CAPTURE_CONNECT_URL));
+        await workspace.webContents.executeJavaScript(`(async () => {
+          document.querySelector('[data-action="账号"]')?.click();
+          const input = document.querySelector('#serverInput');
+          if (input) input.value = ${connectUrl};
+          document.querySelector('#connectBtn')?.click();
+          return true;
+        })()`, true);
+        await new Promise((resolve) => setTimeout(resolve, 1800));
+        console.log('[serapi] capture connect fired');
+      } catch (err) {
+        console.error('[serapi] capture connect failed:', err);
+      }
+    }
     if (!captureEngine && process.env.SERAPI_CAPTURE_SETTINGS === '1') {
       try {
         await workspace.webContents.executeJavaScript(
