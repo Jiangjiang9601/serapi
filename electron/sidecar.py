@@ -52,6 +52,7 @@ def _default_config():
         "server_names": {},
         "outer_theme": "teal",
         "editor_theme": "green",
+        "tag_display": "short",
     }
 
 
@@ -105,6 +106,7 @@ def _public_config(cfg):
         "editor_theme": cfg.get("editor_theme") or "green",
         "editor_font_size": cfg.get("editor_font_size") or 16,
         "editor_line_style": cfg.get("editor_line_style") or "zebra",
+        "tag_display": cfg.get("tag_display") or "short",
     }
 
 
@@ -526,6 +528,7 @@ def _write_decide(params):
 _UI_THEMES = {"teal", "blue", "violet", "warm", "dark"}
 _EDITOR_THEMES = {"light", "sepia", "dark", "green"}
 _LINE_STYLES = {"zebra", "focus"}
+_TAG_DISPLAY = {"short", "long"}
 
 
 def _config_update(params):
@@ -546,6 +549,11 @@ def _config_update(params):
         if value not in _LINE_STYLES:
             return {"ok": False, "error": "bad-line-style"}
         cfg["editor_line_style"] = value
+    if "tag_display" in data:
+        value = str(data.get("tag_display") or "")
+        if value not in _TAG_DISPLAY:
+            return {"ok": False, "error": "bad-tag-display"}
+        cfg["tag_display"] = value
     if "editor_font_size" in data:
         try:
             size = int(data.get("editor_font_size"))

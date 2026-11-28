@@ -7,7 +7,7 @@ let projectInfo = {};
 let workspaceSource = "synthetic";
 let dataSourceAnnounced = false;
 let qaConfig = null;
-let uiConfig = { outer_theme: "teal", editor_font_size: 16, editor_line_style: "zebra" };
+let uiConfig = { outer_theme: "teal", editor_theme: "green", editor_font_size: 16, editor_line_style: "zebra", tag_display: "short" };
 
 const statusLabels = {
   confirmed: "已确认", edited: "编辑", reviewer1: "R1", reviewer2: "R2",
@@ -265,9 +265,17 @@ function tagPillClass(run) {
   return "tag-default";
 }
 
+function tagDisplayLabel(run) {
+  if (uiConfig.tag_display === "long") return run.label || run.name || "tag";
+  const token = run.token || {};
+  const id = token.id == null ? "" : String(token.id);
+  if (id) return "#" + id;
+  return String(run.name || run.label || "tag").replace(/^mq:/, "");
+}
+
 function renderTagPill(run) {
   const token = JSON.stringify(run.token || { t: "tag", name: run.name || "", display: { text: run.label || "" } });
-  return `<span class="tag-pill ${tagPillClass(run)}" contenteditable="false" title="${esc(run.name || "tag")}" data-token="${esc(token)}">${esc(run.label || run.name || "tag")}</span>`;
+  return `<span class="tag-pill ${tagPillClass(run)}" contenteditable="false" title="${esc(run.name || "tag")}" data-token="${esc(token)}">${esc(tagDisplayLabel(run))}</span>`;
 }
 
 function renderRuns(lineRuns) {
@@ -1264,21 +1272,39 @@ function applyUiConfig(config) {
   if (!config) return;
   uiConfig = {
     outer_theme: config.outer_theme || uiConfig.outer_theme,
+    editor_theme: config.editor_theme || uiConfig.editor_theme,
     editor_font_size: Number(config.editor_font_size) || uiConfig.editor_font_size,
     editor_line_style: config.editor_line_style || uiConfig.editor_line_style,
+    tag_display: config.tag_display || uiConfig.tag_display,
   };
+  document.body.classList.remove("dark", "theme-blue", "theme-violet", "theme-warm");
   document.body.classList.toggle("dark", uiConfig.outer_theme === "dark");
+  if (["blue", "violet", "warm"].includes(uiConfig.outer_theme)) {
+    document.body.classList.add("theme-" + uiConfig.outer_theme);
+  }
   document.documentElement.style.setProperty("--editor-fs", uiConfig.editor_font_size + "px");
   const body = document.querySelector(".editor-body");
   if (body) body.classList.toggle("focus-lines", uiConfig.editor_line_style === "focus");
+  const editor = document.querySelector(".editor");
+  if (editor) {
+    editor.classList.remove("editor-theme-light", "editor-theme-sepia", "editor-theme-dark", "editor-theme-green");
+    editor.classList.add("editor-theme-" + (uiConfig.editor_theme || "green"));
+  }
   renderSettingsState();
+  if (typeof segments !== "undefined" && segments.length) renderEditor(segments[state.current]);
 }
 
 function renderSettingsState() {
   const font = document.querySelector("#fontValue");
   if (font) font.textContent = String(uiConfig.editor_font_size);
   document.querySelectorAll("#outerTheme button").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.outer === (uiConfig.outer_theme === "dark" ? "dark" : "teal"));
+    btn.classList.toggle("active", btn.dataset.outer === uiConfig.outer_theme);
+  });
+  document.querySelectorAll("#editorTheme button").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.editor === uiConfig.editor_theme);
+  });
+  document.querySelectorAll("#tagDisplay button").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.tagdisplay === uiConfig.tag_display);
   });
   document.querySelectorAll("#lineStyle button").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.line === uiConfig.editor_line_style);
@@ -1307,6 +1333,12 @@ function initSettings() {
   overlay.addEventListener("click", (e) => { if (e.target === overlay) overlay.hidden = true; });
   document.querySelectorAll("#outerTheme button").forEach((btn) => {
     btn.addEventListener("click", () => saveUiConfig({ outer_theme: btn.dataset.outer }));
+  });
+  document.querySelectorAll("#editorTheme button").forEach((btn) => {
+    btn.addEventListener("click", () => saveUiConfig({ editor_theme: btn.dataset.editor }));
+  });
+  document.querySelectorAll("#tagDisplay button").forEach((btn) => {
+    btn.addEventListener("click", () => saveUiConfig({ tag_display: btn.dataset.tagdisplay }));
   });
   document.querySelectorAll("#lineStyle button").forEach((btn) => {
     btn.addEventListener("click", () => saveUiConfig({ editor_line_style: btn.dataset.line }));

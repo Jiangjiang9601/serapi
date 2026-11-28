@@ -559,3 +559,18 @@ body.dark .toast { background: #f1ece3; color: #171a1b; }
 .tag-pill.tag-italic { font-style: italic; }
 .tag-pill.tag-underline { text-decoration: underline; }
 body.dark .tag-pill { color: #9fd7c4; background: rgba(120, 200, 170, 0.10); border-color: rgba(120, 200, 170, 0.22); }
+
+
+/* Outer theme variants (accent only; layout is fixed). */
+body.theme-blue { --jade: #2563eb; --jade-soft: rgba(37, 99, 235, .10); }
+body.theme-violet { --jade: #6d28d9; --jade-soft: rgba(109, 40, 217, .10); }
+body.theme-warm { --jade: #b45309; --jade-soft: rgba(180, 83, 9, .11); }
+body.dark { --jade: #8fd4c0; --jade-soft: rgba(143, 212, 192, .12); }
+
+/* Editor color variants. */
+.editor.editor-theme-sepia .code-scroll { background: #f8efe0; }
+.editor.editor-theme-light .code-scroll { background: #fbfaf6; }
+.editor.editor-theme-green .code-scroll { background: #eef6ee; }
+.editor.editor-theme-dark .code-scroll { background: #1e2521; }
+.editor.editor-theme-dark .line-text, .editor.editor-theme-dark .line-no { color: #e8eee9; }
+.editor.editor-theme-dark .line-text.target-text { color: #f2f5f0; }

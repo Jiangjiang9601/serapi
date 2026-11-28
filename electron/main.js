@@ -123,6 +123,7 @@ function publicAppConfig(config) {
     editor_theme: config.editor_theme || 'green',
     editor_font_size: config.editor_font_size || 16,
     editor_line_style: config.editor_line_style || 'zebra',
+    tag_display: config.tag_display || 'short',
   };
 }
 
@@ -532,6 +533,12 @@ ipcMain.handle('config:update-ui', (_event, patch) => {
       return { ok: false, error: 'bad-line-style' };
     }
     config.editor_line_style = data.editor_line_style;
+  }
+  if ('tag_display' in data) {
+    if (!['short', 'long'].includes(data.tag_display)) {
+      return { ok: false, error: 'bad-tag-display' };
+    }
+    config.tag_display = data.tag_display;
   }
   if ('editor_font_size' in data) {
     const size = Number(data.editor_font_size);
