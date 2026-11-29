@@ -308,8 +308,9 @@ function publicAppConfig(config) {
     memoq_url: config.memoq_url || '',
     server_history: config.server_history || [],
     server_names: config.server_names || {},
-    outer_theme: config.outer_theme || 'teal',
-    editor_theme: config.editor_theme || 'green',
+    outer_theme: config.outer_theme || 'paper',
+    editor_theme: config.editor_theme || 'follow',
+    tag_palette: config.tag_palette || 'follow',
     editor_font_size: config.editor_font_size || 16,
     editor_line_style: config.editor_line_style || 'zebra',
     tag_display: config.tag_display || 'long',
@@ -1232,10 +1233,22 @@ ipcMain.handle('config:update-ui', (_event, patch) => {
   const data = patch && typeof patch === 'object' ? patch : {};
   const config = readAppConfig();
   if ('outer_theme' in data) {
-    if (!['teal', 'blue', 'violet', 'warm', 'dark'].includes(data.outer_theme)) {
+    if (!['paper', 'mist', 'graphite'].includes(data.outer_theme)) {
       return { ok: false, error: 'bad-outer-theme' };
     }
     config.outer_theme = data.outer_theme;
+  }
+  if ('editor_theme' in data) {
+    if (!['follow', 'paper', 'mist', 'graphite'].includes(data.editor_theme)) {
+      return { ok: false, error: 'bad-editor-theme' };
+    }
+    config.editor_theme = data.editor_theme;
+  }
+  if ('tag_palette' in data) {
+    if (!['follow', 'neutral', 'jade', 'mist', 'plum', 'sand', 'rose'].includes(data.tag_palette)) {
+      return { ok: false, error: 'bad-tag-palette' };
+    }
+    config.tag_palette = data.tag_palette;
   }
   if ('editor_line_style' in data) {
     if (!['zebra', 'focus'].includes(data.editor_line_style)) {
