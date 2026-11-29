@@ -8,7 +8,7 @@ const c = { window: null };
 c.window = c;
 vm.createContext(c);
 for (const name of ['symbols.js', 'hits.js']) {
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'app', name), 'utf8'),
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'bridge', name), 'utf8'),
     c, { filename: name });
 }
 

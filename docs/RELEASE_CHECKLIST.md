@@ -5,7 +5,7 @@
 ## 1. 代码与测试
 
 - [ ] `python tests/run_all.py --full` 全绿
-- [ ] `node --check app/bridge.js` 通过
+- [ ] `node --check bridge/bridge.js` 通过
 - [ ] 桥接选择器契约测试通过（`test_bridge_contract.js`）
 - [ ] 结构回归测试通过（`test_architecture_limits.py`）
 - [ ] 没有新增真实 URL / GUID / 正文 / 客户数据

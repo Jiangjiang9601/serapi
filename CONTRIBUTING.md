@@ -15,7 +15,7 @@
 ## 结构规则
 
 - `mainwindow.py` 只做 UI 装配与端口；新逻辑放独立模块/coordinator。
-- `bridge.js` 只做页面门面；新 REST/状态/领域逻辑放 `app/*_api.js` / `app/*_model.js`。
+- `bridge.js` 只做页面门面；新 REST/状态/领域逻辑放 `bridge/*_api.js` / `bridge/*_model.js`。
 - 新功能必须补独立测试；全量 `tests/run_all.py --full` 通过。
 - 不允许提高 `tests/test_architecture_limits.py` 的行数上限；只能在拆分后下调。
 - 页面选择器只能改 `app/page_rules.json`，并同步 fixture。

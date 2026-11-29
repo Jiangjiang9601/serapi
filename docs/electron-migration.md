@@ -164,7 +164,7 @@ Electron main
 
 - `electron-builder`（`--dir` / zip）已配置；
 - `scripts/build-sidecar.cjs` 用 PyInstaller 把 Python sidecar 打成 one-directory 目录（约 23MB，无需解压临时目录）；
-- 打包后 `resources/app` 提供 bridge 注入脚本，`resources/sidecar/serapi-sidecar.exe` 提供 Python RPC；
+- 打包后 `resources/bridge` 提供 bridge 注入脚本，`resources/sidecar/serapi-sidecar.exe` 提供 Python RPC；
 - 启动入口：`start-electron.cmd`（本机需要 `--no-sandbox`，并清掉 `ELECTRON_RUN_AS_NODE`）；
 - 已验证 `dist/win-unpacked/Serapi.exe`：
   - 能启动；

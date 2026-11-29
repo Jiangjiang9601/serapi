@@ -38,7 +38,7 @@ jobs:
             python -u $t.FullName
             if ($LASTEXITCODE -ne 0) { throw "failed: $($t.Name)" }
           }
-          node --check app/bridge.js
+          node --check bridge/bridge.js
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           foreach ($t in Get-ChildItem tests\test_*.js) {
             node $t.FullName

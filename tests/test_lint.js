@@ -7,7 +7,7 @@ const vm = require('vm');
 const c = { window: null };
 c.window = c;
 vm.createContext(c);
-vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'app', 'lint.js'), 'utf8'),
+vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'bridge', 'lint.js'), 'utf8'),
   c, { filename: 'lint.js' });
 const L = c.__mdLint;
 

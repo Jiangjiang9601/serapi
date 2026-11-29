@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const ROOT = path.join(__dirname, '..', 'app');
+const ROOT = path.join(__dirname, '..', 'bridge');
 
 function ctx(extra) {
   const c = Object.assign({

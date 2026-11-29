@@ -374,7 +374,7 @@ editor.viewport().setAutoFillBackground(False)
 ```bash
 python -m py_compile app/*.py
 for t in tests/test_*.py; do python -u "$t"; done
-node --check app/bridge.js
+node --check bridge/bridge.js
 for t in tests/test_*.js; do node "$t"; done
 ```
 

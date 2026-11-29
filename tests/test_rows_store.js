@@ -8,7 +8,7 @@ const c = { location: { pathname: '/p/docs/d' } };
 c.window = c;
 c.__md = {};
 vm.createContext(c);
-vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'app', 'rows_store.js'), 'utf8'),
+vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'bridge', 'rows_store.js'), 'utf8'),
   c, { filename: 'rows_store.js' });
 const R = c.__mdRowsStore;
 

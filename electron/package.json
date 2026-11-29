@@ -50,8 +50,8 @@
     ],
     "extraResources": [
       {
-        "from": "../app",
-        "to": "app"
+        "from": "../bridge",
+        "to": "bridge"
       },
       {
         "from": "vendor/serapi-sidecar",

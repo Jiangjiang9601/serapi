@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
-const rules = JSON.parse(fs.readFileSync(path.join(ROOT, 'app', 'page_rules.json'), 'utf8'));
+const rules = JSON.parse(fs.readFileSync(path.join(ROOT, 'bridge', 'page_rules.json'), 'utf8'));
 const neu = JSON.parse(fs.readFileSync(
   path.join(__dirname, 'fixtures', 'memoq', 'new_editor_structure.json'), 'utf8'));
 const old = JSON.parse(fs.readFileSync(

@@ -8,11 +8,15 @@
   - sidecar 只 import `serapi_shared`，PyInstaller 不再 `--add-data app`；
   - 重建后的 sidecar 包内没有 `_internal/app`、PyQt 源码或 Qt DLL，ping/version/dictionary/write 验证通过；
   - `app/` 中对应模块改为兼容 shim，PyQt6 旧 UI 仍可运行。
+- 第二阶段已完成（2026-11-29）：
+  - 页面桥接 JS、`page_rules.json`、`lint.js` 已移入 `bridge/`；
+  - Electron `APP_DIR` 与 `resources/bridge` 使用新目录，安装包不再带 `resources/app`；
+  - PyQt6 `bridge.py` 改读 `bridge/`，PyInstaller `Serapi.spec` 同步更新；
+  - 打包版实测 bridge 注入成功、workspace/sidecar 正常。
 - 剩余步骤：
-  1. 把 Electron bridge 页面 JS/page_rules/lint 从 `app/` 移到独立 `bridge/`，再把 `APP_DIR` 与 `extraResources` 切过去；
-  2. sidecar 的 dictionary 数据与 fixtures 打包路径确认不依赖 `app/`；
-  3. 移除 `extraResources ../app` 后再从主分支删除 PyQt6 UI；
-  4. 保留 `v2.0.0` tag 归档。
+  1. 删除 PyQt6 UI、`app/` 兼容 shim、`Serapi.spec` 旧打包和 PyQt6 专用测试；
+  2. 终验 `npm run dist:dir` 中不再出现 `resources/app`；
+  3. 保留 `v2.0.0` tag 归档。
 - 退役步骤：
   1. 确认 sidecar 已改为独立打包，不依赖 `../app`；
   2. 从主分支删除 PyQt6 专用 UI/运行时代码和旧 `Serapi.spec` 打包路径；

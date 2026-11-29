@@ -280,7 +280,7 @@ const TABSTRIP_HEIGHT = 36;
 const WORKSPACE_ENTRY = path.join(__dirname, 'workspace', 'index.html');
 const ENGINE_FIXTURE = path.join(__dirname, 'engine', 'fixture.html');
 const ENGINE_FIXTURE_API = path.join(__dirname, 'engine', 'fixture-api.html');
-const APP_DIR = app.isPackaged ? path.join(process.resourcesPath, 'app') : path.join(__dirname, '..', 'app');
+const APP_DIR = app.isPackaged ? path.join(process.resourcesPath, 'bridge') : path.join(__dirname, '..', 'bridge');
 const ENGINE_URL = String(process.env.SERAPI_ENGINE_URL || '').trim();
 const ENGINE_FIXTURE_MODE = process.env.SERAPI_ENGINE_FIXTURE === '1';
 const ENGINE_FIXTURE_API_MODE = process.env.SERAPI_ENGINE_FIXTURE_API === '1';

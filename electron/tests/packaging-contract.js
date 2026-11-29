@@ -43,7 +43,8 @@ for (const dep of localRequires) {
   assert.ok(files.includes(file), `packaged files must include required module ${file}`);
 }
 const resources = build.extraResources || [];
-assert.ok(resources.some((resource) => resource.to === 'app'), 'packaged app data is copied');
+assert.ok(resources.some((resource) => resource.to === 'bridge'), 'packaged bridge assets are copied');
+assert.ok(!resources.some((resource) => resource.to === 'app'), 'PyQt6 app tree is not packaged');
 assert.ok(resources.some((resource) => resource.to === 'sidecar'), 'sidecar folder is packaged');
 
 assert.ok(build.win.target.includes('portable'), 'Windows portable target remains available');

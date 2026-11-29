@@ -7,7 +7,7 @@ const vm = require('vm');
 const c = { window: null };
 c.window = c;
 vm.createContext(c);
-vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'app', 'comments.js'), 'utf8'),
+vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'bridge', 'comments.js'), 'utf8'),
   c, { filename: 'comments.js' });
 const C = c.__mdComments;
 

@@ -7,7 +7,7 @@ const vm = require('vm');
 const c = { window: null };
 c.window = c;
 vm.createContext(c);
-vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'app', 'symbols.js'), 'utf8'),
+vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'bridge', 'symbols.js'), 'utf8'),
   c, { filename: 'symbols.js' });
 const S = c.__mdSymbols;
 

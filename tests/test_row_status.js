@@ -7,7 +7,7 @@ const vm = require('vm');
 const ctx = { window: null };
 ctx.window = ctx;
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'app', 'row_status.js'), 'utf8'),
+vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'bridge', 'row_status.js'), 'utf8'),
   ctx, { filename: 'row_status.js' });
 
 const f = ctx.__mdRowStatus.fromMeta;

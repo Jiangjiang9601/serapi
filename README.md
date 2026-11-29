@@ -178,18 +178,18 @@ python tests/run_all.py --only test_seg_nav.py --only test_filter.js
 
 > 技术细节主要在开发文档中；这里保留入口，方便接手代码的人快速定位。
 
-- 页面桥接：`app/bridge.js` 与 `app/*_api.js` / `app/*_model.js`。
+- 页面桥接：`bridge/bridge.js` 与 `bridge/*_api.js` / `bridge/*_model.js`。
 - Qt 主窗口与端口：`app/mainwindow.py`、`app/qtedit.py`、`app/editor_backend.py`。
 - 保存 / 读取 / 行操作工作流：`app/save_coordinator.py`、`app/read_workflow.py`、`app/row_workflow.py`。
 - 文档统计 / 过滤 / 选择：`app/stats_filter_workflow.py`。
 - 行导航与行操作前置条件：`app/row_navigation.py`、`app/row_actions.py`。
-- 术语模型与服务：`app/terms_model.js`、`app/terms_api.js`。
+- 术语模型与服务：`bridge/terms_model.js`、`bridge/terms_api.js`。
 - 完整架构、拆分原则与模块职责见 [docs/BRIDGE_CONTRACT.md](docs/BRIDGE_CONTRACT.md) 和 [HANDOFF.md](HANDOFF.md)。
 
 ## 结构与拆分原则
 
 - `mainwindow.py` 只做 UI 装配与端口；新逻辑放独立模块/coordinator。
-- `bridge.js` 只做页面门面；新 REST/状态/领域逻辑放 `app/*_api.js` / `app/*_model.js`。
+- `bridge.js` 只做页面门面；新 REST/状态/领域逻辑放 `bridge/*_api.js` / `bridge/*_model.js`。
 - 新功能必须补独立测试；全量 `tests/run_all.py --full` 通过。
 - 不允许提高 `tests/test_architecture_limits.py` 的行数上限；只能在拆分后下调。
 - 页面选择器只能改 `app/page_rules.json`，并同步 fixture。

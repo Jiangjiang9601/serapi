@@ -5,10 +5,10 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
-const previewSrc = fs.readFileSync(path.join(ROOT, 'app', 'preview_context.js'), 'utf8');
-const segmentSrc = fs.readFileSync(path.join(ROOT, 'app', 'segment_view.js'), 'utf8');
-const segmentApiSrc = fs.readFileSync(path.join(ROOT, 'app', 'segment_api.js'), 'utf8');
-const rowsStoreSrc = fs.readFileSync(path.join(ROOT, 'app', 'rows_store.js'), 'utf8');
+const previewSrc = fs.readFileSync(path.join(ROOT, 'bridge', 'preview_context.js'), 'utf8');
+const segmentSrc = fs.readFileSync(path.join(ROOT, 'bridge', 'segment_view.js'), 'utf8');
+const segmentApiSrc = fs.readFileSync(path.join(ROOT, 'bridge', 'segment_api.js'), 'utf8');
+const rowsStoreSrc = fs.readFileSync(path.join(ROOT, 'bridge', 'rows_store.js'), 'utf8');
 
 function el(tag, options) {
   const o = options || {};
