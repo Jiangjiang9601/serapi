@@ -1,4 +1,4 @@
-﻿__pycache__/
+__pycache__/
 *.py[cod]
 .venv/
 venv/
@@ -24,6 +24,8 @@ electron/dist/
 
 # Mac dev venv (mirrors Windows .venv314 convention)
 .venv314/
+# Promo capture intermediate (regenerate with design/promo/capture.js)
+design/promo/raw/
 # Serapi user data / local smoke
 .serapi/
 .smoke-data/
