@@ -149,3 +149,5 @@
 | 设置页字数限制/对比方式找不到 | 入口埋在 Tag Profile 弹层，设置页无控件 | 分区设置页 + 项目 settings 持久化；SMOKE E53 |
 | 超限行无编辑框内提示 | 只加 `.over-limit` class，无样式和计数 | `.over-limit` 行内样式 + editorStat/editorLimitHint；SMOKE E53 |
 | TM/TB 显示顺序不可选 | 前端固定原始顺序 | `hit_order` uiConfig + 设置分段控件；SMOKE E53 |
+
+| 编辑框 Enter 只在 01 行内换行，内容不进入 02 行 | 编辑模型错误：Enter 只插入 `<br>`，未拆成新的 target line/row | `insertTargetLineBreak` 按 caret 拆行并同步 `tgtLines/tgtRuns`；`workspace-contract` 守卫；SMOKE E54 |

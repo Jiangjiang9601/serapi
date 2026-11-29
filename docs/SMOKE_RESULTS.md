@@ -278,3 +278,10 @@ memoQ WebTrans 新版术语 API 的 DELETE 端点返回 HTTP 405；Serapi UI 已
 - 字数限制：临时 20/80/2 保存成功；再临时 5/10/1 验证超限行 1 行、编辑区显示 `1 行超限`；测试后已恢复为 0/0/0；
 - TM/TB：UI 切到 TB 优先后 `uiConfig.hit_order=tb`，合成命中顺序正确；恢复到 TM；本机由 agent 启动的 sidecar 对 `~/.serapi/app.json` 写入被沙箱拒绝，配置落盘需在用户正常启动的 app 中再点一次；
 - 冒烟后应用进程存活，无闪退；项目设置已恢复，无真实正文/URL/GUID 写入仓库。
+
+
+### 2026-11-29 E54 编辑框 Enter 行拆分
+
+- 合成段 target=`ABCDEF`，在光标 3 处按 Enter；
+- 结果：`rows=2`，行号 `01/02`，target 行内容 `ABC` / `DEF`，`tgtLines=["ABC","DEF"]`，`tgtRuns` 两行；光标进入 `data-line=1`（02 行）；
+- 未出现 01 行内 `<br>`，无多余空行。

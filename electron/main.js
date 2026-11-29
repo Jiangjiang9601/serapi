@@ -1130,20 +1130,35 @@ function trayIcon() {
   // rendered from workspace/icon-a.svg, the same artwork the bundle icon and the
   // in-app brand use, so nothing here can drift into a second identity.
   // Windows keeps the original 32px tile, which matches its app icon.
+  if (process.platform === 'win32') {
+    return nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon-32.png'));
+  }
   if (process.platform !== 'darwin') {
     return nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon-32.png'));
   }
-  const trayName = process.platform === 'win32' ? 'icon-32.png' : 'tray-mac-22.png';
-  const hiName = process.platform === 'win32' ? 'icon-64.png' : 'tray-mac-44.png';
-  const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', trayName));
-  const hi = nativeImage.createFromPath(path.join(__dirname, 'assets', hiName));
+  const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray-mac-22.png'));
+  const hi = nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray-mac-44.png'));
   if (!hi.isEmpty()) icon.addRepresentation({ scaleFactor: 2, buffer: hi.toPNG() });
   return icon;
 }
 
+let trayTimer = null;
+function scheduleTray(delay = 900) {
+  if (tray) return;
+  clearTimeout(trayTimer);
+  trayTimer = setTimeout(() => {
+    if (!tray) createTray();
+  }, delay);
+}
+
 function createTray() {
   try {
+    if (tray) { try { tray.destroy(); } catch (_) {} tray = null; }
     const icon = trayIcon();
+    if (!icon || icon.isEmpty()) {
+      console.error('[serapi] tray icon is empty');
+      return;
+    }
     tray = new Tray(icon);
     tray.setToolTip('Serapi');
     tray.setContextMenu(Menu.buildFromTemplate([
@@ -1164,6 +1179,7 @@ function createTray() {
       if (win && win.isVisible() && !win.isMinimized()) win.hide();
       else showWindow();
     });
+    tray.on('double-click', showWindow);
   } catch (err) {
     console.error('[serapi] tray failed:', err);
   }
@@ -1185,13 +1201,21 @@ function createWindow() {
   createViews();
   if (ENGINE_SHOW_ON_START) setEngineVisible(true);
   win.on('close', (event) => {
-    if (!isQuitting) { event.preventDefault(); win.hide(); }
+    // Only hide to tray when a live tray icon exists; otherwise closing the
+    // window would leave the process running with no way back.
+    if (!isQuitting && tray && !tray.isDestroyed()) {
+      event.preventDefault();
+      win.hide();
+    }
   });
-  createTray();
   win.on('resize', resizeViews);
   win.webContents.on('did-finish-load', () => {});
   win.once('ready-to-show', () => {
     win.show();
+    // Windows notification-area registration is racy when done before the
+    // first window has been presented; create it after the shell has a window
+    // to associate with, and retry once if it was lost.
+    scheduleTray(900);
     const target = process.env.SERAPI_CAPTURE;
     if (target) captureAndQuit(path.resolve(target));
   });
@@ -1656,6 +1680,9 @@ app.whenReady().then(async () => {
   }
   startSidecar();
   createWindow();
+  // ready-to-show can be skipped when the window is presented by the
+  // did-finish-load fallback; make one tray attempt unconditional.
+  setTimeout(() => { if (!tray) createTray(); }, 2600);
   try {
     globalShortcut.register('CommandOrControl+Shift+W', () => {
       if (engineVisible) setEngineVisible(false);

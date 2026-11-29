@@ -915,45 +915,74 @@ function renderRuns(lineRuns) {
   }
   return out;
 }
+function focusTargetLine(lineIndex, atStart = true) {
+  const target = document.querySelector(`#codePane .code-row[data-line="${lineIndex}"] .target-text`);
+  if (!target) return;
+  target.focus();
+  const range = document.createRange();
+  if (atStart) {
+    range.setStart(target, 0);
+  } else {
+    range.selectNodeContents(target);
+    range.collapse(false);
+  }
+  range.collapse(true);
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
 function insertTargetLineBreak(target) {
   if (!target) return;
   target.focus();
+  const seg = segments[state.current];
+  const row = target.closest("#codePane .code-row");
+  if (!seg || !row) return;
+  const lineIndex = Math.max(0, Number(row.dataset.line) || 0);
   const sel = window.getSelection();
-  if (!sel) return;
-  let range = sel.rangeCount ? sel.getRangeAt(0) : null;
+  let range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
   if (!range || !target.contains(range.commonAncestorContainer)) {
     range = document.createRange();
     range.selectNodeContents(target);
     range.collapse(false);
-    sel.removeAllRanges();
-    sel.addRange(range);
   }
   try {
-    range.deleteContents();
-    const br = document.createElement("br");
-    range.insertNode(br);
-    range.setStartAfter(br);
-    range.collapse(true);
-    sel.removeAllRanges();
-    sel.addRange(range);
-    // A trailing empty line needs a caret target after the <br>.
-    if (!br.nextSibling) {
-      const tail = document.createTextNode("\u200b");
-      br.parentNode.insertBefore(tail, br.nextSibling);
-      range.setStart(tail, 1);
-      range.collapse(true);
-      sel.removeAllRanges();
-      sel.addRange(range);
-    }
+    if (!range.collapsed) range.deleteContents();
+    // Remove the old caret-helper BR; the split below creates a real new row.
+    while (target.lastChild && target.lastChild.tagName === "BR") target.removeChild(target.lastChild);
+    const after = document.createRange();
+    after.setStart(range.startContainer, range.startOffset);
+    after.setEnd(target, target.childNodes.length);
+    const fragment = after.extractContents();
+    const holder = document.createElement("div");
+    holder.appendChild(fragment);
+    const beforeText = String(target.textContent || "").replace(/\u200b/g, "");
+    const afterText = String(holder.textContent || "").replace(/\u200b/g, "");
+    const beforeTokens = targetLineTokens(target);
+    const afterTokens = targetLineTokens(holder);
+    let lineRuns = runsFor(seg, "tgt");
+    if (!Array.isArray(lineRuns) || !lineRuns.length) lineRuns = [[]];
+    lineRuns = lineRuns.slice();
+    while (lineRuns.length <= lineIndex) lineRuns.push([]);
+    lineRuns.splice(lineIndex, 1, beforeTokens, afterTokens);
+    let textLines = Array.isArray(seg.tgtLines) ? seg.tgtLines.slice() : [];
+    while (textLines.length <= lineIndex) textLines.push("");
+    textLines.splice(lineIndex, 1, beforeText, afterText);
+    seg.tgtRuns = lineRuns;
+    seg.tgtLines = textLines;
+    seg.tgt = textLines.join(" ");
+    seg._dirty = true;
+    state.currentLine = lineIndex + 1;
+    renderEditor(seg);
+    renderSegmentList();
+    saveDraftSoon(seg);
+    $("#statusNote").textContent = `第 ${seg.no} 段 · 已插入第 ${lineIndex + 2} 行`;
+    requestAnimationFrame(() => focusTargetLine(lineIndex + 1, true));
   } catch (_) {
+    // Last-resort fallback: keep the caret in the same line instead of losing it.
     try { document.execCommand("insertLineBreak"); } catch (_) {}
   }
-  const seg = segments[state.current];
-  if (!seg) return;
-  seg._dirty = true;
-  saveDraftSoon(seg);
 }
-
 function targetLineTokens(lineEl) {
   const tokens = [];
   const pushText = (value) => {
