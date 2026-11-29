@@ -367,3 +367,13 @@ memoQ WebTrans 新版术语 API 的 DELETE 端点返回 HTTP 405；Serapi UI 已
 
 - 背景按钮改为页面内文件选择 + FileReader；合成 File 事件替换背景成功，应用保持响应，无闪退；
 - 真实系统文件对话框替换和 >8MB 拒绝待真机复测。
+
+
+## 2026-11-30 2.0.1 打包版冒烟
+
+- 本地构建完成：
+  - `electron/dist/Serapi 2.0.1.exe`，118,383,759 bytes，SHA256 F1C9350CAEA68B13F0E2A9A3C3AF9A9C7E4AC0A2E911DEF9077076262CE06B98
+  - `electron/dist/Serapi-Setup-2.0.1.exe`，162,471,999 bytes，SHA256 85AA8909B82F7F70765BAFE43B959AEF2E4044A15B73BA51CBE89063E20290B4
+- 打包版启动：`win-unpacked` 正常启动，packaged sidecar 启动成功；
+- workspace 显示 2.0.1 新 UI（`bgFileInput`、`bgEditorOpacity`），host version 返回 `2.0.1`；
+- 打包版未重新做真实长文档写回；真实写回已在源码实例完成并记录于上节。

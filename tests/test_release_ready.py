@@ -71,10 +71,13 @@ assert "serapi_shared.userdata" in read(os.path.join("electron", "sidecar.py"))
 
 # 6) CI tag release builds Electron artifacts and attaches them.
 workflow = read(os.path.join(".github", "workflows", "release.yml"))
+version_match = re.search(r'APP_VERSION\s*=\s*"([^"]+)"', read(os.path.join("serapi_shared", "version.py")))
+assert version_match, "APP_VERSION missing"
+current_version = version_match.group(1)
 for token in ['"v*"', "APP_VERSION", "npm run build:sidecar", "npm run dist",
               "npm run dist:installer", "softprops/action-gh-release",
-              "electron/dist/Serapi 2.0.0.exe",
-              "electron/dist/Serapi-Setup-2.0.0.exe"]:
+              f"electron/dist/Serapi {current_version}.exe",
+              f"electron/dist/Serapi-Setup-{current_version}.exe"]:
     assert token in workflow, f"release.yml missing {token!r}"
 assert re.search(r"\$wanted\s*-ne\s*\$appVer", workflow), \
     "CI must compare tag without v with APP_VERSION"
