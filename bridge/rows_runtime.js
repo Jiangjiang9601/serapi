@@ -45,12 +45,49 @@
     function newRowsApiJump(rowNo) {
       return window.__mdRowsApi.jump(newRowsDeps(), rowNo);
     }
+    // Same jump, but resolve only after the target window has been fetched and
+    // return that window in one call. The workspace can then replace the list
+    // atomically instead of polling listRows and racing the old 100-row state.
+    function newRowsApiJumpAndWait(rowNo) {
+      return new Promise(function (resolve) {
+        var started = window.__mdRowsApi.jump(newRowsDeps(), rowNo);
+        if (!started || !started.ok) { resolve(started || { ok: false, err: '跳行未启动' }); return; }
+        var tries = 0;
+        var timer = setInterval(function () {
+          var st = newRowsApiState();
+          tries += 1;
+          if (!st.fetching && st.windowStart && st.windowEnd) {
+            clearInterval(timer);
+            var list = newRowsApiList();
+            resolve({ ok: true, rows: list.rows, total: list.total,
+                      windowStart: st.windowStart, windowEnd: st.windowEnd, target: rowNo });
+            return;
+          }
+          if (st.error) {
+            clearInterval(timer);
+            resolve({ ok: false, err: st.error });
+            return;
+          }
+          if (tries >= 80) {
+            clearInterval(timer);
+            resolve({ ok: false, err: '跳行请求超时' });
+          }
+        }, 100);
+      });
+    }
     function newRowsApiPrepend() {
       return window.__mdRowsApi.prev(newRowsDeps(), 100);
     }
     function newRowsApiList() { var f = newFilterState();
       var filteredTotal = (f.active && f.rowIds) ? f.rowIds.length : 0;
-      return window.__mdRowsStore.list(newRowsApiState(), filteredTotal, deps.rowTotal()); }
+      var st = newRowsApiState();
+      // aria-rowcount can initially report only the first rendered batch (100)
+      // and become the full document count after the grid settles. Treat the
+      // DOM total as authoritative whenever it is larger, otherwise jump/limit
+      // validation stays stuck at 100 rows on long documents.
+      var domTotal = deps.rowTotal();
+      if (!filteredTotal && domTotal && domTotal > st.total) st.total = domTotal;
+      return window.__mdRowsStore.list(st, filteredTotal, domTotal); }
     // 写回/确认后刷新单行缓存：段列表走 API 缓存，不刷新会一直显示保存前的旧译文。
     function newRefreshRowCache(rowId) {
       return window.__mdRowsApi.refresh(newRowsDeps(), rowId);
@@ -117,7 +154,7 @@
       return h;
     }
 
-    return { newRowsApiState, newRowStatusFromMeta, newRowApiEntry, newRowsDeps, newRowsApiStart, newRowsApiJump, newRowsApiPrepend, newRowsApiList, newRefreshRowCache, newRowsApiReset, newFilterState, newFilterSet, newFilterPost, newDocApiBase, newApiNamespace, newRowIdFor, newRowIdForWrite, newApiFetch, newApiHeaders };
+    return { newRowsApiState, newRowStatusFromMeta, newRowApiEntry, newRowsDeps, newRowsApiStart, newRowsApiJump, newRowsApiJumpAndWait, newRowsApiPrepend, newRowsApiList, newRefreshRowCache, newRowsApiReset, newFilterState, newFilterSet, newFilterPost, newDocApiBase, newApiNamespace, newRowIdFor, newRowIdForWrite, newApiFetch, newApiHeaders };
   }
   window.__mdRowsRuntime = { create: create };
 })();

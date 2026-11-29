@@ -18,7 +18,7 @@ let projectInfo = {};
 let workspaceSource = "empty";
 let dataSourceAnnounced = false;
 let qaConfig = null;
-let uiConfig = { outer_theme: "paper", editor_theme: "follow", tag_palette: "follow", editor_font_size: 16, editor_line_style: "zebra", tag_display: "long" };
+let uiConfig = { outer_theme: "paper", editor_theme: "follow", tag_palette: "follow", editor_font_size: 16, editor_line_style: "zebra", tag_display: "long", hit_order: "tm" };
 
 const TB_DETAIL_PREFS_KEY = "serapi:tbDetailPrefs";
 function readTbDetailPrefs() {
@@ -647,7 +647,7 @@ let segListDelegationBound = false;
 function renderSegmentList() {
   const rows = visibleSegments();
   $("#segList").innerHTML = rows.map((s) => {
-    const active = segments[state.current] && segments[state.current].no === s.no;
+    const active = segments[state.current] && Number(segments[state.current].no) === Number(s.no);
     const rate = s.rate === null ? "—" : s.rate + "%";
     const qa = s.qa ? `<span class="seg-qas">● ${s.qa}</span>` : "";
     return `<div class="seg ${active ? "active" : ""}" data-no="${s.no}" data-status="${s.status}">
@@ -1131,18 +1131,37 @@ document.addEventListener("click", (event) => {
   openTagProfileFromPill(pill);
 });
 
+function updateEditorLimitHint(seg, overLines) {
+  const el = document.querySelector("#editorLimitHint");
+  if (!el) return;
+  const limits = (typeof tagProfileSettings !== "undefined" && tagProfileSettings) ? tagProfileSettings : {};
+  const parts = [];
+  if (limits.lineLimit) parts.push(`每行≤${limits.lineLimit}`);
+  if (limits.rowLimit) parts.push(`整段≤${limits.rowLimit}`);
+  if (limits.maxLines) parts.push(`≤${limits.maxLines}行`);
+  const targetLines = (seg && seg.tgtLines ? seg.tgtLines.length : 0);
+  const targetChars = String((seg && seg.tgt) || "").length;
+  const over = overLines && overLines.size ? overLines.size : 0;
+  el.textContent = over
+    ? `本段 ${targetLines} 行/${targetChars} 字 · ${over} 行超限`
+    : (parts.length ? `本段 ${targetLines} 行/${targetChars} 字 · 限制 ${parts.join(" / ")}` : `本段 ${targetLines} 行/${targetChars} 字 · 未设限制`);
+  el.classList.toggle("over", !!over);
+}
+
 function renderEditor(seg) {
   $("#editorRow").textContent = "第 " + seg.no + " 段";
   $("#editorKey").textContent = seg.key;
   const srcChars = (seg.src || "").length;
   const tgtChars = (seg.tgt || "").length;
-  $("#editorStat").textContent = `${seg.srcLines.length} 行 · ${srcChars} / ${tgtChars} 字`;
-  $("#codePane").innerHTML = codeRows(seg, qaIssues[0] ? qaIssues[0].line : -1);
   const limitLines = new Set(qaIssues.filter((q) => q.ruleKey === "lineLength").map((q) => Number(q.line)));
+  $("#editorStat").textContent = `${seg.srcLines.length} 行 · ${srcChars} / ${tgtChars} 字`
+    + (limitLines.size ? ` · ${limitLines.size} 行超限` : "");
+  $("#codePane").innerHTML = codeRows(seg, qaIssues[0] ? qaIssues[0].line : -1);
   limitLines.forEach((line) => {
     const row = document.querySelector(`#codePane .code-row[data-line="${line}"]`);
     if (row) row.classList.add("over-limit");
   });
+  updateEditorLimitHint(seg, limitLines);
   const qaLine = qaIssues.find((q) => q.severity === "error");
   if (qaLine) {
     const row = $("#codePane").querySelector(`.code-row[data-line="${qaLine.line}"]`);
@@ -1222,7 +1241,15 @@ function renderQA() {
   });
 }
 
-function visibleHits() { return state.hitFilter === "all" ? hits : hits.filter((h) => h.type === state.hitFilter); }
+function visibleHits() {
+  const list = state.hitFilter === "all" ? hits.slice() : hits.filter((h) => h.type === state.hitFilter);
+  const order = uiConfig.hit_order === "tb" ? "TB" : "TM";
+  return list.sort((a, b) => {
+    const ar = a && a.type === order ? 0 : 1;
+    const br = b && b.type === order ? 0 : 1;
+    return ar - br;
+  });
+}
 
 function termHighlightTerms() {
   const terms = [];
@@ -1733,6 +1760,12 @@ function nextTermReq() {
   return "term-" + termReqSeq;
 }
 
+// Chromium has one document Selection, so the source selection disappears as
+// soon as the user selects the target (or vice versa). Remember the last
+// non-empty selection from each pane independently; Ctrl+E can then fill both
+// term boxes even though the two selections cannot coexist visually.
+const paneSelectionMemory = { source: "", target: "" };
+
 function selectedTextIn(selector) {
   const selection = window.getSelection && window.getSelection();
   if (!selection || selection.rangeCount === 0) return "";
@@ -1743,6 +1776,14 @@ function selectedTextIn(selector) {
   if (node && node.closest && node.closest(selector)) return text;
   return "";
 }
+
+function rememberPaneSelections() {
+  const source = selectedTextIn(".source-text");
+  const target = selectedTextIn(".target-text");
+  if (source) paneSelectionMemory.source = source.slice(0, 240);
+  if (target) paneSelectionMemory.target = target.slice(0, 240);
+}
+document.addEventListener("selectionchange", rememberPaneSelections);
 
 function setTermStatus(text, error) {
   const el = document.querySelector("#termStatus");
@@ -1814,8 +1855,8 @@ function renderTermBases(items, selected) {
 async function openTermEditor() {
   const overlay = document.querySelector("#termOverlay");
   if (!overlay) return;
-  const source = selectedTextIn(".source-text");
-  const target = selectedTextIn(".target-text");
+  const source = selectedTextIn(".source-text") || paneSelectionMemory.source;
+  const target = selectedTextIn(".target-text") || paneSelectionMemory.target;
   document.querySelector("#termSource").value = source;
   document.querySelector("#termTarget").value = target;
   for (const id of ["#termSourceDef", "#termTargetDef", "#termSourceExample", "#termTargetExample"]) {
@@ -2075,32 +2116,70 @@ function withTimeout(promise, ms) {
 }
 
 async function performJumpToSegment() {
-  if (jumpBusy) return;
   const input = document.querySelector("#jumpInput");
   const target = Number(String(input ? input.value : "").trim());
   if (!Number.isFinite(target) || target < 1) { toast("请输入有效段号"); return; }
   jumpBusy = true;
+  workspaceEpoch += 1;
+  engineRefreshQuietUntil = Date.now() + 15000;
   try {
     closeJumpDialog();
     const loaded = segments.find((item) => Number(item.no) === target);
-    if (loaded) { selectSegment(target); return; }
     const host = window.serapiHost;
     if (!host || !host.invokeEngineApi) { toast("Engine 未就绪"); return; }
     const max = documentRowTotal || segments.length;
     if (max && target > max) { toast(`段号超出范围（共 ${max} 段）`); return; }
-    const jumped = await withTimeout(host.invokeEngineApi("jumpToRow", [target]), 8000).catch(() => null);
-    if (!jumped || !jumped.ok) {
-      toast("跳转失败：" + String((jumped && (jumped.error || (jumped.value && jumped.value.err))) || "Engine 未响应").slice(0, 100));
+    // Primary path: Engine loads the target window and returns the rows in the
+    // same call. Applying that snapshot atomically avoids the stale-window race
+    // where an old row (often row 1) replaced the target row.
+    const jumped = await withTimeout(host.invokeEngineApi("jumpToRows", [target]), 12000).catch(() => null);
+    const payload = jumped && jumped.ok ? jumped.value : null;
+    if (payload && payload.ok && Array.isArray(payload.rows) && payload.rows.length) {
+      documentRowTotal = Number(payload.total) || documentRowTotal;
+      const normalized = await host.sidecar.call("workspace.normalize", {
+        rows: payload.rows,
+        project: { name: "memoQ", file: "", languages: "", progress: null },
+      }).catch(() => null);
+      if (normalized && normalized.ok && normalized.result) {
+        applySnapshot(normalized.result);
+        updateDataSource();
+        const idx = segments.findIndex((item) => Number(item.no) === target);
+        if (idx >= 0) {
+          state.current = idx;
+          renderSegmentList();
+          renderContext();
+          renderEditor(segments[idx]);
+          renderQA();
+          renderHits();
+          selectSegment(target);
+          jumpLockTarget = target;
+          jumpLockUntil = Infinity;
+          toast(`已定位到第 ${target} 段`);
+          return;
+        }
+      }
+    }
+    // Older Engine bridge fallback: jump then force a fresh snapshot.
+    const oldJump = await withTimeout(host.invokeEngineApi("jumpToRow", [target]), 8000).catch(() => null);
+    if (!oldJump || !oldJump.ok) {
+      toast("跳转失败：" + String((payload && payload.err) || (oldJump && (oldJump.error || (oldJump.value && oldJump.value.err))) || "Engine 未响应").slice(0, 100));
       return;
     }
-    // jumpToRow scrolls/focuses the native row; activate once more so readSegment
-    // does not fall back to the previously active row.
     await host.invokeEngineApi("activateRow", [target]).catch(() => {});
     for (let attempt = 0; attempt < 12; attempt += 1) {
       await sleep(400);
-      await refreshWorkspaceFromEngine();
-      const row = segments.find((item) => Number(item.no) === target);
-      if (row) { selectSegment(target); toast(`已定位到第 ${target} 段`); return; }
+      await refreshWorkspaceFromEngine(true);
+      const idx = segments.findIndex((item) => Number(item.no) === target);
+      if (idx >= 0) {
+        state.current = idx;
+        renderSegmentList();
+        renderEditor(segments[idx]);
+        selectSegment(target);
+        jumpLockTarget = target;
+        jumpLockUntil = Infinity;
+        toast(`已定位到第 ${target} 段`);
+        return;
+      }
     }
     toast(`已跳到第 ${target} 段，但段列表尚未返回该段`);
   } catch (err) {
@@ -3242,11 +3321,15 @@ function initDictionarySelection() {
   });
 }
 
+let workspaceEpoch = 0;
+let jumpLockTarget = 0;
+let jumpLockUntil = 0;
 let engineRefreshTimer = null;
 let engineRefreshTries = 0;
 let engineRefreshInFlight = false;
 let engineRefreshQuietUntil = 0;
 let lastRowsSignature = "";
+let currentDocumentUrl = "";
 const pendingRowStatus = new Map();
 const STATUS_RANK = { untranslated: 0, draft: 0, edited: 1, rejected: 1, confirmed: 2, reviewer1: 3, reviewer2: 4 };
 function statusRank(status) { return STATUS_RANK[String(status || "")] ?? 0; }
@@ -3270,19 +3353,26 @@ function scheduleEngineRefresh(delay = 700) {
   engineRefreshTimer = setTimeout(refreshWorkspaceFromEngine, delay);
 }
 
-async function refreshWorkspaceFromEngine() {
+async function refreshWorkspaceFromEngine(force = false) {
   const host = window.serapiHost;
-  if (!host || !host.invokeEngineApi || !host.sidecar || engineRefreshInFlight) return false;
+  if (!host || !host.invokeEngineApi || !host.sidecar || engineRefreshInFlight || jumpBusy) return false;
   if (Date.now() < engineRefreshQuietUntil) return false;
+  const epoch = workspaceEpoch;
+  const activeKey = segments[state.current] ? segments[state.current].key : "";
   engineRefreshInFlight = true;
   try {
+    let info = null;
+    try { info = await host.info(); } catch (_) {}
+    const docUrl = String((info && info.engineUrl) || "");
+    const docChanged = !!docUrl && docUrl !== currentDocumentUrl;
+    if (docChanged) { jumpLockTarget = 0; jumpLockUntil = 0; }
     const listed = await host.invokeEngineApi("listRows", []);
     if (listed && listed.ok && listed.value && listed.value.ok
         && Array.isArray(listed.value.rows) && listed.value.rows.length) {
       const rows = listed.value.rows;
       documentRowTotal = Number(listed.value.total) || rows.length;
       const signature = rowsSignature(rows);
-      if (workspaceSource === "engine-listRows" && segments.length && signature === lastRowsSignature) {
+      if (!force && workspaceSource === "engine-listRows" && segments.length && signature === lastRowsSignature) {
         return true;
       }
       const preservedKey = segments[state.current] ? segments[state.current].key : "";
@@ -3291,7 +3381,16 @@ async function refreshWorkspaceFromEngine() {
         project: { name: "memoQ", file: "", languages: "", progress: null },
       });
       if (normalized && normalized.ok && normalized.result) {
+        if (epoch !== workspaceEpoch) return false;
+        // A periodic/status refresh must not replace the currently selected row
+        // with a different window from the same document. That was the race that
+        // pulled a successfully jumped row back to the previous active row.
+        if (!force && activeKey && !docChanged
+            && !normalized.result.segments.some((row) => row.key === activeKey)) {
+          return false;
+        }
         applySnapshot(normalized.result);
+        if (docUrl) currentDocumentUrl = docUrl;
         updateDataSource();
         // Do not let an older list snapshot overwrite a just-confirmed row
         // before the native row-action result arrives.
@@ -3306,7 +3405,7 @@ async function refreshWorkspaceFromEngine() {
             pendingRowStatus.delete(String(seg.key));
           }
         }
-        if (preservedKey) {
+        if (preservedKey && !docChanged) {
           const idx = segments.findIndex((seg) => seg.key === preservedKey);
           if (idx >= 0) state.current = idx;
         }
@@ -3341,14 +3440,11 @@ async function pollEngineForRealRows() {
   const host = window.serapiHost;
   if (!host || !host.info) return;
   try {
-    if (workspaceSource !== "engine-listRows") {
-      // First document after every restart: do not gate on a UI visibility
-      // flag. The main process auto-hides Engine once real rows arrive.
-      await refreshWorkspaceFromEngine();
-    } else {
-      const info = await host.info();
-      if (info && info.engineVisible) await refreshWorkspaceFromEngine();
-    }
+    // Do not gate this poll on Engine visibility: after login the user may open
+    // a document while Engine is still hidden behind the workspace, and the
+    // warm-attached BrowserView can serve listRows. Signature checks inside
+    // refreshWorkspaceFromEngine keep this from re-rendering an unchanged list.
+    await refreshWorkspaceFromEngine();
   } catch (_) {}
   engineDataPollTimer = setTimeout(pollEngineForRealRows, 3000);
 }
@@ -3565,7 +3661,16 @@ async function loadSegmentDetail(index) {
     if (!raw || !raw.ok || !raw.value) { seg._detailLoaded = false; return; }
     const normalized = await host.sidecar.call("workspace.normalize_segment", { segment: raw.value });
     if (!normalized || !normalized.ok || !normalized.result || !normalized.result.ok) return;
-    Object.assign(seg, normalized.result.segment);
+    const detail = normalized.result.segment || {};
+    // Engine readSegment falls back to the active view. If activation did not
+    // land on time, a detail for another row must never overwrite this row's
+    // identity (no/key/rowId); doing so changed row 1500 into 1765 and made the
+    // list jump appear to snap back to the previous row.
+    if (Number(detail.no) !== Number(seg.no)) { seg._detailLoaded = false; return; }
+    if (detail.key !== undefined && String(detail.key) !== String(seg.key)) { seg._detailLoaded = false; return; }
+    const safeDetail = Object.assign({}, detail);
+    delete safeDetail.no; delete safeDetail.key; delete safeDetail.rowId;
+    Object.assign(seg, safeDetail);
     seg._serverTgt = String(seg.tgt || "");
     const restoredDraft = restoreDraft(seg);
     seg._hasTags = Array.isArray(raw.value.tokens) && raw.value.tokens.some((t) => t && t.t === "tag");
@@ -3627,7 +3732,10 @@ async function loadSegmentDetail(index) {
 }
 
 function selectSegment(no) {
-  const idx = segments.findIndex((s) => s.no === no); if (idx < 0) return;
+  const idx = segments.findIndex((s) => Number(s.no) === Number(no)); if (idx < 0) return;
+  if (jumpLockTarget && Number(no) !== jumpLockTarget) { jumpLockTarget = 0; jumpLockUntil = 0; }
+  paneSelectionMemory.source = "";
+  paneSelectionMemory.target = "";
   const previous = segments[state.current];
   if (previous && previous._dirty) saveDraft(previous, draftLinesFromDom(), buildTargetTokensFromDom());
   state.current = idx;
@@ -4039,6 +4147,7 @@ function applyUiConfig(config) {
     editor_font_size: Number(config.editor_font_size) || uiConfig.editor_font_size,
     editor_line_style: config.editor_line_style || uiConfig.editor_line_style,
     tag_display: config.tag_display || uiConfig.tag_display,
+    hit_order: config.hit_order === "tb" ? "tb" : "tm",
   };
   document.body.classList.remove(
     "dark", "theme-blue", "theme-violet", "theme-warm",
@@ -4511,6 +4620,97 @@ function restoreWindowBackground() {
   applyWindowBackgroundConfig(windowBackgroundConfig, false);
 }
 
+const SETTINGS_SECTION_FOR_ID = {
+  settingTheme: "appearance", settingTagDisplay: "appearance", settingTagPalette: "appearance",
+  settingFontSize: "editor",
+  settingHitOrder: "memory",
+  settingQaRules: "quality", settingWordLimits: "quality",
+  backgroundState: "background", settingBackground: "background",
+  updateState: "about", settingUpdate: "about",
+};
+
+function showSettingsSection(name) {
+  const panel = document.querySelector(`[data-settings-panel="${name}"]`);
+  if (!panel) return;
+  document.querySelectorAll("[data-settings-panel]").forEach((el) => { el.hidden = el !== panel; });
+  document.querySelectorAll("#settingsNav [data-settings-section]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.settingsSection === name);
+  });
+}
+
+function readSettingsWordLimits() {
+  const num = (id) => {
+    const n = Number((document.querySelector(id) || {}).value);
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  };
+  return {
+    lineLimit: num("#settingsLineLimit"),
+    rowLimit: num("#settingsRowLimit"),
+    maxLines: num("#settingsMaxLines"),
+    compareSourceLines: (document.querySelector("#settingsCompareMode .active") || {}).dataset?.compareMode === "lines",
+    compareSourceMaxLine: (document.querySelector("#settingsCompareMode .active") || {}).dataset?.compareMode === "maxline",
+    weighted: true,
+  };
+}
+
+function updateWordLimitPreview() {
+  const limits = readSettingsWordLimits();
+  const el = document.querySelector("#settingsLimitPreview");
+  if (!el) return;
+  const bits = [];
+  if (limits.lineLimit) bits.push(`每行 ≤ ${limits.lineLimit} 字`);
+  if (limits.rowLimit) bits.push(`整段 ≤ ${limits.rowLimit} 字`);
+  if (limits.maxLines) bits.push(`≤ ${limits.maxLines} 行`);
+  if (limits.compareSourceLines) bits.push("逐行对比原文");
+  if (limits.compareSourceMaxLine) bits.push("不超过原文最长行");
+  el.textContent = bits.length ? bits.join(" · ") + "；超限行在编辑框内标暖色。" : "当前项目未设置字数限制；在编辑框内超限行会显示暖色提示。";
+}
+
+function fillSettingsWordLimits(settings) {
+  const data = settings || {};
+  const set = (id, value) => { const el = document.querySelector(id); if (el) el.value = value || ""; };
+  const check = (id, value) => { const el = document.querySelector(id); if (el) el.checked = !!value; };
+  set("#settingsLineLimit", data.lineLimit);
+  set("#settingsRowLimit", data.rowLimit);
+  set("#settingsMaxLines", data.maxLines);
+  const compareMode = data.compareSourceMaxLine ? "maxline" : (data.compareSourceLines ? "lines" : "off");
+  document.querySelectorAll("#settingsCompareMode button").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.compareMode === compareMode);
+  });
+  fillProjectQaForm(data);
+  updateWordLimitPreview();
+}
+
+async function saveSettingsWordLimits() {
+  const profile = currentProjectProfile();
+  const next = readSettingsWordLimits();
+  profile.settings = next;
+  window.SerapiTagProfile.saveProjectProfile(localStorage, profile);
+  await refreshTagProfile(true);
+  fillProjectQaForm(next);
+  const stateEl = document.querySelector("#wordLimitSaveState");
+  if (stateEl) { stateEl.textContent = "已同步"; stateEl.classList.add("saved"); }
+  updateWordLimitPreview();
+  const seg = segments[state.current];
+  if (seg) { seg._detailLoaded = false; await loadSegmentDetail(state.current); }
+}
+
+function bindSettingsWordLimits() {
+  ["#settingsLineLimit", "#settingsRowLimit", "#settingsMaxLines"].forEach((id) => {
+    const el = document.querySelector(id);
+    if (!el) return;
+    el.addEventListener("input", updateWordLimitPreview);
+    el.addEventListener("change", () => { saveSettingsWordLimits().catch(() => {}); });
+  });
+  document.querySelectorAll("#settingsCompareMode button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#settingsCompareMode button").forEach((item) => item.classList.toggle("active", item === btn));
+      updateWordLimitPreview();
+      saveSettingsWordLimits().catch(() => {});
+    });
+  });
+}
+
 function renderSettingsState() {
   const font = document.querySelector("#fontValue");
   if (font) font.textContent = String(uiConfig.editor_font_size);
@@ -4528,6 +4728,12 @@ function renderSettingsState() {
   document.querySelectorAll("#lineStyle button").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.line === uiConfig.editor_line_style);
   });
+  document.querySelectorAll("#hitOrder button").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.hitOrder === uiConfig.hit_order);
+  });
+  const currentSettings = (typeof currentProjectProfile === "function")
+    ? (currentProjectProfile().settings || {}) : {};
+  fillSettingsWordLimits(currentSettings);
   const autoClose = document.querySelector("#engineAutoClose");
   if (autoClose) autoClose.checked = engineAutoCloseEnabled();
   const tbLangs = document.querySelector("#tbShowLanguages");
@@ -4561,6 +4767,13 @@ function initSettings() {
   const overlay = document.querySelector("#settings");
   if (!overlay) return;
   document.querySelector("#settingsClose").addEventListener("click", () => { overlay.hidden = true; clearSettingHighlight(); });
+  document.querySelectorAll("#settingsNav [data-settings-section]").forEach((btn) => {
+    btn.addEventListener("click", () => showSettingsSection(btn.dataset.settingsSection));
+  });
+  bindSettingsWordLimits();
+  document.querySelectorAll("#hitOrder button").forEach((btn) => {
+    btn.addEventListener("click", () => saveUiConfig({ hit_order: btn.dataset.hitOrder }));
+  });
   overlay.addEventListener("click", (e) => { if (e.target === overlay) { overlay.hidden = true; clearSettingHighlight(); } });
   document.querySelectorAll("#outerTheme button").forEach((btn) => {
     btn.addEventListener("click", () => saveUiConfig({ outer_theme: btn.dataset.outer }));
@@ -4653,6 +4866,7 @@ function openSettings(highlightId) {
   renderSettingsState();
   initQaSettings();
   clearSettingHighlight();
+  showSettingsSection(SETTINGS_SECTION_FOR_ID[highlightId] || "appearance");
   if (highlightId) {
     setTimeout(() => {
       const row = document.getElementById(highlightId);

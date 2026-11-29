@@ -453,92 +453,154 @@
 <div class="settings" id="settings" hidden>
   <div class="settings-card">
     <div class="settings-head"><div><div class="eyebrow">Serapi</div><h1>设置</h1></div><button class="text-btn" id="settingsClose">关闭</button></div>
-    <div class="setting-row" id="settingTheme">
-      <div><div class="setting-title">界面主题</div><div class="setting-note">界面与编辑器成对切换</div></div>
-      <div class="segmented" id="outerTheme">
-        <button data-outer="paper">纸白</button><button data-outer="mist">雾青</button>
-        <button data-outer="graphite">石墨</button>
+    <div class="settings-layout">
+      <nav class="settings-nav" id="settingsNav" aria-label="设置分类">
+        <button type="button" class="active" data-settings-section="appearance">外观 <span>01</span></button>
+        <button type="button" data-settings-section="editor">编辑器 <span>02</span></button>
+        <button type="button" data-settings-section="memory">术语与记忆 <span>03</span></button>
+        <button type="button" data-settings-section="quality">质量与限制 <span>04</span></button>
+        <button type="button" data-settings-section="background">窗口背景 <span>05</span></button>
+        <button type="button" data-settings-section="about">快捷键与更新 <span>06</span></button>
+      </nav>
+      <div class="settings-main" id="settingsMain">
+        <section class="settings-section" data-settings-panel="appearance">
+          <div class="settings-section-head"><div><div class="eyebrow">APPEARANCE</div><h2>外观</h2></div><p>界面与编辑器的整体观感。</p></div>
+          <div class="setting-row" id="settingTheme">
+            <div><div class="setting-title">界面主题</div><div class="setting-note">界面与编辑器成对切换</div></div>
+            <div class="segmented" id="outerTheme">
+              <button data-outer="paper">纸白</button><button data-outer="mist">雾青</button>
+              <button data-outer="graphite">石墨</button>
+            </div>
+          </div>
+          <div class="setting-row" id="settingTagDisplay">
+            <div><div class="setting-title">Tag 显示</div><div class="setting-note">短显 / 长显</div></div>
+            <div class="segmented" id="tagDisplay">
+              <button data-tagdisplay="short">短显</button><button data-tagdisplay="long">长显</button>
+            </div>
+          </div>
+          <div class="setting-row" id="settingTagPalette">
+            <div><div class="setting-title">Tag 配色</div><div class="setting-note">默认跟随编辑器主题；也可固定色板</div></div>
+            <select id="tagPalette" class="settings-select">
+              <option value="follow">跟随主题</option>
+              <option value="neutral">中性灰</option>
+              <option value="jade">桑青</option>
+              <option value="mist">雾蓝</option>
+              <option value="plum">紫灰</option>
+              <option value="sand">暖砂</option>
+              <option value="rose">玫瑰</option>
+            </select>
+          </div>
+        </section>
+
+        <section class="settings-section" data-settings-panel="editor" hidden>
+          <div class="settings-section-head"><div><div class="eyebrow">EDITOR</div><h2>编辑器</h2></div><p>字号、配色与行的视觉节奏。</p></div>
+          <div class="setting-row" id="settingFontSize">
+            <div><div class="setting-title">编辑器字号</div><div class="setting-note">只影响原文/译文</div></div>
+            <div class="stepper"><button id="fontMinus">−</button><span id="fontValue">16</span><button id="fontPlus">＋</button></div>
+          </div>
+          <div class="setting-row">
+            <div><div class="setting-title">编辑器配色</div><div class="setting-note">原文/译文区域</div></div>
+            <div class="segmented" id="editorTheme">
+              <button data-editor="follow">跟随主题</button><button data-editor="paper">纸白</button>
+              <button data-editor="mist">雾青</button><button data-editor="graphite">石墨</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div><div class="setting-title">行视觉</div><div class="setting-note">斑马行 / 仅当前行</div></div>
+            <div class="segmented" id="lineStyle">
+              <button data-line="zebra">斑马</button><button data-line="focus">当前行</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-section" data-settings-panel="memory" hidden>
+          <div class="settings-section-head"><div><div class="eyebrow">MEMORY</div><h2>术语与记忆</h2></div><p>Engine 行为、术语库记忆和右栏默认顺序。</p></div>
+          <div class="setting-row">
+            <div><div class="setting-title">引擎自动关闭</div><div class="setting-note">选中段并取到真实行后自动收起 Engine</div></div>
+            <label class="settings-check"><input id="engineAutoClose" type="checkbox">启用</label>
+          </div>
+          <div class="setting-row">
+            <div><div class="setting-title">快捷术语库记忆</div><div class="setting-note">Ctrl+Q 优先使用；失效时重新选择</div></div>
+            <div class="settings-inline"><span id="quickTermMemory">未记忆</span><button class="text-btn" id="quickTermClear">清除</button></div>
+          </div>
+          <div class="setting-row">
+            <div><div class="setting-title">术语详情</div><div class="setting-note">右侧 TB 命中说明显示范围</div></div>
+            <div class="settings-inline tb-detail-toggles">
+              <label class="settings-check"><input id="tbShowLanguages" type="checkbox">多语种</label>
+              <label class="settings-check"><input id="tbShowDefinitions" type="checkbox">定义</label>
+              <label class="settings-check"><input id="tbShowExamples" type="checkbox">例句</label>
+            </div>
+          </div>
+          <div class="setting-row" id="settingHitOrder">
+            <div><div class="setting-title">TM / TB 默认顺序</div><div class="setting-note">只改变右栏显示顺序，不改变查询和插入逻辑</div></div>
+            <div class="segmented" id="hitOrder">
+              <button data-hit-order="tm">TM 优先</button><button data-hit-order="tb">TB 优先</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-section" data-settings-panel="quality" hidden>
+          <div class="settings-section-head"><div><div class="eyebrow">QUALITY</div><h2>质量与限制</h2></div><p>即时校验字数、行数和原文对照；只警告，不自动改文。</p></div>
+          <div class="setting-row" id="settingQaRules">
+            <div><div class="setting-title">质量检查规则</div><div class="setting-note" id="qaRulesSummary">数字 / Tag / 全半角 / 术语 / 行长度</div></div>
+            <div class="settings-inline"><button class="ghost-btn" id="qaRulesEdit">编辑</button></div>
+          </div>
+          <div class="setting-panel-card" id="settingWordLimits">
+            <div class="setting-panel-head"><div><div class="setting-title">项目字数限制</div><div class="setting-note">保存后立即作用于当前项目；不修改 memoQ 原文</div></div><span class="setting-save-state" id="wordLimitSaveState">已同步</span></div>
+            <div class="settings-field-grid">
+              <label>每行最多<input id="settingsLineLimit" type="number" min="0" step="1" inputmode="numeric" placeholder="不限"></label>
+              <label>整段最多<input id="settingsRowLimit" type="number" min="0" step="1" inputmode="numeric" placeholder="不限"></label>
+              <label>最多行数<input id="settingsMaxLines" type="number" min="0" step="1" inputmode="numeric" placeholder="不限"></label>
+            </div>
+            <div class="settings-compare-row">
+              <span class="settings-compare-label">原文对照</span>
+              <div class="segmented" id="settingsCompareMode">
+                <button type="button" data-compare-mode="off">不对比</button>
+                <button type="button" data-compare-mode="lines">逐行对比</button>
+                <button type="button" data-compare-mode="maxline">原文最长行</button>
+              </div>
+            </div>
+            <div class="setting-panel-note" id="settingsLimitPreview">当前项目未设置字数限制；在编辑框内超限行会显示暖色提示。</div>
+          </div>
+          <div class="setting-row">
+            <div><div class="setting-title">超限提示</div><div class="setting-note">编辑区底部显示当前段的行数/字数，超限行加暖色标记</div></div>
+            <span class="setting-inline" id="editorLimitHint">—</span>
+          </div>
+        </section>
+
+        <section class="settings-section" data-settings-panel="background" hidden>
+          <div class="settings-section-head"><div><div class="eyebrow">BACKGROUND</div><h2>窗口背景</h2></div><p>只影响工作区背景，不改变正文对比度。</p></div>
+          <div class="setting-row">
+            <div><div class="setting-title">窗口背景</div><div class="setting-note" id="backgroundState">未设置；建议浅色图片</div></div>
+            <div class="settings-inline"><button class="ghost-btn" id="backgroundPick">选择图片</button><button class="text-btn" id="backgroundClear">清除</button></div>
+          </div>
+          <div class="setting-row background-tuning">
+            <div class="background-tuning-head">
+              <div class="setting-title">背景显示</div>
+              <div class="setting-note" id="backgroundTuneState">仅影响工作区，不改变文字对比度</div>
+            </div>
+            <div class="background-controls">
+              <label>强度 <input id="bgIntensity" type="range" min="0" max="70" step="1" value="24"><output id="bgIntensityValue">24%</output></label>
+              <label>模糊 <input id="bgBlur" type="range" min="0" max="24" step="1" value="12"><output id="bgBlurValue">12px</output></label>
+              <label>暗化 <input id="bgDim" type="range" min="0" max="35" step="1" value="18"><output id="bgDimValue">18%</output></label>
+              <label>面板不透明度 <input id="bgPanelOpacity" type="range" min="55" max="100" step="1" value="86"><output id="bgPanelOpacityValue">86%</output></label>
+              <label>填充<select id="bgFit"><option value="cover">覆盖</option><option value="contain">适应</option></select></label>
+              <label class="settings-check"><input id="bgEdgeOnly" type="checkbox">仅显示在面板外（面板不透明）</label>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-section" data-settings-panel="about" hidden>
+          <div class="settings-section-head"><div><div class="eyebrow">ABOUT</div><h2>快捷键与更新</h2></div><p>键位说明与版本更新。</p></div>
+          <div class="setting-row">
+            <div><div class="setting-title">版本更新</div><div class="setting-note" id="updateState">尚未检查</div></div>
+            <div class="settings-inline"><button class="ghost-btn" id="updateCheck">检查更新</button><button class="text-btn" id="updateSkip">跳过此版本</button></div>
+          </div>
+          <div class="setting-row read-only">
+            <div><div class="setting-title">快捷键</div><div class="setting-note">Ctrl K 搜索 · Ctrl E 术语 · Ctrl Q 快捷术语 · Ctrl ⇧ F 过滤 · Shift ↵ 拒绝 · Ctrl S 保存</div></div>
+          </div>
+        </section>
       </div>
-    </div>
-    <div class="setting-row" id="settingFontSize">
-      <div><div class="setting-title">编辑器字号</div><div class="setting-note">只影响原文/译文</div></div>
-      <div class="stepper"><button id="fontMinus">−</button><span id="fontValue">16</span><button id="fontPlus">＋</button></div>
-    </div>
-    <div class="setting-row">
-      <div><div class="setting-title">编辑器配色</div><div class="setting-note">原文/译文区域</div></div>
-      <div class="segmented" id="editorTheme">
-        <button data-editor="follow">跟随主题</button><button data-editor="paper">纸白</button>
-        <button data-editor="mist">雾青</button><button data-editor="graphite">石墨</button>
-      </div>
-    </div>
-    <div class="setting-row">
-      <div><div class="setting-title">行视觉</div><div class="setting-note">斑马行 / 仅当前行</div></div>
-      <div class="segmented" id="lineStyle">
-        <button data-line="zebra">斑马</button><button data-line="focus">当前行</button>
-      </div>
-    </div>
-    <div class="setting-row">
-      <div><div class="setting-title">引擎自动关闭</div><div class="setting-note">选中段并取到真实行后自动收起 Engine</div></div>
-      <label class="settings-check"><input id="engineAutoClose" type="checkbox">启用</label>
-    </div>
-    <div class="setting-row">
-      <div><div class="setting-title">快捷术语库记忆</div><div class="setting-note">Ctrl+Q 优先使用；失效时重新选择</div></div>
-      <div class="settings-inline"><span id="quickTermMemory">未记忆</span><button class="text-btn" id="quickTermClear">清除</button></div>
-    </div>
-    <div class="setting-row">
-      <div><div class="setting-title">版本更新</div><div class="setting-note" id="updateState">尚未检查</div></div>
-      <div class="settings-inline"><button class="ghost-btn" id="updateCheck">检查更新</button><button class="text-btn" id="updateSkip">跳过此版本</button></div>
-    </div>
-    <div class="setting-row" id="settingTagDisplay">
-      <div><div class="setting-title">Tag 显示</div><div class="setting-note">短显 / 长显</div></div>
-      <div class="segmented" id="tagDisplay">
-        <button data-tagdisplay="short">短显</button><button data-tagdisplay="long">长显</button>
-      </div>
-    </div>
-    <div class="setting-row" id="settingTagPalette">
-      <div><div class="setting-title">Tag 配色</div><div class="setting-note">默认跟随编辑器主题；也可固定色板</div></div>
-      <select id="tagPalette" class="settings-select">
-        <option value="follow">跟随主题</option>
-        <option value="neutral">中性灰</option>
-        <option value="jade">桑青</option>
-        <option value="mist">雾蓝</option>
-        <option value="plum">紫灰</option>
-        <option value="sand">暖砂</option>
-        <option value="rose">玫瑰</option>
-      </select>
-    </div>
-    <div class="setting-row">
-      <div><div class="setting-title">术语详情</div><div class="setting-note">右侧 TB 命中说明显示范围</div></div>
-      <div class="settings-inline tb-detail-toggles">
-        <label class="settings-check"><input id="tbShowLanguages" type="checkbox">多语种</label>
-        <label class="settings-check"><input id="tbShowDefinitions" type="checkbox">定义</label>
-        <label class="settings-check"><input id="tbShowExamples" type="checkbox">例句</label>
-      </div>
-    </div>
-    <div class="setting-row" id="settingQaRules">
-      <div><div class="setting-title">质量检查规则</div><div class="setting-note" id="qaRulesSummary">数字 / Tag / 全半角 / 术语 / 行长度</div></div>
-      <div class="settings-inline"><button class="ghost-btn" id="qaRulesEdit">编辑</button></div>
-    </div>
-    <div class="setting-row">
-      <div><div class="setting-title">窗口背景</div><div class="setting-note" id="backgroundState">未设置；建议浅色图片</div></div>
-      <div class="settings-inline"><button class="ghost-btn" id="backgroundPick">选择图片</button><button class="text-btn" id="backgroundClear">清除</button></div>
-    </div>
-    <div class="setting-row background-tuning">
-      <div class="background-tuning-head">
-        <div class="setting-title">背景显示</div>
-        <div class="setting-note" id="backgroundTuneState">仅影响工作区，不改变文字对比度</div>
-      </div>
-      <div class="background-controls">
-        <label>强度 <input id="bgIntensity" type="range" min="0" max="70" step="1" value="24"><output id="bgIntensityValue">24%</output></label>
-        <label>模糊 <input id="bgBlur" type="range" min="0" max="24" step="1" value="12"><output id="bgBlurValue">12px</output></label>
-        <label>暗化 <input id="bgDim" type="range" min="0" max="35" step="1" value="18"><output id="bgDimValue">18%</output></label>
-        <label>面板不透明度 <input id="bgPanelOpacity" type="range" min="55" max="100" step="1" value="86"><output id="bgPanelOpacityValue">86%</output></label>
-        <label>填充<select id="bgFit"><option value="cover">覆盖</option><option value="contain">适应</option></select></label>
-        <label class="settings-check"><input id="bgEdgeOnly" type="checkbox">仅显示在面板外（面板不透明）</label>
-      </div>
-    </div>
-    <div class="setting-row read-only">
-      <div><div class="setting-title">快捷键</div><div class="setting-note">Ctrl K 搜索 · Ctrl E 术语 · Ctrl Q 快捷术语 · Ctrl ⇧ F 过滤 · Shift ↵ 拒绝 · Ctrl S 保存</div></div>
     </div>
     <div class="settings-foot">设置写入本地 app.json；不会保存密码或项目正文。</div>
   </div>

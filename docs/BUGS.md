@@ -142,3 +142,10 @@
 | 发布包可能携带开发机 Chromium profile | 产物完整性：electronDist 含 SerapiSession | `prepare-app-build.cjs` + `verify-clean-package.cjs` + packaging-contract |
 
 | 跳转输入行号闪退 | 边界/异常：越界目标直接进入 Engine jumpToRow | `workspace-contract` 越界/超时/重入守卫；SMOKE E52 |
+
+| 长文档跳转目标行被第 1 行替换 / 列表只到 100 段 | 竞态 + 身份覆盖：旧窗口快照覆盖目标窗口，或 readSegment 回退活动行后覆盖当前段 no | `workspace-contract` 校验 `jumpToRows`、总段数同步和 `detail.no === seg.no`；SMOKE E53 |
+| 登录/打开文档后不自动读取段列表 | 轮询被 Engine 可见性门控 | `workspace-contract` 校验隐藏状态仍轮询；SMOKE E53 |
+| Ctrl+E 只能填一侧选中文本 | Chromium 只有一个 Selection | `paneSelectionMemory` + `selectionchange`；SMOKE E53 |
+| 设置页字数限制/对比方式找不到 | 入口埋在 Tag Profile 弹层，设置页无控件 | 分区设置页 + 项目 settings 持久化；SMOKE E53 |
+| 超限行无编辑框内提示 | 只加 `.over-limit` class，无样式和计数 | `.over-limit` 行内样式 + editorStat/editorLimitHint；SMOKE E53 |
+| TM/TB 显示顺序不可选 | 前端固定原始顺序 | `hit_order` uiConfig + 设置分段控件；SMOKE E53 |

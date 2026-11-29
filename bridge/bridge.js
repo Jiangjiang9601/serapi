@@ -96,6 +96,7 @@
     function newRowsDeps() { return newRowsRuntime().newRowsDeps.apply(null, arguments); }
     function newRowsApiStart() { return newRowsRuntime().newRowsApiStart.apply(null, arguments); }
     function newRowsApiJump() { return newRowsRuntime().newRowsApiJump.apply(null, arguments); }
+    function newRowsApiJumpAndWait() { return newRowsRuntime().newRowsApiJumpAndWait.apply(null, arguments); }
     function newRowsApiList() { return newRowsRuntime().newRowsApiList.apply(null, arguments); }
     function newRefreshRowCache() { return newRowsRuntime().newRefreshRowCache.apply(null, arguments); }
     function newRowsApiReset() { return newRowsRuntime().newRowsApiReset.apply(null, arguments); }
@@ -361,6 +362,7 @@
     window.__md.api.refreshRowCache = function () { return newRowOps().api_refreshRowCache.apply(null, arguments); };
     window.__md.api.refreshRowCacheByRow = function () { return newRowOps().api_refreshRowCacheByRow.apply(null, arguments); };
     window.__md.api.jumpToRow = function () { return newRowOps().api_jumpToRow.apply(null, arguments); };
+    window.__md.api.jumpToRows = function () { return newRowsApiJumpAndWait.apply(null, arguments); };
     window.__md.api.openFindReplace = function () { return newRowOps().api_openFindReplace.apply(null, arguments); };
 
     var __segmentApi = null;
@@ -381,7 +383,6 @@
     }
     window.__md.api.readSegment = function (rowId) { return newSegmentApi().readSegment(rowId); };
     window.__md.api.writeSegment = function (tokens, rowId) { return newSegmentApi().writeSegment(tokens, rowId); };
-
     var __previewContext = null;
     function newPreviewContext() {
       if (!__previewContext) {

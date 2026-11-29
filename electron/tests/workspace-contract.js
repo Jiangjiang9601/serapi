@@ -71,6 +71,14 @@ assert.ok(css.includes('.workspace-backdrop'), 'the background layer is painted 
 assert.ok(tagProfile.includes('resolveProfile'), 'tag profile remains available');
 assert.ok(html.includes('filter-query.js') && html.includes('filterConditionList'), 'stacked filter UI and pure matcher are wired');
 assert.ok(html.includes('jumpPopover') && html.includes('jumpInput') && html.includes('jumpBtn'), 'Ctrl+G uses an in-app jump popover and visible entry');
+assert.ok(app.includes('jumpToRows') && allowJson.includes('jumpToRows'), 'long-document jump uses the atomic jumpToRows API');
+assert.ok(app.includes('Number(detail.no) !== Number(seg.no)'), 'detail reads cannot overwrite the selected row identity');
+assert.ok(app.includes('documentRowTotal = Number(listed.value.total)'), 'workspace tracks the real document row total');
+assert.ok(!app.includes('if (info && info.engineVisible) await refreshWorkspaceFromEngine()'), 'hidden Engine still polls for real rows');
+assert.ok(html.includes('data-settings-section') && html.includes('settingsLineLimit') && html.includes('settingsCompareMode'), 'settings uses grouped sections and word-limit controls');
+assert.ok(html.includes('hitOrder') && app.includes('hit_order'), 'TM/TB order is configurable');
+assert.ok(app.includes('updateEditorLimitHint') && app.includes('over-limit'), 'over-limit lines get inline feedback');
+assert.ok(app.includes('paneSelectionMemory') && app.includes('selectionchange'), 'Ctrl+E remembers selections from both panes');
 assert.ok(app.includes('段号超出范围') && app.includes('withTimeout') && app.includes('jumpBusy'), 'jump validates range, times out and cannot re-enter');
 assert.ok(allowJson.includes('jumpToRow'), 'jumpToRow is allowed by the Engine API allowlist');
 assert.ok(app.includes('invokeEngineApi("activateRow", [seg.no])') && app.includes('jumpToRow'), 'loadSegmentDetail activates the Engine row before reading');

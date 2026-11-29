@@ -73,6 +73,7 @@
         lineLimit: 0,
         rowLimit: 0,
         maxLines: 0,
+        compareSourceLines: false,
         compareSourceMaxLine: false,
         weighted: true,
       },
@@ -134,6 +135,7 @@
       lineLimit: positiveInt(settings.lineLimit),
       rowLimit: positiveInt(settings.rowLimit),
       maxLines: positiveInt(settings.maxLines),
+      compareSourceLines: !!settings.compareSourceLines,
       compareSourceMaxLine: !!settings.compareSourceMaxLine,
       weighted: settings.weighted !== false,
     };

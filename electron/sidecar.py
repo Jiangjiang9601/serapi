@@ -59,6 +59,7 @@ def _default_config():
         "editor_theme": "follow",
         "tag_palette": "follow",
         "tag_display": "long",
+        "hit_order": "tm",
     }
 
 
@@ -82,6 +83,8 @@ def _normalize_ui_themes(cfg):
     cfg["outer_theme"] = outer
     cfg["editor_theme"] = editor
     cfg["tag_palette"] = palette
+    hit_order = str(cfg.get("hit_order") or "tm")
+    cfg["hit_order"] = hit_order if hit_order in ("tm", "tb") else "tm"
     return cfg
 
 def _load_config():
@@ -136,6 +139,7 @@ def _public_config(cfg):
         "editor_font_size": cfg.get("editor_font_size") or 16,
         "editor_line_style": cfg.get("editor_line_style") or "zebra",
         "tag_display": cfg.get("tag_display") or "long",
+        "hit_order": cfg.get("hit_order") or "tm",
     }
 
 
@@ -662,6 +666,11 @@ def _config_update(params):
         if value not in _TAG_DISPLAY:
             return {"ok": False, "error": "bad-tag-display"}
         cfg["tag_display"] = value
+    if "hit_order" in data:
+        value = str(data.get("hit_order") or "")
+        if value not in ("tm", "tb"):
+            return {"ok": False, "error": "bad-hit-order"}
+        cfg["hit_order"] = value
     if "editor_font_size" in data:
         try:
             size = int(data.get("editor_font_size"))
