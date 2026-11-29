@@ -66,6 +66,7 @@ assert.ok(app.includes('SerapiRuns.toLines'), 'the editor converts list-row flat
 assert.ok(tagProfile.includes('resolveProfile') && tagProfile.includes('projectKeyFromUrl'), 'tag profile exposes layered resolution and project keys');
 assert.ok(app.includes('function insertTargetLineBreak'), 'Enter inserts a visual/token line break in the target editor');
 assert.ok(app.includes('node.tagName === "BR"'), 'target serialization preserves <br> as newline tokens');
+assert.ok(app.includes('hitsCache'), 'TM/TB hits are reused briefly instead of refetched on every focus');
 assert.ok(app.includes('function openTagProfileFromPill'), 'clicking a source tag opens the project rule editor');
 assert.ok(app.includes('#codePane .source-text .tag-pill'), 'tag quick-classify click is limited to source tags');
 assert.ok(app.includes('function semanticRuleFor'), 'workspace applies project tag semantics before legacy rules');

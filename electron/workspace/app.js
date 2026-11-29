@@ -5,6 +5,7 @@ let previewRows = {};
 let qaIssues = [];
 let hits = [];
 let hitsLoadSeq = 0;
+const hitsCache = new Map();
 let termHighlightTimer = null;
 let projectInfo = {};
 let workspaceSource = "empty";
@@ -2088,6 +2089,15 @@ async function loadHitsForSegment(seg, index) {
   if (workspaceSource !== "engine-listRows") return;
   const host = window.serapiHost;
   if (!host || !host.invokeEngineApi || !host.sidecar) return;
+  const cacheKey = String(seg.key || seg.no) + ":" + String(seg.src || "").length;
+  const cached = hitsCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < 60000) {
+    hits = cached.hits;
+    state.selectedHit = 0;
+    renderHits();
+    scheduleTermHighlights();
+    return;
+  }
   const seq = ++hitsLoadSeq;
   hits = [];
   state.selectedHit = 0;
@@ -2125,6 +2135,7 @@ async function loadHitsForSegment(seg, index) {
     hits = normalized.result.hits || [];
     const arHit = buildAutoreplaceHit(seg, hits);
     if (arHit) hits = [arHit, ...hits];
+    hitsCache.set(cacheKey, { hits, at: Date.now() });
     state.selectedHit = 0;
     renderHits();
     scheduleTermHighlights();
