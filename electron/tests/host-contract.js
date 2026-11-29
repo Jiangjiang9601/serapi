@@ -155,6 +155,9 @@ assert.match(main, /onErrorOccurred/, 'the net log records failed requests, not 
 // Clean-room login test: a stale Chromium profile can make memoQ answer 400 on
 // the login POST, so the diagnostic run must be able to ignore the old snapshot.
 assert.match(main, /SERAPI_ISOLATED_PROFILE/, 'a clean-room login test remains available');
+assert.match(main, /function clearStaleLoginCookiesOnView/, 'a login page drops stale native memoQ cookies before POST');
+assert.match(main, /isMemoqLoginUrl/, 'stale-cookie cleanup is limited to the memoQ login page');
+assert.match(main, /stale memoQ login cookies cleared/, 'stale-cookie cleanup is observable in logs');
 assert.match(main, /function removeCookieSnapshots/, 'the host has one startup cleanup for legacy cookie snapshots');
 assert.match(main, /removeCookieSnapshots\(\);/, 'startup removes old cookie snapshots');
 assert.ok(!/restoreSessionCookies/.test(main), 'no JSON cookie snapshot is restored');

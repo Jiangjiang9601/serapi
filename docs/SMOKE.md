@@ -280,3 +280,11 @@ M4 的前置状态（贡献者 2026-11-29 实测）：bundle 未封装签名，�
 1. 删除 `SerapiSession\cookies.json` 后启动，登录页不应再出现旧的“服务器不可用”红条。
 2. 登录成功后重启，登录态由 Chromium 原生 store 保持；不应因为启动恢复旧快照而再次出现登录错误。
 3. 若发现旧 `cookies.json` 或 `CookieSnapshot`，应在启动后被清理，不能再次恢复。
+
+
+## E35 登录页清理原生旧 Cookie（2026-11-29）
+
+1. 在已过期的旧会话后打开文档：Engine 跳到 `/memoqweb/login`。
+2. 日志应出现 `stale memoQ login cookies cleared: N`，登录页只带新的 CSRF Cookie。
+3. 用户名密码登录应返回 200；失败时检查登录 POST 状态码，而不是回放旧快照。
+4. 已登录后打开文档不得触发清理，也不得被登出。

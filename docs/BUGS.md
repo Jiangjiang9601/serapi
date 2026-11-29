@@ -109,3 +109,10 @@
 | bug | 根因类别 | 守卫 |
 |---|---|---|
 | 启动后仍恢复/重写旧 `cookies.json`，登录页回归“服务器不可用” | 集成/会话：Cookie 快照与原生 Chromium store 并存，旧 CSRF/auth Cookie 反复污染登录 | 已删除 JSON/注册表 Cookie 快照主链路：只保留原生 Cookie store；启动清理遗留快照。守卫：`electron/tests/host-contract.js` 断言无 restore/save 路径、启动清理；`docs/SMOKE.md` E22/E34 |
+
+
+### 2026-11-29 登录 POST 400（原生旧 Cookie）
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| JSON 快照已删，登录仍然 `POST /memoqweb/login/api/account/login` 400 | 集成/会话：原生 Chromium Cookie jar 仍带上一会话的旧 CSRF/auth，登录页直接复用 | `electron/main.js` 进入 memoQ 登录页时清除该 origin 的原生 memoQ Cookie 并重载一次；`electron/tests/host-contract.js` 断言清理函数/登录页限定/日志；`docs/SMOKE.md` E35 |

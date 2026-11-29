@@ -416,6 +416,7 @@ function createExtraEngineView(tab) {
   });
   view.webContents.on('did-navigate', (_event, url) => {
     if (/^https?:/.test(String(url || ''))) { tab.url = String(url); if (view === engine) broadcastTabs(); }
+    clearStaleLoginCookiesOnView(view, url).catch(() => {});
   });
   view.webContents.setWindowOpenHandler((details) => {
     try {
@@ -700,6 +701,38 @@ function createViews() {
 function profileForSession() {
   return session.fromPartition('persist:serapi');
 }
+
+const loginCookieResetViews = new WeakSet();
+
+function isMemoqLoginUrl(raw) {
+  try {
+    const parsed = new URL(String(raw || ''));
+    return /^\/memoqweb\/login(?:[?#]|$)/.test(parsed.pathname || '');
+  } catch (_) { return false; }
+}
+
+async function clearStaleLoginCookiesOnView(view, url) {
+  if (!view || view.webContents.isDestroyed()) return;
+  if (!isMemoqLoginUrl(url)) { loginCookieResetViews.delete(view); return; }
+  if (loginCookieResetViews.has(view)) return;
+  loginCookieResetViews.add(view);
+  try {
+    const parsed = new URL(url);
+    const cookies = await view.webContents.session.cookies.get({ url: parsed.origin });
+    const memoq = cookies.filter((cookie) => String(cookie.domain || '').includes('memoqworld'));
+    if (!memoq.length) return;
+    for (const cookie of memoq) {
+      const cookieUrl = parsed.origin + String(cookie.path || '/');
+      await view.webContents.session.cookies.remove(cookieUrl, cookie.name).catch(() => {});
+    }
+    await view.webContents.session.cookies.flushStore().catch(() => {});
+    console.log('[serapi] stale memoQ login cookies cleared:', memoq.length);
+    if (!view.webContents.isDestroyed()) view.webContents.loadURL(url).catch(() => {});
+  } catch (err) {
+    console.error('[serapi] stale login cookie cleanup failed:', String(err && err.message || err).slice(0, 120));
+  }
+}
+
 
 // Keep request paths usable but drop the identifying parts: host names, query
 // strings and GUID/hex identifiers. The Engine page lives on a customer server,
