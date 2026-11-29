@@ -162,3 +162,6 @@
 | 确认后末尾多出换行 Tag | 目标行模型把“仅用于对齐原文的空 target 行”也当成了真实目标行，`buildTargetTokensFromDom` 在每个 target cell 之间插 newline | 行标记 `source-only`，draft/tokens 忽略这些占位行；只有用户按 Enter 或实际输入才提升为真实目标行；`workspace-contract` 守卫；SMOKE E56 |
 
 | 确认后自动跳下一行，已确认行被改成“已编辑” | 详情加载无差别先 `activateRow`，聚焦/激活 Engine 行会触发 memoQ 编辑态 | `loadSegmentDetail` 先按 rowId 读取并校验；只有虚拟网格未渲染时才 activate；SMOKE E57 |
+
+| 编辑区分割条位置跑到左侧 | 行数据加载后没有重新计算 handle，absolute left 停留在初始值 | `renderEditor` 后和 `ResizeObserver` 中调用 `updateSplitHandle`；SMOKE E58 |
+| 原文/译文语言标签不随文档变化 | 列头写死“日本語/中文”，只更新 crumb | `refreshPageMeta` 解析 `pageMeta`/`projectInfo` 并同步列头；SMOKE E58 |

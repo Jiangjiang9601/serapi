@@ -406,6 +406,41 @@ async function refreshPageMeta() {
         }
       } catch (_) {}
     }
+    let srcLang = "";
+    let tgtLang = "";
+    const pair = Array.isArray(meta.languages) && meta.languages.length ? String(meta.languages[0]) : "";
+    const pairMatch = /^\s*([^\u2192\-–/|]+?)\s*(?:\u2192|-|–|\/|\|)\s*(.+?)\s*$/.exec(pair);
+    if (pairMatch) { srcLang = pairMatch[1].trim(); tgtLang = pairMatch[2].trim(); }
+    if (!srcLang || !tgtLang) {
+      try {
+        const info = await host.projectInfo();
+        if (info && info.ok) {
+          srcLang = String(info.sourceLang || "").trim() || srcLang;
+          tgtLang = String(info.targetLang || "").trim() || tgtLang;
+        }
+      } catch (_) {}
+    }
+    const languageName = (raw) => {
+      const value = String(raw || "").trim();
+      if (!value) return "";
+      const lower = value.toLowerCase();
+      if (/^(ja|jpn|jp)(-|$)/.test(lower) || value === "日本語") return "日本語";
+      if (/^(zh|zho|chi|chs|cht|cn)(-|$)/.test(lower) || /中文|汉语|漢語/.test(value)) return "中文";
+      if (/^(en|eng)(-|$)/.test(lower)) return "English";
+      return value;
+    };
+    const sourceLabel = document.querySelector(".col-label.source");
+    const targetLabel = document.querySelector(".col-label.target");
+    if (sourceLabel) {
+      const hint = sourceLabel.querySelector(".col-hint");
+      sourceLabel.textContent = "原文 · " + (languageName(srcLang) || "原文语言") + " ";
+      if (hint) sourceLabel.appendChild(hint);
+    }
+    if (targetLabel) {
+      const hint = targetLabel.querySelector(".col-hint");
+      targetLabel.textContent = "译文 · " + (languageName(tgtLang) || "译文语言") + " ";
+      if (hint) targetLabel.appendChild(hint);
+    }
     const projectEl = document.querySelector(".crumb-project");
     const fileEl = document.querySelector(".crumb-file");
     const langEl = document.querySelector(".crumb .lang");
@@ -1248,6 +1283,7 @@ function renderEditor(seg) {
   document.querySelector("#statusCurrent").textContent =
     `${seg.no} / ${segments.length ? segments[segments.length - 1].no : seg.no}`;
   document.querySelector("#railId").textContent = "#" + seg.no;
+  requestAnimationFrame(updateSplitHandle);
 }
 
 function renderSegmentInfoExtras() {
@@ -4249,7 +4285,9 @@ function updateSplitHandle() {
   const handle = document.querySelector("#colResizer");
   const pane = document.querySelector("#codePane");
   const first = pane && pane.querySelector(".code-row");
-  if (!handle || !first) return;
+  if (!handle) return;
+  if (!first) { handle.hidden = true; return; }
+  handle.hidden = false;
   const body = document.querySelector(".editor-body");
   const bodyRect = body.getBoundingClientRect();
   const source = first.querySelector(".source-text");
@@ -4298,6 +4336,13 @@ function initSplitter() {
     try { localStorage.setItem("serapi:split", String(Math.round(split.value))); } catch (_) {}
   });
   window.addEventListener("resize", updateSplitHandle);
+  if (window.ResizeObserver) {
+    try {
+      window.__splitResizeObserver?.disconnect?.();
+      window.__splitResizeObserver = new ResizeObserver(() => updateSplitHandle());
+      window.__splitResizeObserver.observe(body);
+    } catch (_) {}
+  }
   updateSplitHandle();
 }
 
