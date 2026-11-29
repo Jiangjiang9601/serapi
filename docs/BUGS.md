@@ -140,3 +140,5 @@
 | 点新段仍显示上一固定段 | 逻辑错误：readSegment 在活动行未切换时回退到 activeView | `electron/tests/workspace-contract.js` 校验 activateRow-before-read；SMOKE E51 |
 | Ctrl+G 无应用内跳转 | 缺失功能：window.prompt 在 Electron 不可用 | jumpOverlay + jumpToRow allowlist；SMOKE E51 |
 | 发布包可能携带开发机 Chromium profile | 产物完整性：electronDist 含 SerapiSession | `prepare-app-build.cjs` + `verify-clean-package.cjs` + packaging-contract |
+
+| 跳转输入行号闪退 | 边界/异常：越界目标直接进入 Engine jumpToRow | `workspace-contract` 越界/超时/重入守卫；SMOKE E52 |

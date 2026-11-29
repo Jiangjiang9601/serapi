@@ -11,16 +11,16 @@
 
 ```text
 electron/dist/Serapi 2.0.0.exe
-size   118,376,721 bytes
-SHA256 246BC91A0D18DA01962ABFF6E91E2BA21E5286C2B4BBF505E42A930310F86B16
+size   118,381,250 bytes
+SHA256 21752E710CE7F35632E700F459FACA1BE7FE71B648C8E76F6CA6DB3B70AAFF59
 ```
 
 ### 安装版（推荐）
 
 ```text
 electron/dist/Serapi-Setup-2.0.0.exe
-size   162,459,795 bytes
-SHA256 84F6C4A281F2C343EE0BB8E6746389EA411BDEFACD2A96C8555566CB75D43D66
+size   162,461,624 bytes
+SHA256 1A9199BC4B1E82AEAE8E2E9B14DE40177AE4791DE938A017728CF9D9F2F664D0
 ```
 
 安装版包含可选日语词典；安装到用户选择的父目录时会自动创建 `Serapi` 子目录。已有本地词典时升级会自动跳过词典选择页，不覆盖旧词典。
@@ -35,6 +35,9 @@ SHA256 84F6C4A281F2C343EE0BB8E6746389EA411BDEFACD2A96C8555566CB75D43D66
 - 保存、确认、拒绝、写回失败提示与恢复。
 
 ### 稳定性修复（2.0.0 正式构建）
+- 跳转入口移到段列表标题旁，改为贴着左栏的紧凑浮层；保留 Ctrl+G；支持当前段/总段数、快捷段号、越界校验、超时和防止重入；
+- 修复冷启动不自动出段列表、打开 Engine 后才读取的问题；切段前激活原生行，修复新段被上一固定段覆盖；
+
 - 冷启动不再依赖手动打开 Engine：Engine BrowserView 保持离屏附着、关闭后台节流，工作区自动拿到 `listRows`；
 - 切段前先 `activateRow` 再 `readSegment`，修复“点新段仍显示上一固定段”；
 - Ctrl+G 改为应用内跳转框，支持已加载段和 `jumpToRow` 拉取未加载段。

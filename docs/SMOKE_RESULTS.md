@@ -245,3 +245,14 @@ memoQ WebTrans 新版术语 API 的 DELETE 端点返回 HTTP 405；Serapi UI 已
 - 安装版：`electron/dist/Serapi-Setup-2.0.0.exe`，174,837,986 bytes，SHA256 `7DAF7DD58CF52FB2A9CB4D966807832DDBD96013673293959322A081ABFB68B0`；安装器内已确认包含 `resources/sidecar/dictionaries/{ja-ja,ja-zh,zh-ja}` 可选词典；exe 图标已嵌入新版 Serapi 图标。
 - N1–N29：N1–N12、N15–N24、N26–N29 通过；N13/N14 用户自测；N25 用户明确跳过。
 - 离线 82/82；五 Electron 契约通过；sidecar 重建通过。
+
+
+## 2026-11-29 2.0.0 跳转修复真机冒烟
+
+- 真实 5 段文档 + 已登录 Engine：
+  - 冷启动不打开 Engine 即自动出现 5 段，`workspaceSource=engine-listRows`；
+  - 依次切换 2/5/3/1 段，readSegment 返回 rowId 与所选 key 一致；
+  - 新入口 `跳转 Ctrl G` 打开左栏浮层；输入 2/5 正常定位；
+  - 输入越界 6/999 只提示“段号超出范围”，应用不崩、不调用 Engine；
+  - 连续打开/回车不重入，应用进程保持存活。
+- 未覆盖：长文档中“总段数内但尚未加载”的 jumpToRow 路径，需要长文档再复测；测试文档只有 5 段。

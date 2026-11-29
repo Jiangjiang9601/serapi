@@ -2025,46 +2025,90 @@ async function openFindReplace() {
   }
 }
 
+let jumpBusy = false;
+let documentRowTotal = 0;
+
+function renderJumpPopover() {
+  const seg = segments[state.current];
+  const total = documentRowTotal || segments.length;
+  const current = document.querySelector("#jumpCurrent");
+  const totalEl = document.querySelector("#jumpTotal");
+  const inline = document.querySelector("#jumpTotalInline");
+  if (current) current.textContent = seg ? String(seg.no) : "—";
+  if (totalEl) totalEl.textContent = String(total);
+  if (inline) inline.textContent = String(total);
+  const presets = document.querySelector("#jumpPresets");
+  if (presets) {
+    const picks = segments.slice(0, 8).map((item) => item.no);
+    presets.innerHTML = picks.map((no) => `<button type="button" data-jump-preset="${no}">${no}</button>`).join("");
+    presets.querySelectorAll("[data-jump-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const input = document.querySelector("#jumpInput");
+        if (input) { input.value = btn.dataset.jumpPreset; input.focus(); }
+      });
+    });
+  }
+}
+
 function closeJumpDialog() {
-  const overlay = document.querySelector("#jumpOverlay");
-  if (overlay) overlay.hidden = true;
+  const popover = document.querySelector("#jumpPopover");
+  if (popover) popover.hidden = true;
 }
 
 function openJumpDialog() {
-  const overlay = document.querySelector("#jumpOverlay");
+  const popover = document.querySelector("#jumpPopover");
   const input = document.querySelector("#jumpInput");
-  if (!overlay || !input) return;
-  overlay.hidden = false;
+  if (!popover || !input) return;
+  renderJumpPopover();
+  popover.hidden = false;
   input.value = "";
   input.focus();
   input.select();
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+function withTimeout(promise, ms) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), ms)),
+  ]);
+}
 
 async function performJumpToSegment() {
+  if (jumpBusy) return;
   const input = document.querySelector("#jumpInput");
   const target = Number(String(input ? input.value : "").trim());
   if (!Number.isFinite(target) || target < 1) { toast("请输入有效段号"); return; }
-  closeJumpDialog();
-  const loaded = segments.find((item) => Number(item.no) === target);
-  if (loaded) { selectSegment(target); return; }
-  const host = window.serapiHost;
-  if (!host || !host.invokeEngineApi) { toast("Engine 未就绪"); return; }
-  const jumped = await host.invokeEngineApi("jumpToRow", [target]).catch(() => null);
-  if (!jumped || !jumped.ok) {
-    toast("跳转失败：" + String((jumped && (jumped.error || (jumped.value && jumped.value.err))) || "Engine 未响应").slice(0, 100));
-    return;
+  jumpBusy = true;
+  try {
+    closeJumpDialog();
+    const loaded = segments.find((item) => Number(item.no) === target);
+    if (loaded) { selectSegment(target); return; }
+    const host = window.serapiHost;
+    if (!host || !host.invokeEngineApi) { toast("Engine 未就绪"); return; }
+    const max = documentRowTotal || segments.length;
+    if (max && target > max) { toast(`段号超出范围（共 ${max} 段）`); return; }
+    const jumped = await withTimeout(host.invokeEngineApi("jumpToRow", [target]), 8000).catch(() => null);
+    if (!jumped || !jumped.ok) {
+      toast("跳转失败：" + String((jumped && (jumped.error || (jumped.value && jumped.value.err))) || "Engine 未响应").slice(0, 100));
+      return;
+    }
+    // jumpToRow scrolls/focuses the native row; activate once more so readSegment
+    // does not fall back to the previously active row.
+    await host.invokeEngineApi("activateRow", [target]).catch(() => {});
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      await sleep(400);
+      await refreshWorkspaceFromEngine();
+      const row = segments.find((item) => Number(item.no) === target);
+      if (row) { selectSegment(target); toast(`已定位到第 ${target} 段`); return; }
+    }
+    toast(`已跳到第 ${target} 段，但段列表尚未返回该段`);
+  } catch (err) {
+    toast("跳转失败：" + String((err && err.message) || err).slice(0, 100));
+  } finally {
+    jumpBusy = false;
   }
-  for (let attempt = 0; attempt < 20; attempt += 1) {
-    await sleep(350);
-    await refreshWorkspaceFromEngine();
-    const row = segments.find((item) => Number(item.no) === target);
-    if (row) { selectSegment(target); toast(`已定位到第 ${target} 段`); return; }
-  }
-  toast(`已跳到第 ${target} 段，但段列表尚未返回该段`);
 }
-
 function focusQA(index) {
   const q = qaIssues[index]; if (!q) return;
   const row = $("#codePane").querySelector(`.code-row[data-line="${q.line}"]`);
@@ -3092,14 +3136,17 @@ function initOverlays() {
   initCloseIcons();
   const command = document.querySelector("#commandBtn");
   if (command) command.addEventListener("click", () => openConcordance());
-  document.querySelector("#jumpClose")?.addEventListener("click", closeJumpDialog);
+  document.querySelector("#jumpBtn")?.addEventListener("click", openJumpDialog);
+document.querySelector("#jumpClose")?.addEventListener("click", closeJumpDialog);
 document.querySelector("#jumpGo")?.addEventListener("click", () => performJumpToSegment());
 document.querySelector("#jumpInput")?.addEventListener("keydown", (event) => {
   if (event.key === "Enter") { event.preventDefault(); performJumpToSegment(); }
   if (event.key === "Escape") { event.preventDefault(); closeJumpDialog(); }
 });
-document.querySelector("#jumpOverlay")?.addEventListener("click", (event) => {
-  if (event.target === event.currentTarget) closeJumpDialog();
+document.addEventListener("click", (event) => {
+  const popover = document.querySelector("#jumpPopover");
+  if (!popover || popover.hidden) return;
+  if (!event.target.closest("#jumpPopover") && !event.target.closest("#jumpBtn")) closeJumpDialog();
 });
 document.querySelector("#concordanceClose")?.addEventListener("click", closeConcordance);
   document.querySelector("#concordanceRun")?.addEventListener("click", runConcordance);
@@ -3233,6 +3280,7 @@ async function refreshWorkspaceFromEngine() {
     if (listed && listed.ok && listed.value && listed.value.ok
         && Array.isArray(listed.value.rows) && listed.value.rows.length) {
       const rows = listed.value.rows;
+      documentRowTotal = Number(listed.value.total) || rows.length;
       const signature = rowsSignature(rows);
       if (workspaceSource === "engine-listRows" && segments.length && signature === lastRowsSignature) {
         return true;

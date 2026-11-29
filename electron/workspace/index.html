@@ -62,9 +62,15 @@
     <section class="panel segments">
       <div class="panel-head">
         <div><div class="eyebrow">文档</div><h2>段列表 <span class="count" id="segCount">10</span></h2></div>
-        <button class="ghost-btn" id="filterBtn" title="状态筛选">
-          <svg class="icon sm" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
-        </button>
+        <div class="segment-head-actions">
+          <button class="jump-trigger" id="jumpBtn" type="button" title="跳转到段（Ctrl+G）">
+            <svg class="icon sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+            <span>跳转</span><kbd>Ctrl G</kbd>
+          </button>
+          <button class="ghost-btn" id="filterBtn" title="状态筛选">
+            <svg class="icon sm" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+          </button>
+        </div>
       </div>
       <div class="filters" id="filters">
         <button class="filter active" data-filter="all">全部</button>
@@ -78,6 +84,13 @@
         <button id="filterClear" class="text-btn">清除</button><span class="filter-info" id="filterInfo" hidden></span>
       </div>
       <div class="filter-chips" id="filterChips" hidden></div>
+      <div class="jump-popover" id="jumpPopover" hidden>
+        <div class="jump-pop-head"><div><div class="eyebrow">定位</div><b>跳到段</b></div><button type="button" class="jump-pop-close" id="jumpClose" aria-label="关闭">×</button></div>
+        <div class="jump-pop-current">当前 <b id="jumpCurrent">1</b> / <span id="jumpTotal">1</span> 段</div>
+        <div class="jump-pop-row"><input id="jumpInput" type="number" min="1" step="1" inputmode="numeric" placeholder="输入段号"><span>/ <span id="jumpTotalInline">1</span></span><button class="primary-btn" id="jumpGo" type="button">跳转</button></div>
+        <div class="jump-pop-hint">输入段号后按 Enter；支持跳到尚未加载的段，加载完成后自动定位。 <kbd>Esc</kbd> 关闭</div>
+        <div class="jump-pop-presets" id="jumpPresets"></div>
+      </div>
       <div class="filter-popover" id="filterPopover" hidden>
         <div class="filter-popover-head"><b>叠加筛选</b><button id="filterPopoverClear" class="text-btn" type="button">清除全部</button></div>
         <div class="filter-condition-list" id="filterConditionList"></div>
@@ -428,14 +441,6 @@
       <button class="ghost-btn" id="confirmCancel">取消</button>
       <button class="danger-btn" id="confirmOk">确定</button>
     </div>
-  </div>
-</div>
-<div class="overlay" id="jumpOverlay" hidden>
-  <div class="overlay-card jump-card" role="dialog" aria-modal="true" aria-label="跳转到段">
-    <div class="overlay-head"><div><div class="eyebrow">定位</div><h2>跳转到段</h2></div><button class="text-btn" id="jumpClose">关闭</button></div>
-    <label class="jump-label">段号<input id="jumpInput" type="number" min="1" step="1" inputmode="numeric" placeholder="输入段号"></label>
-    <div class="jump-note">支持跳转到未加载的段；加载完成后自动定位。</div>
-    <div class="overlay-foot"><span class="spacer"></span><button class="primary-btn" id="jumpGo">跳转</button></div>
   </div>
 </div>
 <div class="hit-menu" id="hitMenu" hidden>

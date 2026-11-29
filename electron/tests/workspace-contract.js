@@ -70,7 +70,8 @@ assert.ok(html.includes('workspace-backdrop'), 'the engine UI has a dedicated ba
 assert.ok(css.includes('.workspace-backdrop'), 'the background layer is painted below the app but above the page canvas');
 assert.ok(tagProfile.includes('resolveProfile'), 'tag profile remains available');
 assert.ok(html.includes('filter-query.js') && html.includes('filterConditionList'), 'stacked filter UI and pure matcher are wired');
-assert.ok(html.includes('jumpOverlay') && html.includes('jumpInput'), 'Ctrl+G uses an in-app jump dialog');
+assert.ok(html.includes('jumpPopover') && html.includes('jumpInput') && html.includes('jumpBtn'), 'Ctrl+G uses an in-app jump popover and visible entry');
+assert.ok(app.includes('段号超出范围') && app.includes('withTimeout') && app.includes('jumpBusy'), 'jump validates range, times out and cannot re-enter');
 assert.ok(allowJson.includes('jumpToRow'), 'jumpToRow is allowed by the Engine API allowlist');
 assert.ok(app.includes('invokeEngineApi("activateRow", [seg.no])') && app.includes('jumpToRow'), 'loadSegmentDetail activates the Engine row before reading');
 assert.ok(app.includes('function applyFilterConditions') && app.includes('function renderFilterChips'), 'filter conditions render and apply');
