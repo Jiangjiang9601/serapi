@@ -760,7 +760,10 @@ function tokensToRuns(tokens) {
 
 function runsFor(seg, side) {
   const runs = side === "src" ? seg.srcRuns : seg.tgtRuns;
-  if (Array.isArray(runs)) return runs;
+  if (Array.isArray(runs)) {
+    if (window.SerapiRuns) return window.SerapiRuns.toLines(runs);
+    return [runs];
+  }
   const lines = side === "src" ? (seg.srcLines || []) : (seg.tgtLines || []);
   return lines.map((line) => (line ? [{ t: "text", v: String(line) }] : []));
 }
@@ -819,12 +822,12 @@ function tagDisplayLabel(run, rule) {
   const value = tagValueOf(token);
   // No matching rule must never hide the tag: the translator has to confirm
   // the value. Matched rules may style it, but keep the value visible too.
-  if (r.kind === "color") return [prefix, value || "C"].filter(Boolean).join(" ");
-  if (r.kind === "placeholder" || r.kind === "variable") return [prefix, value || "占位"].filter(Boolean).join(" ");
+  if (r.kind === "color") return [prefix, value || fallback || "C"].filter(Boolean).join(" ");
+  if (r.kind === "placeholder" || r.kind === "variable") return [prefix, value || fallback || "占位"].filter(Boolean).join(" ");
   if (r.kind === "sprite" || r.kind === "item") return [prefix, value || r.label || fallback].filter(Boolean).join(" ");
-  if (r.kind === "bold") return [prefix, value || "B"].filter(Boolean).join(" ");
-  if (r.kind === "italic") return [prefix, value || "I"].filter(Boolean).join(" ");
-  if (r.kind === "underline") return [prefix, value || "U"].filter(Boolean).join(" ");
+  if (r.kind === "bold") return [prefix, value || fallback || "B"].filter(Boolean).join(" ");
+  if (r.kind === "italic") return [prefix, value || fallback || "I"].filter(Boolean).join(" ");
+  if (r.kind === "underline") return [prefix, value || fallback || "U"].filter(Boolean).join(" ");
   if (r.kind === "hidden") return prefix || fallback.slice(0, 8);
   if (uiConfig.tag_display === "short") return [prefix, value].filter(Boolean).join(" ") || fallback.slice(0, 8);
   return [prefix, value || fallback].filter(Boolean).join(" ") || "tag";

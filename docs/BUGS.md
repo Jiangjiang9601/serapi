@@ -116,3 +116,10 @@
 | bug | 根因类别 | 守卫 |
 |---|---|---|
 | JSON 快照已删，登录仍然 `POST /memoqweb/login/api/account/login` 400 | 集成/会话：原生 Chromium Cookie jar 仍带上一会话的旧 CSRF/auth，登录页直接复用 | `electron/main.js` 进入 memoQ 登录页时清除该 origin 的原生 memoQ Cookie 并重载一次；`electron/tests/host-contract.js` 断言清理函数/登录页限定/日志；`docs/SMOKE.md` E35 |
+
+
+### 2026-11-29 原文含 Tag 时编辑区空白
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 左侧段列表有 `${PlayerName}`，中间编辑区原文/译文空白、看不到 Tag | 逻辑错误：listRows 的 `srcRuns/tgtRuns` 是扁平 run 数组，编辑器 `runsFor()` 直接把它当作“每行数组”，`[0]` 取到单个 run 后渲染为空 | `electron/workspace/run-lines.js` + `tests/test_run_lines.js`（扁平 run→行）；`electron/tests/workspace-contract.js`；`docs/SMOKE.md` E37 |

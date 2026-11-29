@@ -61,6 +61,8 @@ assert.ok(!app.includes('window.confirm'), 'update flow no longer uses native co
 assert.ok(app.includes('function updateDeferUntil'), 'update reminders can be deferred for a day');
 assert.ok(html.includes('updateOverlay') && html.includes('updateDownload'), 'update overlay has download/skip controls');
 assert.ok(html.includes('tag-profile.js'), 'project tag profile module is loaded');
+assert.ok(html.includes('run-lines.js'), 'flat row runs are normalized in the workspace');
+assert.ok(app.includes('SerapiRuns.toLines'), 'the editor converts list-row flat runs to lines');
 assert.ok(tagProfile.includes('resolveProfile') && tagProfile.includes('projectKeyFromUrl'), 'tag profile exposes layered resolution and project keys');
 assert.ok(app.includes('function insertTargetLineBreak'), 'Enter inserts a visual/token line break in the target editor');
 assert.ok(app.includes('node.tagName === "BR"'), 'target serialization preserves <br> as newline tokens');
