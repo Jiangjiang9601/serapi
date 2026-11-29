@@ -1193,7 +1193,7 @@ async function applyCookieSnapshot(profile, saved) {
 }
 
 async function restoreSecureCookies(profile) {
-  if (!sidecarReady || !sidecar) return false;
+  if (!sidecarReady || !sidecar || DURABLE_SESSION_STORE) return false;
   try {
     const reply = await sidecar.call('cookie.load_secure', {}, 6000);
     const cookies = reply && reply.ok && reply.result && reply.result.ok ? reply.result.cookies : null;
@@ -1212,6 +1212,16 @@ function discardLegacyCookieSnapshots() {
 async function restoreSessionCookies(profile) {
   if (ISOLATED_PROFILE) return;
   discardLegacyCookieSnapshots();
+  // With a writable persistent Chromium store, native cookies are authoritative.
+  // Replaying JSON snapshots then re-injects expired CSRF/auth cookies and memoQ
+  // answers the login POST with the generic "服务器不可用" page. Remove any
+  // legacy snapshot under this profile so it cannot be replayed later.
+  if (DURABLE_SESSION_STORE) {
+    for (const candidate of cookieCandidates()) {
+      try { fs.unlinkSync(candidate); } catch (_) {}
+    }
+    return;
+  }
   const saved = readCookieSnapshot();
   if (!Array.isArray(saved) || !saved.length) return;
   // Migrate the old exe-local snapshot to the first writable durable location
@@ -1262,7 +1272,7 @@ function serializeCookieSnapshot(cookies) {
 }
 
 async function persistCookiesViaSidecar() {
-  if (!sidecarReady || !sidecar) return false;
+  if (!sidecarReady || !sidecar || DURABLE_SESSION_STORE) return false;
   try {
     const cookies = await profileForSession().cookies.get({});
     const payload = serializeCookieSnapshot(cookies);
@@ -1277,7 +1287,7 @@ async function persistCookiesViaSidecar() {
 }
 
 function scheduleCookieSave(profile) {
-  if (ISOLATED_PROFILE) return;
+  if (ISOLATED_PROFILE || DURABLE_SESSION_STORE) return;
   clearTimeout(cookieSaveTimer);
   cookieSaveTimer = setTimeout(async () => {
     try {

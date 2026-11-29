@@ -156,6 +156,9 @@ assert.match(main, /onErrorOccurred/, 'the net log records failed requests, not 
 // the login POST, so the diagnostic run must be able to ignore the old snapshot.
 assert.match(main, /SERAPI_ISOLATED_PROFILE/, 'a clean-room login test can ignore the saved cookie snapshot');
 assert.match(main, /if \(ISOLATED_PROFILE\) return;/, 'the isolated profile neither restores nor overwrites the snapshot');
+assert.match(main, /if \(DURABLE_SESSION_STORE\)/, 'a durable native session store skips stale JSON cookie restore');
+assert.match(main, /fs\.unlinkSync\(candidate\)/, 'the durable store removes legacy cookie snapshot files');
+assert.match(main, /if \(ISOLATED_PROFILE \|\| DURABLE_SESSION_STORE\) return;/, 'a durable native session store does not rewrite cookie snapshots');
 // A profile written by an older Chromium major poisons memoQ login (400), so the
 // host drops the login jar once per major change, and never the UI preferences.
 assert.match(main, /profile-version\.json/, 'the host records which Chromium wrote the profile');

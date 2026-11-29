@@ -102,3 +102,10 @@
 - **多标签切换 reload**：每个 Engine tab 独立 BrowserView，关闭只销毁自己的 view；守卫见 `electron/tests/host-contract.js`。
 
 - **术语删除 API 不可用**：新版 editor 的 `DELETE /resources/termbases/<tb>/entries/<id>` 返回 405；`entries/delete` 422/400 也不是删除路由。守卫：命中菜单隐藏删除项，避免假成功。真机待 memoQ 提供接口；测试探针条目需在 memoQ 术语库 UI 手动删除。
+
+
+### 2026-11-29 登录页反复“服务器不可用”
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 启动后仍恢复/重写旧 `cookies.json`，登录页回归“服务器不可用” | 集成/会话：`DURABLE_SESSION_STORE` 声明后未接线，持久 Chromium store 可用时仍回放旧 CSRF/auth Cookie | `electron/tests/host-contract.js` 断言 durable store 分支跳过恢复、停止快照写入并删除遗留快照；`docs/SMOKE.md` E18/E22 |

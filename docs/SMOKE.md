@@ -183,7 +183,8 @@ M4 的前置状态（贡献者 2026-11-29 实测）：bundle 未封装签名，�
 
 1. 登录后正常退出，重新启动：应保持登录。
 2. 删除 `SerapiSession` 或重置 profile 后启动：应回登录页，且不再读取旧 `LocalAppData\Serapi\cookies.json` 快照。
-3. 登录后查看 `SerapiSession\cookies.json` 存在；重置 profile 时该文件随目录一起删除。
+3. 使用持久 Chromium profile 时，`SerapiSession\cookies.json` 不应再生成；登录态由原生 Cookie store 维护。旧版本遗留的快照应在启动时删除。
+4. 只有 profile 不可写、走快照兜底的环境才允许写 `cookies.json`。
 
 
 ## E23 日语 TM 变量替换扩展（2026-11-29）
@@ -272,3 +273,10 @@ M4 的前置状态（贡献者 2026-11-29 实测）：bundle 未封装签名，�
 2. 保存/写回后，行内换行应在 memoQ 中表现为与原文同类型的换行 tag，不产生多余空格。
 3. 已有 tag、选区、撤销/草稿恢复不应被换行破坏；源文与译文行数/换行数量核对通过。
 4. 换行 token 仍参与原有写回路径，不额外创建第二套换行表示。
+
+
+## E34 持久会话不重放旧 Cookie（2026-11-29）
+
+1. 删除 `SerapiSession\cookies.json` 后启动，登录页不应再出现旧的“服务器不可用”红条。
+2. 登录成功后重启，登录态由 Chromium 原生 store 保持；不应因为启动恢复旧快照而再次出现登录错误。
+3. 若 profile 不可写、走快照兜底，才检查 `cookies.json` 的读写路径。
