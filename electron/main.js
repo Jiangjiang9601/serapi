@@ -20,6 +20,7 @@ if (process.platform === 'win32') {
 }
 const { buildBundle } = require('./bridge-inject');
 const externalEngine = require('./external-engine');
+const netTrust = require('./net-trust');
 const { describeLoadError } = require('./engine-errors');
 const { SidecarClient } = require('./sidecar-client');
 const {
@@ -357,6 +358,24 @@ function publicAppConfig(config) {
     editor_line_style: config.editor_line_style || 'zebra',
     tag_display: config.tag_display || 'long',
   };
+}
+
+// QtWebEngine answers certificate errors with a native prompt; Electron denies
+// them unless the host does. Deny by default and accept only an origin the user
+// listed in `trusted_origins`; log origin plus issuer/subject on every decision.
+function installNetworkTrust(profile) {
+  app.on('certificate-error', (event, contents, url, error, certificate, callback) => {
+    event.preventDefault();
+    if (!contents || contents.session !== profile) { callback(false); return; }
+    const origin = netTrust.normalizeOrigin(url);
+    const trusted = netTrust.isTrustedOrigin(readAppConfig().trusted_origins, url);
+    const label = netTrust.certLabel(certificate);
+    console.warn('[serapi] net: certificate-error', JSON.stringify({
+      origin, error: String(error || ''), trusted,
+      issuer: label.issuer, subject: label.subject,
+    }));
+    callback(trusted);
+  });
 }
 
 function viewBounds() {
@@ -1724,12 +1743,18 @@ app.whenReady().then(async () => {
   if (PROFILE_MIGRATION) await clearStaleLoginState(profile, PROFILE_MIGRATION);
   // Keep the UA consistent with the actual Chromium build. A spoofed version
   // mismatch (UA 158 vs Chromium 156 client hints) makes memoQ reject login.
-  const chromiumVersion = String(process.versions.chrome || '').trim();
-  const chromeUa = chromiumVersion || '158.0.0.0';
-  profile.setUserAgent(
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
-    + '(KHTML, like Gecko) Chrome/' + chromeUa + ' Safari/537.36'
-  );
+  // The OS token follows the real platform; SERAPI_UA overrides it for A/B runs.
+  const uaOverride = String(process.env.SERAPI_UA || '').trim();
+  if (uaOverride) {
+    profile.setUserAgent(uaOverride);
+    console.log('[serapi] engine UA from SERAPI_UA');
+  } else {
+    profile.setUserAgent(netTrust.buildUserAgent({
+      platform: process.platform,
+      chromeVersion: process.versions.chrome,
+    }));
+  }
+  installNetworkTrust(profile);
   removeCookieSnapshots();
   if (!ISOLATED_PROFILE) {
     const marker = readProfileMarker();

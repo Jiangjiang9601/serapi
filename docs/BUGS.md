@@ -186,3 +186,4 @@
 | 替换背景图片时程序闪退 | 背景按钮走 Electron 原生文件对话框；Electron 45 + Windows Shell 下存在崩溃路径 | 改用页面内 `<input type=file>` + FileReader，不再调用原生对话框；SMOKE E69 |
 
 | 更换大背景图后不生效、重启后设置像没记住 | 背景图以数 MB data URL 写入 CSS 自定义属性，Chromium 会丢弃过大的自定义属性值；host 文件其实已保存 | 显示改用 Blob URL，原始 data URL 只用于 host 持久化；SMOKE E70 |
+| 自签 / 内网 CA 的 memoQ 服务器在登录表单出现前就报 `-202 ERR_CERT_AUTHORITY_INVALID`，没有任何放行入口 | 集成崩溃：QtWebEngine 自带证书提示，Electron 默认拒绝，宿主未接 `certificate-error` | `electron/net-trust.js` + `electron/tests/net-trust-contract.js`（默认拒绝 + 配置 origin 白名单 + 记 issuer/subject）；`docs/SMOKE.md` E71 |
