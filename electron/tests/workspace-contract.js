@@ -68,6 +68,8 @@ assert.ok(html.includes('id="tagPalette"') && html.includes('value="jade"'), 'Ta
 assert.ok(html.includes('workspace-backdrop'), 'the engine UI has a dedicated background layer');
 assert.ok(css.includes('.workspace-backdrop'), 'the background layer is painted below the app but above the page canvas');
 assert.ok(tagProfile.includes('resolveProfile'), 'tag profile remains available');
+assert.ok(html.includes('filter-query.js') && html.includes('filterConditionList'), 'stacked filter UI and pure matcher are wired');
+assert.ok(app.includes('function applyFilterConditions') && app.includes('function renderFilterChips'), 'filter conditions render and apply');
 assert.ok(html.includes('run-lines.js'), 'flat row runs are normalized in the workspace');
 assert.ok(app.includes('SerapiRuns.toLines'), 'the editor converts list-row flat runs to lines');
 assert.ok(tagProfile.includes('resolveProfile') && tagProfile.includes('projectKeyFromUrl'), 'tag profile exposes layered resolution and project keys');
@@ -88,10 +90,12 @@ assert.ok(app.includes('function diffPlainText') && app.includes('hitRateValue(h
 assert.ok(app.includes('function applyWindowBackgroundConfig'), 'background tuning is applied as CSS variables');
 assert.ok(app.includes('LEGACY_OUTER_THEMES') && app.includes('TAG_PALETTES'), 'old theme values migrate to paired themes');
 assert.ok(css.includes('body.theme-graphite') && css.includes('.editor-theme-graphite'), 'paired dark outer/editor tokens exist');
-assert.ok(css.includes('tag-palette-jade'), 'Tag palette tokens exist');
+assert.ok(css.includes('::highlight(serapi-term-src)') && !css.includes('text-decoration: underline 1px'), 'TB highlights use background only');
+assert.ok(css.includes('.row-divider { width: 1px; background: transparent;'), 'the resizer owns the only column divider line');
 assert.ok(css.includes('body.has-window-bg .panel'), 'workspace panels become translucent only with a custom background');
 assert.ok(app.includes('function segmentSearchText'), 'segment filter searches source, target, speaker and tag values');
 assert.ok(app.includes('known.label || known.name'), 'segment-list tags fall back to row tag values');
+assert.ok(app.includes('tgtPlain') && app.includes('stripHitTagMarkers'), 'TM insertion strips tag placeholders');
 assert.ok(app.includes('function openTagProfileFromPill'), 'clicking a source tag opens the project rule editor');
 assert.ok(app.includes('#codePane .source-text .tag-pill'), 'tag quick-classify click is limited to source tags');
 assert.ok(app.includes('function semanticRuleFor'), 'workspace applies project tag semantics before legacy rules');

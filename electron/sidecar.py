@@ -461,6 +461,8 @@ def _workspace_normalize_hits(params):
             "rate": ("%d%%" % rate) if rate is not None else "TM",
             "src": str(hit.get("srcDisp") or hit.get("src") or "").strip()[:240],
             "tgt": str(hit.get("tgtDecorated") or hit.get("tgt") or "").strip()[:240],
+            "srcPlain": str(hit.get("srcPlain") or "").strip()[:240],
+            "tgtPlain": str(hit.get("tgtPlain") or "").strip()[:240],
             "meta": " · ".join(
                 [str(x).strip() for x in (hit.get("res"), hit.get("user"), hit.get("time")) if str(x or "").strip()]
             )[:240] or "TM",

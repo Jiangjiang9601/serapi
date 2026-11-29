@@ -17,6 +17,8 @@
         var tgtSeg = (h.segments && h.segments.target) || {};
         var srcText = S.segText(srcSeg);
         var tgtText = S.segText(tgtSeg);
+        var srcPlain = S.plainText(srcSeg);
+        var tgtPlain = S.plainText(tgtSeg);
         var srcTokens = S.tokens(srcSeg);
         var tgtTokens = S.tokens(tgtSeg);
         var hasTags = S.haveTags(srcSeg) || S.haveTags(tgtSeg);
@@ -25,6 +27,7 @@
           rate: Number(h.matchRate || 0), res: String(res || ''),
           user: String(h.creator || ''), time: String(h.created || '').slice(0, 16),
           srcDisp: srcText, srcDecorated: srcText, tgtDecorated: tgtText,
+          srcPlain: srcPlain, tgtPlain: tgtPlain,
           srcTokens: srcTokens, tgtTokens: tgtTokens,
           strictTags: hasTags && planOk, tagPlanOk: planOk,
           readOnly: false, tagDefs: [],

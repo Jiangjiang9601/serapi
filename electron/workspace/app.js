@@ -500,7 +500,7 @@ async function loadWorkspaceSnapshot() {
   return loadEngineSnapshot();
 }
 
-const state = { current: 2, currentLine: 3, filter: "all", hitFilter: "all", selectedHit: 0, contextCollapsed: false, filterText: "", filterRegex: false };
+const state = { current: 2, currentLine: 3, filter: "all", hitFilter: "all", selectedHit: 0, contextCollapsed: false, filterText: "", filterRegex: false, filterConditions: [] };
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -595,14 +595,8 @@ function visibleSegments() {
   else if (state.filter === "review") rows = rows.filter((s) => ["reviewer1", "reviewer2"].includes(s.status));
   else if (state.filter === "done") rows = rows.filter((s) => ["confirmed", "reviewer1", "reviewer2"].includes(s.status));
   const query = String(state.filterText || "").trim();
-  if (query) {
-    try {
-      const re = state.filterRegex ? new RegExp(query, "i") : null;
-      rows = rows.filter((s) => {
-        const hay = segmentSearchText(s);
-        return re ? re.test(hay) : hay.toLowerCase().indexOf(query.toLowerCase()) >= 0;
-      });
-    } catch (_) {}
+  if ((query || state.filterConditions.length) && window.SerapiFilter) {
+    rows = rows.filter((seg) => window.SerapiFilter.matches(seg, state.filterConditions, query));
   }
   return rows;
 }
@@ -1610,10 +1604,19 @@ function insertTextAtTarget(text) {
   return true;
 }
 
+function stripHitTagMarkers(text) {
+  return String(text || "").replace(/\[[^\[\]]{1,48}\]/g, "");
+}
+
 function insertHit(index) {
   const h = visibleHits()[index];
   if (!h) { toast("没有可插入的命中"); return; }
-  const text = String(h.tgt || "");
+  // TM decorated text uses [tag] placeholders. Inserting that literal into the
+  // target is wrong, and memoQ only carries tags that exist in the current
+  // source. Use the plain token text instead (tag-free insertion).
+  const text = h.type === "TM"
+    ? String(h.tgtPlain || stripHitTagMarkers(h.tgt || "")).trim()
+    : String(h.tgt || "");
   if (!text) { toast("该命中没有译文"); return; }
   if (!insertTextAtTarget(text)) { toast("请先点进译文行"); return; }
   toast(`已插入 ${h.type === "TB" ? "术语" : "TM"} 命中`);
@@ -3547,6 +3550,7 @@ const filterBar = document.querySelector("#filterBar");
 const filterText = document.querySelector("#filterText");
 const filterRegex = document.querySelector("#filterRegex");
 const filterDirection = document.querySelector("#filterDirection");
+const filterClear = document.querySelector("#filterClear");
 let nativeFilterTimer = null;
 let nativeFilterSeq = 0;
 
@@ -3649,28 +3653,144 @@ function renderFilteredListSoon() {
   clearTimeout(filterListTimer);
   filterListTimer = setTimeout(renderSegmentList, 80);
 }
+
+function filterFieldOptions(selected) {
+  const labels = window.SerapiFilter ? window.SerapiFilter.FIELD_LABELS : {};
+  return (window.SerapiFilter ? window.SerapiFilter.FIELDS : ["source", "target", "full", "tag", "speaker"])
+    .map((field) => `<option value="${field}"${field === selected ? " selected" : ""}>${labels[field] || field}</option>`).join("");
+}
+
+function filterOpOptions(selected) {
+  const labels = window.SerapiFilter ? window.SerapiFilter.OP_LABELS : {};
+  return (window.SerapiFilter ? window.SerapiFilter.OPS : ["contains", "notContains", "regex"])
+    .map((op) => `<option value="${op}"${op === selected ? " selected" : ""}>${labels[op] || op}</option>`).join("");
+}
+
+function filterConditionRow(condition, index) {
+  const c = window.SerapiFilter ? window.SerapiFilter.normalizeCondition(condition) : condition;
+  return `<div class="filter-condition" data-index="${index}">
+    <span class="filter-condition-no">${index + 1}</span>
+    <select data-filter-field>${filterFieldOptions(c.field)}</select>
+    <select data-filter-op>${filterOpOptions(c.op)}</select>
+    <input data-filter-value value="${esc(c.value)}" placeholder="输入条件" autocomplete="off">
+    <button class="filter-condition-remove" type="button" data-filter-remove="${index}" title="删除条件">×</button>
+  </div>`;
+}
+
+function renderFilterConditionEditor() {
+  const list = document.querySelector("#filterConditionList");
+  if (!list) return;
+  list.innerHTML = state.filterConditions.map(filterConditionRow).join("");
+}
+
+function renderFilterChips() {
+  const chips = document.querySelector("#filterChips");
+  const count = document.querySelector("#filterConditionCount");
+  const advanced = document.querySelector("#filterAdvanced");
+  const conditions = state.filterConditions.filter((c) => c.value);
+  if (count) { count.textContent = String(conditions.length); count.hidden = !conditions.length; }
+  if (advanced) advanced.classList.toggle("active", conditions.length > 0);
+  if (!chips) return;
+  chips.hidden = !conditions.length;
+  if (!conditions.length) { chips.innerHTML = ""; return; }
+  chips.innerHTML = conditions.map((condition, index) => {
+    const field = window.SerapiFilter.FIELD_LABELS[condition.field] || condition.field;
+    const op = window.SerapiFilter.OP_LABELS[condition.op] || condition.op;
+    return `<button class="filter-chip" type="button" data-filter-chip="${index}" title="移除条件"><span>${index + 1}</span>${esc(field)}${esc(op)} <b>${esc(condition.value)}</b> ×</button>`;
+  }).join("");
+}
+
+function applyFilterConditions() {
+  const list = document.querySelector("#filterConditionList");
+  const next = [];
+  if (list) {
+    list.querySelectorAll(".filter-condition").forEach((row) => {
+      const field = row.querySelector("[data-filter-field]")?.value;
+      const op = row.querySelector("[data-filter-op]")?.value;
+      const value = String(row.querySelector("[data-filter-value]")?.value || "").trim();
+      if (value) next.push({ field, op, value });
+    });
+  }
+  state.filterConditions = next;
+  renderFilterChips();
+  renderFilterConditionEditor();
+  renderSegmentList();
+}
+
+function openFilterPopover() {
+  const popover = document.querySelector("#filterPopover");
+  if (!popover) return;
+  renderFilterConditionEditor();
+  popover.hidden = false;
+  document.querySelector("#filterText")?.focus();
+}
+
+function closeFilterPopover() {
+  const popover = document.querySelector("#filterPopover");
+  if (popover) popover.hidden = true;
+}
+
 filterText?.addEventListener("input", () => {
   state.filterText = filterText.value;
   renderFilteredListSoon();
-  scheduleNativeFilter();
 });
-filterRegex?.addEventListener("change", () => {
-  state.filterRegex = !!filterRegex.checked;
+document.querySelector("#filterAdvanced")?.addEventListener("click", (event) => {
+  event.stopPropagation();
+  const popover = document.querySelector("#filterPopover");
+  if (popover && !popover.hidden) closeFilterPopover();
+  else openFilterPopover();
+});
+document.querySelector("#filterAdd")?.addEventListener("click", () => {
+  state.filterConditions.push({ field: "source", op: "contains", value: "" });
+  renderFilterConditionEditor();
+  const list = document.querySelector("#filterConditionList");
+  list?.lastElementChild?.querySelector("[data-filter-value]")?.focus();
+});
+document.querySelector("#filterApply")?.addEventListener("click", () => {
+  applyFilterConditions();
+  closeFilterPopover();
+});
+document.querySelector("#filterPopoverClear")?.addEventListener("click", () => {
+  state.filterConditions = [];
+  renderFilterChips();
+  renderFilterConditionEditor();
   renderSegmentList();
-  scheduleNativeFilter();
 });
-filterDirection?.addEventListener("change", () => {
-  state.filterDirection = filterDirection.value === "target" ? "target" : "source";
-  scheduleNativeFilter();
+document.querySelector("#filterChips")?.addEventListener("click", (event) => {
+  const chip = event.target.closest("[data-filter-chip]");
+  if (!chip) return;
+  state.filterConditions.splice(Number(chip.dataset.filterChip), 1);
+  renderFilterChips();
+  renderFilterConditionEditor();
+  renderSegmentList();
 });
-document.querySelector("#filterClear")?.addEventListener("click", () => {
-  state.filterText = ""; state.filterRegex = false;
+document.querySelector("#filterConditionList")?.addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-filter-remove]");
+  if (!btn) return;
+  applyFilterConditions();
+  const row = btn.closest(".filter-condition");
+  const index = row ? Number(row.dataset.index) : -1;
+  if (index >= 0) state.filterConditions.splice(index, 1);
+  renderFilterChips();
+  renderFilterConditionEditor();
+  renderSegmentList();
+});
+filterClear?.addEventListener("click", () => {
+  state.filterText = "";
+  state.filterConditions = [];
   if (filterText) filterText.value = "";
-  if (filterRegex) filterRegex.checked = false;
+  renderFilterChips();
+  renderFilterConditionEditor();
   renderSegmentList();
-  scheduleNativeFilter();
 });
-
+document.addEventListener("click", (event) => {
+  const popover = document.querySelector("#filterPopover");
+  if (!popover || popover.hidden) return;
+  if (!event.target.closest("#filterPopover") && !event.target.closest("#filterAdvanced")) closeFilterPopover();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeFilterPopover();
+});
 $$("#hitFilters .mini-filter").forEach((btn) => btn.addEventListener("click", () => {
   $$("#hitFilters .mini-filter").forEach((b) => b.classList.toggle("active", b === btn));
   state.hitFilter = btn.dataset.type; renderHits();

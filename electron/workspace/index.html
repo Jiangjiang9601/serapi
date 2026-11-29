@@ -73,11 +73,16 @@
         <button class="filter" data-filter="done">完成</button>
       </div>
       <div class="filter-bar" id="filterBar" hidden>
-        <input id="filterText" type="search" placeholder="过滤已加载段，并同步 memoQ 原生过滤" autocomplete="off">
-        <select id="filterDirection" title="memoQ 原生过滤方向"><option value="source">原文</option><option value="target">译文</option></select>
-        <label title="正则"><input id="filterRegex" type="checkbox">.*</label>
-        <span class="filter-info" id="filterInfo"></span>
-        <button id="filterClear" class="text-btn">清除</button>
+        <input id="filterText" type="search" placeholder="搜索原文、译文、角色、Tag…" autocomplete="off">
+        <button id="filterAdvanced" class="filter-advanced" type="button" title="叠加筛选">筛选 <span id="filterConditionCount" class="filter-count" hidden>0</span></button>
+        <button id="filterClear" class="text-btn">清除</button><span class="filter-info" id="filterInfo" hidden></span>
+      </div>
+      <div class="filter-chips" id="filterChips" hidden></div>
+      <div class="filter-popover" id="filterPopover" hidden>
+        <div class="filter-popover-head"><b>叠加筛选</b><button id="filterPopoverClear" class="text-btn" type="button">清除全部</button></div>
+        <div class="filter-condition-list" id="filterConditionList"></div>
+        <div class="filter-popover-actions"><button id="filterAdd" class="text-btn" type="button">+ 添加条件</button></div>
+        <div class="filter-popover-foot"><span class="filter-hint">条件按顺序叠加，全部满足才显示</span><button id="filterApply" class="primary-btn" type="button">应用筛选</button></div>
       </div>
       <div class="seg-list" id="segList" tabindex="0" aria-label="段列表"></div>
       <div class="seg-foot"><span>已翻译 <b id="progressText">1,240 / 2,150</b></span><span class="mini-progress"><i style="width:58%"></i></span></div>
@@ -527,6 +532,7 @@
 </div>
 <div class="toast" id="toast" role="status"></div>
 <script src="autoreplace.js"></script>
+<script src="filter-query.js"></script>
 <script src="run-lines.js"></script>
 <script src="tag-profile.js"></script>
 <script src="app.js"></script>
