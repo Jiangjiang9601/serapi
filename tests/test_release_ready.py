@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""发版就绪检查（离线）：版本号单一来源、CI 校验、打包/安装器命令与附件一致。
+"""Release readiness for the Serapi 2.0 Electron app.
 
-不做真实构建、不联网、不提交任何真实内容；只保证发版链条上的文件互相匹配。
-版本号本身不写死，允许后续正常 bump。
+Offline only: version single-source, Electron packaging/installer config,
+optional dictionaries, data migration, release workflow and release notes.
 """
+import json
 import os
 import re
-import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -16,73 +16,79 @@ def read(rel):
         return f.read()
 
 
-# 1) 版本号单一来源：app/version.py 的 APP_VERSION 必须是合法语义化版本。
+def read_json(rel):
+    return json.loads(read(rel))
+
+
+# 1) Version is single-source and the compatibility shim points at it.
 version_py = read(os.path.join("serapi_shared", "version.py"))
 match = re.search(r'APP_VERSION\s*=\s*"([^"]+)"', version_py)
 assert match, "serapi_shared/version.py missing APP_VERSION"
 version = match.group(1)
 assert re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?", version), version
 assert "tag" in version_py.lower(), "version file must document tag/APP_VERSION"
-app_version = read(os.path.join("app", "version.py"))
-assert "serapi_shared.version" in app_version, "app/version.py must be the compatibility shim"
+assert "serapi_shared.version" in read(os.path.join("app", "version.py"))
 
-# 2) PyInstaller：入口、bridge.js、assets、onedir 名称、无控制台。
-spec = read("Serapi.spec")
-for token in ['"app/main.py"', '("bridge/bridge.js", "bridge")',
-              '("bridge/api_client.js", "bridge")', '("bridge/editor_state.js", "bridge")',
-              '("bridge/editor_detect.js", "bridge")',
-              '("bridge/row_status.js", "bridge")', '("bridge/symbols.js", "bridge")',
-              '("bridge/comments.js", "bridge")', '("bridge/hits.js", "bridge")',
-              '("bridge/lint.js", "bridge")', '("app/qa_rules.json", "app")',
-              '("bridge/rows_store.js", "bridge")', '("bridge/rows_api.js", "bridge")',
-              '("bridge/filter_api.js", "bridge")', '("bridge/legacy_api.js", "bridge")',
-              '("bridge/terms_model.js", "bridge")', '("bridge/terms_api.js", "bridge")',
-              '("bridge/segment_info.js", "bridge")', '("bridge/concordance_api.js", "bridge")',
-              '("bridge/row_ops.js", "bridge")', '("bridge/tm_hits.js", "bridge")',
-              '("bridge/segment_api.js", "bridge")', '("bridge/old_editor.js", "bridge")',
-              '("bridge/segment_view.js", "bridge")', '("bridge/capabilities.js", "bridge")',
-              '("bridge/new_rows.js", "bridge")', '("bridge/row_focus.js", "bridge")',
-              '("bridge/old_rows.js", "bridge")', '("bridge/page_info.js", "bridge")',
-              '("bridge/page_api.js", "bridge")', '("bridge/tags_api.js", "bridge")',
-              '("bridge/terms_add.js", "bridge")', '("bridge/row_list_old.js", "bridge")',
-              '("bridge/filter_workflow.js", "bridge")', '("bridge/new_rows_dom.js", "bridge")',
-              '("bridge/page_helpers.js", "bridge")', '("bridge/hits_api.js", "bridge")',
-              '("bridge/rows_runtime.js", "bridge")',
-              '("bridge/page_rules.json", "bridge")',
-              '("assets", "assets")',
-              'name="Serapi"', "console=False"]:
-    assert token in spec, f"Serapi.spec 缺少 {token!r}"
+# 2) Electron package: release scripts, icon, resources and NSIS settings.
+pkg = read_json(os.path.join("electron", "package.json"))
+assert pkg["version"] == version, (pkg["version"], version)
+scripts = pkg["scripts"]
+for name in ("build:sidecar", "dist", "dist:installer"):
+    assert name in scripts, f"electron package missing script {name}"
+build = pkg["build"]
+assert build["win"]["icon"].endswith("app.ico")
+assert any(item.get("from") == "../bridge" for item in build["extraResources"])
+assert any(item.get("from") == "vendor/serapi-sidecar" for item in build["extraResources"])
+assert any("workspace/**" == item for item in build["files"])
+nsis = build["nsis"]
+assert nsis["include"] == "installer/electron.nsh"
+assert nsis["allowToChangeInstallationDirectory"] is True
+assert nsis["installerIcon"].endswith("app.ico")
+assert nsis["installerHeader"].endswith(".bmp") and nsis["installerSidebar"].endswith(".bmp")
+assert "Setup" in nsis["artifactName"]
 
-# 3) Inno Setup：版本注入参数、dist 目录、输出文件名。
-iss = read(os.path.join("installer", "Serapi.iss"))
-for token in ["#define MyAppVersion", "AppVersion={#MyAppVersion}",
-              'Source: "..\\dist\\Serapi\\*"', "OutputBaseFilename=Serapi-Setup",
-              "SetupIconFile=..\\assets\\app.ico"]:
-    assert token in iss, f"Serapi.iss 缺少 {token!r}"
+# 3) PyInstaller sidecar build and optional dictionary staging.
+sidecar_build = read(os.path.join("electron", "scripts", "build-sidecar.cjs"))
+for token in ["PyInstaller", "--onedir", "--hidden-import", "serapi_shared.assets", "sidecar.py"]:
+    assert token in sidecar_build, f"build-sidecar.cjs missing {token!r}"
+prep = read(os.path.join("electron", "scripts", "prepare-installer-dictionaries.cjs"))
+assert "dictionaries" in prep and "cpSync" in prep
 
-# 4) CI：tag 触发、tag/APP_VERSION 一致性校验、离线全量、打包、安装器、Release 附件。
+# 4) NSIS custom page installs dictionaries only when needed and detects existing files.
+nsh = read(os.path.join("electron", "installer", "electron.nsh"))
+for token in ["SerapiDictionariesPresent", "customPageAfterChangeDir",
+              "customInstall", "File /r", "dictionaries", "SerapiDictPageCreate"]:
+    assert token in nsh, f"electron.nsh missing {token!r}"
+assert "ja-ja.ifo" in nsh, "installer must detect existing dictionary files"
+
+# 5) User data: new .serapi path + one-time legacy migration.
+userdata = read(os.path.join("serapi_shared", "userdata.py"))
+for token in [".serapi", ".memodesk", "migrate_legacy_data", "MIGRATION_MARKER"]:
+    assert token in userdata, f"userdata.py missing {token!r}"
+assert "data_dir" in read(os.path.join("serapi_shared", "assets.py"))
+assert ".serapi" in read(os.path.join("electron", "main.js"))
+assert "serapi_shared.userdata" in read(os.path.join("electron", "sidecar.py"))
+
+# 6) CI tag release builds Electron artifacts and attaches them.
 workflow = read(os.path.join(".github", "workflows", "release.yml"))
-for token in ['"v*"', "APP_VERSION", "pyinstaller --noconfirm Serapi.spec",
-              "node --check bridge/bridge.js", "ISCC.exe",
-              "softprops/action-gh-release", "dist/Serapi-win64.zip",
-              "installer/Output/Serapi-Setup.exe"]:
-    assert token in workflow, f"release.yml 缺少 {token!r}"
+for token in ['"v*"', "APP_VERSION", "npm run build:sidecar", "npm run dist",
+              "npm run dist:installer", "softprops/action-gh-release",
+              "electron/dist/Serapi 2.0.0.exe",
+              "electron/dist/Serapi-Setup-2.0.0.exe"]:
+    assert token in workflow, f"release.yml missing {token!r}"
 assert re.search(r"\$wanted\s*-ne\s*\$appVer", workflow), \
-    "CI 必须比较 tag 去掉 v 后的版本与 APP_VERSION"
+    "CI must compare tag without v with APP_VERSION"
 assert "tests\\test_*.py" in workflow and "tests\\test_*.js" in workflow, \
-    "CI 应自动发现并运行全部离线测试"
+    "CI should discover all offline tests"
 
-# 5) 运行依赖使用最低版本约束（允许跟随更新；升级需跑全量回归）。
-requirements = read("requirements.txt")
-for token in ["PyQt6>=6.12.1", "PyQt6-WebEngine>=6.140.1",
-              "PyQt6-Fluent-Widgets>=1.11.3"]:
-    assert token in requirements, f"requirements.txt 缺少最低版本: {token!r}"
-assert "==" not in requirements, "requirements.txt 不应再锁定具体版本"
+# 7) Release notes mention changes, contributors and the WebTrans delete limit.
+notes = read(os.path.join("docs", "RELEASE_2.0.0.md"))
+for token in ["更新内容", "贡献者", "Mameko230", "Guan Wei", "HTTP 405", "WebTrans"]:
+    assert token in notes, f"release notes missing {token!r}"
+assert "Serapi-Setup-2.0.0.exe" in notes
 
-# 6) 发布说明/更新检查使用同一版本来源。
-updater = read(os.path.join("app", "updater.py"))
-assert "APP_VERSION" in updater, "updater 必须从 app/version.py 取当前版本"
-overlays = read(os.path.join("app", "overlays.py"))
-assert "APP_VERSION" in overlays, "关于/更新浮层应显示统一版本号"
+# 8) Legacy updater still uses the single version source.
+assert "APP_VERSION" in read(os.path.join("app", "updater.py"))
+assert "APP_VERSION" in read(os.path.join("app", "overlays.py"))
 
 print("RELEASE_READY_TEST: PASS (offline only)")
