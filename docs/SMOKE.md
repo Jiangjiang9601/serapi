@@ -581,3 +581,19 @@ M4 的前置状态（贡献者 2026-11-29 实测）：bundle 未封装签名，�
 3. 关闭并重开应用，背景图和透明度设置保留；
 4. 连续替换两张图，旧图不残留、新图立即生效；
 5. 清除背景后重启不显示。
+
+
+## E72 登录过重启（session cookie 落盘，2026-11-29）
+
+memoQ 的登录是三个没有过期时间的 session cookie；Chromium 正常退出会丢弃它们。
+宿主把它们提升为 30 天持久 cookie，登录态应能跨重启。
+
+1. 登录到任务列表：日志出现 `[serapi] session cookies kept for the next launch: 3`
+   （数量随服务器下发而定）。
+2. Cmd+Q 完全退出（不是关窗），重新启动，打开同一地址：直接进任务列表，
+   不再出现登录表单。
+3. 退出前把 `~/Library/Application Support/Serapi/session/Partitions/serapi/Cookies`
+   的时间戳记下来：登录后应被更新，重启后仍然有效。
+4. 反例（确认没把权限放大）：主动在 memoQ 里登出后再重启，应停在登录页。
+5. 记录：`electron/session-cookies.js`、`electron/tests/session-cookies-contract.js`、
+   `docs/BUGS.md` 2026-11-29 session cookie 条目。
