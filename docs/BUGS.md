@@ -177,3 +177,6 @@
 
 | 滚动加载后写回报“写入行与当前活动行不一致，已拒绝” | 目标行未挂载 Engine view，`writeSegment` 回退到旧活动 view 并拒绝 | 写回前 `activateRow(target)`，仅对“不一致”错误重试三次；SMOKE E65 |
 | 段列表加载多后界面发卡 | 每轮状态轮询都全量 sidecar 归一化；列表每次加载全量重渲染 | 已实现状态签名短路/自适应退避/加载让路；后续 P1 增量列表、P2 状态轻量化、P3 窗口化见 `docs/PERFORMANCE.md`；SMOKE E66 |
+
+| 滚动加载后写回仍报“写入行与当前活动行不一致” | 仅 activate + 短重试不够；虚拟网格可能尚未挂载目标 view | 写回前轮询 `activateRow` + `readSegment` 直到 rowNo/rowId 匹配（上限 7s），再写；SMOKE E65 |
+| 段列表一次加载 100+100 导致滚动条跳动 | 滚动事件在一次页面加载后又触发第二页 | 每页改为 200 行，加载后 420ms 冷却，保持滚动位置；SMOKE E67 |

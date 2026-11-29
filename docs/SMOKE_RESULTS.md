@@ -347,3 +347,10 @@ memoQ WebTrans 新版术语 API 的 DELETE 端点返回 HTTP 405；Serapi UI 已
 - 写回路径已加目标行激活和“不一致”重试；
 - 状态轮询加 `rowsSignature` 短路、加载/跳行让路、按段数自适应退避；
 - 真实长文档写回和 1000+ 段流畅度待真机验证。
+
+
+### 2026-11-29 E67 分页/写回激活
+
+- 段列表分页改为 200，新增 420ms 加载冷却；
+- 写回激活改为 `activateRow + readSegment` 轮询，直到 rowNo/rowId 匹配；
+- 真机滚动连续性和写回待复测。

@@ -680,8 +680,11 @@ function targetInlineHtml(seg, tagClass) {
 
 let segListDelegationBound = false;
 let segLoadMoreInFlight = false;
+let segLoadMoreCooldownUntil = 0;
+const SEGMENT_PAGE_SIZE = 200;
 async function loadMoreSegments(direction = "down") {
   if (segLoadMoreInFlight || workspaceSource !== "engine-listRows") return false;
+  if (Date.now() < segLoadMoreCooldownUntil) return false;
   const list = document.querySelector("#segList");
   const host = window.serapiHost;
   if (!list || !host || !host.invokeEngineApi) return false;
@@ -691,7 +694,7 @@ async function loadMoreSegments(direction = "down") {
   const beforeHeight = list.scrollHeight;
   const beforeTop = list.scrollTop;
   try {
-    const reply = await host.invokeEngineApi(direction === "up" ? "prevRows" : "startRows", [100]);
+    const reply = await host.invokeEngineApi(direction === "up" ? "prevRows" : "startRows", [SEGMENT_PAGE_SIZE]);
     if (!reply || !reply.ok) return false;
     await refreshWorkspaceFromEngine(true);
     requestAnimationFrame(() => {
@@ -703,6 +706,7 @@ async function loadMoreSegments(direction = "down") {
     return false;
   } finally {
     segLoadMoreInFlight = false;
+    segLoadMoreCooldownUntil = Date.now() + 420;
   }
 }
 
@@ -2773,22 +2777,30 @@ async function saveCurrentSegment(confirm) {
       return;
     }
     const activateForWrite = async () => {
-      try {
-        await host.invokeEngineApi("activateRow", [seg.no]);
-        await new Promise((resolve) => setTimeout(resolve, 80));
-        // readSegment retries the pending virtual-grid focus, so writeSegment
-        // can find the mounted view by rowId on the next attempt.
-        await host.invokeEngineApi("readSegment", [seg.key]);
-        await new Promise((resolve) => setTimeout(resolve, 120));
-      } catch (_) {}
+      // The virtual grid may need a moment to mount the row. readSegment retries
+      // the pending focus; poll until the active view reports this row.
+      const deadline = Date.now() + 7000;
+      while (Date.now() < deadline) {
+        try {
+          await host.invokeEngineApi("activateRow", [seg.no]);
+          await new Promise((resolve) => setTimeout(resolve, 80));
+          const probe = await host.invokeEngineApi("readSegment", [seg.key]);
+          const row = probe && probe.ok && probe.value;
+          if (row && (Number(row.rowNo) === Number(seg.no)
+            || String(row.rowId) === String(seg.key))) return true;
+        } catch (_) {}
+        await new Promise((resolve) => setTimeout(resolve, 220));
+      }
+      return false;
     };
-    await activateForWrite();
+    const rowReady = await activateForWrite();
     let write = await host.invokeEngineApi("writeSegment", [tokens, seg.key]);
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const err = write && write.value && write.value.err || write && write.error || "";
       if (write && write.ok && write.value && write.value.ok) break;
       if (!String(err).includes("不一致")) break;
-      await activateForWrite();
+      if (!rowReady && attempt === 0) await activateForWrite();
+      await new Promise((resolve) => setTimeout(resolve, 180));
       write = await host.invokeEngineApi("writeSegment", [tokens, seg.key]);
     }
     if (!write || !write.ok || !write.value || !write.value.ok) {
@@ -4093,7 +4105,7 @@ async function loadAllFilteredRows() {
   while (segments.length < target && guard < 80) {
     guard += 1;
     const before = segments.length;
-    const next = await host.invokeEngineApi("startRows", [100]).catch(() => null);
+    const next = await host.invokeEngineApi("startRows", [200]).catch(() => null);
     if (!next || !next.ok) break;
     await refreshWorkspaceFromEngine(true);
     if (segments.length <= before) break;
