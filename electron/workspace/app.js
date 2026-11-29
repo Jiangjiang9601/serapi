@@ -655,6 +655,45 @@ function renderRuns(lineRuns) {
   }
   return out;
 }
+function insertTargetLineBreak(target) {
+  if (!target) return;
+  target.focus();
+  const sel = window.getSelection();
+  if (!sel) return;
+  let range = sel.rangeCount ? sel.getRangeAt(0) : null;
+  if (!range || !target.contains(range.commonAncestorContainer)) {
+    range = document.createRange();
+    range.selectNodeContents(target);
+    range.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+  try {
+    range.deleteContents();
+    const br = document.createElement("br");
+    range.insertNode(br);
+    range.setStartAfter(br);
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    // A trailing empty line needs a caret target after the <br>.
+    if (!br.nextSibling) {
+      const tail = document.createTextNode("\u200b");
+      br.parentNode.insertBefore(tail, br.nextSibling);
+      range.setStart(tail, 1);
+      range.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+  } catch (_) {
+    try { document.execCommand("insertLineBreak"); } catch (_) {}
+  }
+  const seg = segments[state.current];
+  if (!seg) return;
+  seg._dirty = true;
+  saveDraftSoon(seg);
+}
+
 function targetLineTokens(lineEl) {
   const tokens = [];
   const pushText = (value) => {
@@ -664,8 +703,13 @@ function targetLineTokens(lineEl) {
     else tokens.push({ t: "text", v: value });
   };
   const walk = (node) => {
-    if (node.nodeType === 3) { pushText(node.nodeValue); return; }
+    if (node.nodeType === 3) {
+      const value = String(node.nodeValue || "").replace(/\u200b/g, "");
+      pushText(value);
+      return;
+    }
     if (node.nodeType !== 1) return;
+    if (node.tagName === "BR") { tokens.push({ t: "newline" }); return; }
     if (node.classList && node.classList.contains("tag-pill")) {
       try {
         const token = JSON.parse(node.getAttribute("data-token") || "{}");
@@ -3901,6 +3945,12 @@ async function initWelcome(forceShow) {
 }
 
 document.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey
+      && e.target && e.target.closest && e.target.closest("#codePane .target-text")) {
+    e.preventDefault();
+    insertTargetLineBreak(e.target.closest("#codePane .target-text"));
+    return;
+  }
   if (e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.metaKey) {
     if (!e.target || !e.target.closest || !e.target.closest("#codePane")) return;
     e.preventDefault();

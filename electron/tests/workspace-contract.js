@@ -62,6 +62,8 @@ assert.ok(app.includes('function updateDeferUntil'), 'update reminders can be de
 assert.ok(html.includes('updateOverlay') && html.includes('updateDownload'), 'update overlay has download/skip controls');
 assert.ok(html.includes('tag-profile.js'), 'project tag profile module is loaded');
 assert.ok(tagProfile.includes('resolveProfile') && tagProfile.includes('projectKeyFromUrl'), 'tag profile exposes layered resolution and project keys');
+assert.ok(app.includes('function insertTargetLineBreak'), 'Enter inserts a visual/token line break in the target editor');
+assert.ok(app.includes('node.tagName === "BR"'), 'target serialization preserves <br> as newline tokens');
 assert.ok(app.includes('function semanticRuleFor'), 'workspace applies project tag semantics before legacy rules');
 assert.ok(app.includes('refreshTagProfile'), 'workspace loads the project tag profile');
 assert.ok(css.includes('.tag-pill.tag-sprite') && css.includes('.tag-pill.tag-item'), 'sprite/item tag classes exist');
