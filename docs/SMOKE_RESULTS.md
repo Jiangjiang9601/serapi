@@ -164,3 +164,17 @@
 - 语词检索、段信息、锁定保护、跟踪写保护、文档切换。
 
 按 [docs/RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md)，真机冒烟项已完成；发版仍需全量测试、打包和 Prerelease soak。
+
+
+## 2026-11-29 Windows 测试文档真机冒烟（已脱敏）
+
+- 环境：Windows Electron 开发实例，真实 memoQ 测试文档；未记录 URL、项目/文档 GUID、正文或账号。
+- 结果：登录态复用、`listRows` 5 段、含 Tag 两处、Tag 胶囊正常渲染。
+- 写入型检查均使用一次性测试值，并在结束后恢复原 tokens、原文和状态：
+  - Enter → 视觉换行 → 写回后服务端返回 `mq:ch`（display `br`）换行 tag；原 tokens/状态已恢复。
+  - 保存后 `confirmSegment` 返回 `pending`，服务端状态进入 reviewer1；`rejectSegment` 后恢复 rejected。
+  - 项目 Tag 规则保存后立即作用于胶囊，随后恢复原项目 profile。
+  - 项目 QA `lineLimit` 超限行出现 1 个 `.over-limit` 行，随后恢复设置。
+  - TM/TB 冷请求较慢（服务端往返），显示加载态；切回缓存段立即显示；3 秒刷新不重建 DOM。
+- 未覆盖：TB 条目编辑/删除（删除接口 405，UI 已隐藏删除）；memoQ 全量 N1–N29 冒烟未跑。
+- 最终文档状态：第 1 段译文/状态恢复，其他段未改动，项目 Tag profile 无遗留测试规则。
