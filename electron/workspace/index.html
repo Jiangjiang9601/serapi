@@ -493,6 +493,19 @@
       <div><div class="setting-title">窗口背景</div><div class="setting-note" id="backgroundState">未设置；建议浅色图片</div></div>
       <div class="settings-inline"><button class="ghost-btn" id="backgroundPick">选择图片</button><button class="text-btn" id="backgroundClear">清除</button></div>
     </div>
+    <div class="setting-row background-tuning">
+      <div class="background-tuning-head">
+        <div class="setting-title">背景显示</div>
+        <div class="setting-note" id="backgroundTuneState">仅影响工作区，不改变文字对比度</div>
+      </div>
+      <div class="background-controls">
+        <label>强度 <input id="bgIntensity" type="range" min="0" max="40" step="1" value="24"><output id="bgIntensityValue">24%</output></label>
+        <label>模糊 <input id="bgBlur" type="range" min="0" max="24" step="1" value="12"><output id="bgBlurValue">12px</output></label>
+        <label>暗化 <input id="bgDim" type="range" min="0" max="35" step="1" value="18"><output id="bgDimValue">18%</output></label>
+        <label>填充<select id="bgFit"><option value="cover">覆盖</option><option value="contain">适应</option></select></label>
+        <label class="settings-check"><input id="bgEdgeOnly" type="checkbox">仅显示在面板外</label>
+      </div>
+    </div>
     <div class="setting-row read-only">
       <div><div class="setting-title">快捷键</div><div class="setting-note">Ctrl K 搜索 · Ctrl E 术语 · Ctrl Q 快捷术语 · Ctrl ⇧ F 过滤 · Shift ↵ 拒绝 · Ctrl S 保存</div></div>
     </div>

@@ -1474,6 +1474,12 @@ function diffPlainText(text) {
     .trim();
 }
 
+function hitRateValue(hit) {
+  const raw = hit && hit.rate;
+  const value = parseFloat(String(raw == null ? "" : raw).replace(/[^0-9.]/g, ""));
+  return Number.isFinite(value) ? value : 0;
+}
+
 function tmDiffHtml(hit) {
   const seg = segments[state.current];
   if (!seg || !hit || hit.type !== "TM") return "";
@@ -1482,7 +1488,7 @@ function tmDiffHtml(hit) {
   if (!current || !candidate) return "";
   // 100%+ is already "原文一致" from memoQ's perspective. Tag placeholder
   // notation must not create a fake diff; below 100% compare plain text too.
-  if (Number(hit.rate) >= 100 || current === candidate) return "";
+  if (hitRateValue(hit) >= 100 || current === candidate) return "";
   const ops = lcsDiff(diffTokens(current), diffTokens(candidate));
   if (!ops.some((op) => op.t !== "equal")) {
     return `<div class="tm-diff"><div class="tm-diff-head"><b>原文差异</b><span>与当前原文一致</span></div></div>`;
@@ -4143,22 +4149,110 @@ function maybeAutoUpdateCheck() {
 }
 
 const WINDOW_BG_KEY = "serapi:windowBackground";
+const WINDOW_BG_CONFIG_KEY = "serapi:windowBackgroundConfig";
+const DEFAULT_WINDOW_BG_CONFIG = { intensity: 24, blur: 12, dim: 18, fit: "cover", edgeOnly: false };
+let windowBackgroundConfig = { ...DEFAULT_WINDOW_BG_CONFIG };
+
+function normalizeWindowBgConfig(raw) {
+  const cfg = raw && typeof raw === "object" ? raw : {};
+  const clamp = (value, min, max, fallback) => {
+    const n = Number(value);
+    return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : fallback;
+  };
+  return {
+    intensity: clamp(cfg.intensity, 0, 40, DEFAULT_WINDOW_BG_CONFIG.intensity),
+    blur: clamp(cfg.blur, 0, 24, DEFAULT_WINDOW_BG_CONFIG.blur),
+    dim: clamp(cfg.dim, 0, 35, DEFAULT_WINDOW_BG_CONFIG.dim),
+    fit: cfg.fit === "contain" ? "contain" : "cover",
+    edgeOnly: !!cfg.edgeOnly,
+  };
+}
+
+function loadWindowBackgroundConfig() {
+  try {
+    windowBackgroundConfig = normalizeWindowBgConfig(JSON.parse(localStorage.getItem(WINDOW_BG_CONFIG_KEY) || "null"));
+  } catch (_) {
+    windowBackgroundConfig = { ...DEFAULT_WINDOW_BG_CONFIG };
+  }
+  return windowBackgroundConfig;
+}
+
+function backgroundImageValue() {
+  return String(document.documentElement.style.getPropertyValue("--window-bg-image") || "").trim();
+}
+
+function updateBackgroundState() {
+  const hasImage = !!backgroundImageValue();
+  const cfg = windowBackgroundConfig;
+  const text = hasImage
+    ? `已设置自定义背景 · ${cfg.intensity}% / ${cfg.blur}px / ${cfg.dim}%`
+    : "未设置；建议浅色图片";
+  ["#backgroundState", "#backgroundTuneState"].forEach((selector) => {
+    const el = document.querySelector(selector);
+    if (el) el.textContent = text;
+  });
+  const intensity = document.querySelector("#bgIntensity");
+  const blur = document.querySelector("#bgBlur");
+  const dim = document.querySelector("#bgDim");
+  const fit = document.querySelector("#bgFit");
+  const edge = document.querySelector("#bgEdgeOnly");
+  if (intensity && Number(intensity.value) !== cfg.intensity) intensity.value = String(cfg.intensity);
+  if (blur && Number(blur.value) !== cfg.blur) blur.value = String(cfg.blur);
+  if (dim && Number(dim.value) !== cfg.dim) dim.value = String(cfg.dim);
+  if (fit && fit.value !== cfg.fit) fit.value = cfg.fit;
+  if (edge) edge.checked = !!cfg.edgeOnly;
+  const intensityOut = document.querySelector("#bgIntensityValue");
+  const blurOut = document.querySelector("#bgBlurValue");
+  const dimOut = document.querySelector("#bgDimValue");
+  if (intensityOut) intensityOut.textContent = cfg.intensity + "%";
+  if (blurOut) blurOut.textContent = cfg.blur + "px";
+  if (dimOut) dimOut.textContent = cfg.dim + "%";
+}
+
+function applyWindowBackgroundConfig(config, persist) {
+  windowBackgroundConfig = normalizeWindowBgConfig(config);
+  const cfg = windowBackgroundConfig;
+  const style = document.documentElement.style;
+  style.setProperty("--window-bg-opacity", String(cfg.intensity / 100));
+  style.setProperty("--window-bg-blur", cfg.blur + "px");
+  style.setProperty("--window-bg-dim", String(cfg.dim / 100));
+  style.setProperty("--window-bg-size", cfg.fit);
+  document.body.classList.toggle("has-window-bg", !!backgroundImageValue());
+  document.body.classList.toggle("bg-edge-only", !!cfg.edgeOnly);
+  if (persist) {
+    try { localStorage.setItem(WINDOW_BG_CONFIG_KEY, JSON.stringify(cfg)); } catch (_) {}
+  }
+  updateBackgroundState();
+}
+
+function readWindowBackgroundConfigFromControls() {
+  const value = (selector) => document.querySelector(selector);
+  return normalizeWindowBgConfig({
+    intensity: value("#bgIntensity") ? value("#bgIntensity").value : windowBackgroundConfig.intensity,
+    blur: value("#bgBlur") ? value("#bgBlur").value : windowBackgroundConfig.blur,
+    dim: value("#bgDim") ? value("#bgDim").value : windowBackgroundConfig.dim,
+    fit: value("#bgFit") ? value("#bgFit").value : windowBackgroundConfig.fit,
+    edgeOnly: value("#bgEdgeOnly") ? value("#bgEdgeOnly").checked : windowBackgroundConfig.edgeOnly,
+  });
+}
 
 function applyWindowBackground(dataUrl, persist) {
   const value = String(dataUrl || "");
   document.documentElement.style.setProperty("--window-bg-image", value ? `url("${value}")` : "none");
-  const state = document.querySelector("#backgroundState");
-  if (state) state.textContent = value ? "已设置自定义背景" : "未设置；建议浅色图片";
+  document.body.classList.toggle("has-window-bg", !!value);
   if (persist) {
     try {
       if (value) localStorage.setItem(WINDOW_BG_KEY, value);
       else localStorage.removeItem(WINDOW_BG_KEY);
     } catch (_) { toast("背景图过大，未能持久保存"); }
   }
+  applyWindowBackgroundConfig(windowBackgroundConfig, false);
 }
 
 function restoreWindowBackground() {
+  loadWindowBackgroundConfig();
   try { applyWindowBackground(localStorage.getItem(WINDOW_BG_KEY) || "", false); } catch (_) {}
+  applyWindowBackgroundConfig(windowBackgroundConfig, false);
 }
 
 function renderSettingsState() {
@@ -4262,6 +4356,17 @@ function initSettings() {
   document.querySelector("#backgroundClear")?.addEventListener("click", () => {
     applyWindowBackground("", true);
     toast("窗口背景已清除");
+  });
+  ["#bgIntensity", "#bgBlur", "#bgDim"].forEach((selector) => {
+    document.querySelector(selector)?.addEventListener("input", () => {
+      applyWindowBackgroundConfig(readWindowBackgroundConfigFromControls(), true);
+    });
+  });
+  document.querySelector("#bgFit")?.addEventListener("change", () => {
+    applyWindowBackgroundConfig(readWindowBackgroundConfigFromControls(), true);
+  });
+  document.querySelector("#bgEdgeOnly")?.addEventListener("change", () => {
+    applyWindowBackgroundConfig(readWindowBackgroundConfigFromControls(), true);
   });
   document.querySelector("#updateSkip")?.addEventListener("click", async () => {
     if (!lastUpdateInfo) await runUpdateCheck(true);

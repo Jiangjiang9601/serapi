@@ -61,6 +61,8 @@ assert.ok(!app.includes('window.confirm'), 'update flow no longer uses native co
 assert.ok(app.includes('function updateDeferUntil'), 'update reminders can be deferred for a day');
 assert.ok(html.includes('updateOverlay') && html.includes('updateDownload'), 'update overlay has download/skip controls');
 assert.ok(html.includes('tag-profile.js'), 'project tag profile module is loaded');
+assert.ok(html.includes('bgIntensity') && html.includes('bgEdgeOnly'), 'background intensity/blur/dim/scope controls are exposed');
+assert.ok(tagProfile.includes('resolveProfile'), 'tag profile remains available');
 assert.ok(html.includes('run-lines.js'), 'flat row runs are normalized in the workspace');
 assert.ok(app.includes('SerapiRuns.toLines'), 'the editor converts list-row flat runs to lines');
 assert.ok(tagProfile.includes('resolveProfile') && tagProfile.includes('projectKeyFromUrl'), 'tag profile exposes layered resolution and project keys');
@@ -77,7 +79,9 @@ assert.ok(app.includes('HITS_AUTO_REFRESH_MS'), 'TM/TB refreshes in the backgrou
 assert.ok(app.includes('options.background') || app.includes('{ background: true }'), 'background revalidation does not blank the visible TM/TB pane');
 assert.ok(app.includes('draftTimers.delete(seg.key)'), 'draft timers are cleaned up after saving');
 assert.ok(app.includes('TM/TB must still refresh'), 'refocusing a cached segment still triggers the TM/TB pane');
-assert.ok(app.includes('function diffPlainText') && app.includes('Number(hit.rate) >= 100'), '>=100% TM hits suppress the source diff and ignore tag placeholders');
+assert.ok(app.includes('function diffPlainText') && app.includes('hitRateValue(hit) >= 100'), '>=100% TM hits suppress the source diff and ignore tag placeholders');
+assert.ok(app.includes('function applyWindowBackgroundConfig'), 'background tuning is applied as CSS variables');
+assert.ok(css.includes('body.has-window-bg .panel'), 'workspace panels become translucent only with a custom background');
 assert.ok(app.includes('function segmentSearchText'), 'segment filter searches source, target, speaker and tag values');
 assert.ok(app.includes('known.label || known.name'), 'segment-list tags fall back to row tag values');
 assert.ok(app.includes('function openTagProfileFromPill'), 'clicking a source tag opens the project rule editor');
