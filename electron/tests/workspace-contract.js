@@ -77,6 +77,9 @@ assert.ok(app.includes('HITS_AUTO_REFRESH_MS'), 'TM/TB refreshes in the backgrou
 assert.ok(app.includes('options.background') || app.includes('{ background: true }'), 'background revalidation does not blank the visible TM/TB pane');
 assert.ok(app.includes('draftTimers.delete(seg.key)'), 'draft timers are cleaned up after saving');
 assert.ok(app.includes('TM/TB must still refresh'), 'refocusing a cached segment still triggers the TM/TB pane');
+assert.ok(app.includes('function diffPlainText') && app.includes('Number(hit.rate) >= 100'), '>=100% TM hits suppress the source diff and ignore tag placeholders');
+assert.ok(app.includes('function segmentSearchText'), 'segment filter searches source, target, speaker and tag values');
+assert.ok(app.includes('known.label || known.name'), 'segment-list tags fall back to row tag values');
 assert.ok(app.includes('function openTagProfileFromPill'), 'clicking a source tag opens the project rule editor');
 assert.ok(app.includes('#codePane .source-text .tag-pill'), 'tag quick-classify click is limited to source tags');
 assert.ok(app.includes('function semanticRuleFor'), 'workspace applies project tag semantics before legacy rules');

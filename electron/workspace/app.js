@@ -576,6 +576,19 @@ function autosaveNote() {
 }
 
 
+function segmentSearchText(seg) {
+  const parts = [
+    String(seg.src || ""),
+    String(seg.tgt || ""),
+    String(seg.speaker || ""),
+    ...(Array.isArray(seg.srcTags) ? seg.srcTags.map((tag) => String((tag && (tag.label || tag.name)) || "")) : []),
+    ...(Array.isArray(seg.tgtTags) ? seg.tgtTags.map((tag) => String((tag && (tag.label || tag.name)) || "")) : []),
+    ...(Array.isArray(seg.srcLines) ? seg.srcLines.map(String) : []),
+    ...(Array.isArray(seg.tgtLines) ? seg.tgtLines.map(String) : []),
+  ];
+  return parts.join("\n");
+}
+
 function visibleSegments() {
   let rows = segments;
   if (state.filter === "attention") rows = rows.filter((s) => s.qa > 0);
@@ -586,7 +599,7 @@ function visibleSegments() {
     try {
       const re = state.filterRegex ? new RegExp(query, "i") : null;
       rows = rows.filter((s) => {
-        const hay = String(s.src || "") + "\n" + String(s.tgt || "");
+        const hay = segmentSearchText(s);
         return re ? re.test(hay) : hay.toLowerCase().indexOf(query.toLowerCase()) >= 0;
       });
     } catch (_) {}
@@ -604,11 +617,14 @@ function segTagsHtml(seg) {
 
 function inlineRunHtml(seg, runs, fallbackText, tags, tagClass) {
   const cls = tagClass || "seg-tag";
+  const tagList = Array.isArray(tags) ? tags : [];
   if (Array.isArray(runs) && runs.length) {
     const lines = Array.isArray(runs[0]) ? runs : [runs];
+    let tagIndex = 0;
     return lines.map((lineRuns) => lineRuns.map((run) => {
       if (run && run.t === "tag") {
-        const label = String(run.label || run.display || run.name || "tag");
+        const known = tagList[tagIndex++] || {};
+        const label = String(run.label || run.display || known.label || known.name || run.name || "tag");
         return `<span class="${cls}" title="${esc(label)}">${esc(label)}</span>`;
       }
       return esc(String(run && (run.v != null ? run.v : run.text) || ""))
@@ -616,7 +632,6 @@ function inlineRunHtml(seg, runs, fallbackText, tags, tagClass) {
     }).join("")).join("<br>");
   }
   let text = String(fallbackText || "");
-  const tagList = Array.isArray(tags) ? tags : [];
   let tagIndex = 0;
   return esc(text).replace(/\[(\/?)(?:mq:)?([^\[\]\s]+)\]/g, (whole) => {
     if (!tagList.length || tagIndex >= tagList.length) return whole;
@@ -1451,12 +1466,23 @@ function lcsDiff(a, b) {
   return ops;
 }
 
+function diffPlainText(text) {
+  return String(text || "")
+    .replace(/\[[^\]]*\]/g, " ")
+    .replace(/\b(?:mq:[A-Za-z0-9:_-]+|mqrxt|mqch)\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function tmDiffHtml(hit) {
   const seg = segments[state.current];
   if (!seg || !hit || hit.type !== "TM") return "";
-  const current = String(seg.src || "");
-  const candidate = String(hit.src || "");
+  const current = diffPlainText(seg.src || "");
+  const candidate = diffPlainText(hit.src || "");
   if (!current || !candidate) return "";
+  // 100%+ is already "原文一致" from memoQ's perspective. Tag placeholder
+  // notation must not create a fake diff; below 100% compare plain text too.
+  if (Number(hit.rate) >= 100 || current === candidate) return "";
   const ops = lcsDiff(diffTokens(current), diffTokens(candidate));
   if (!ops.some((op) => op.t !== "equal")) {
     return `<div class="tm-diff"><div class="tm-diff-head"><b>原文差异</b><span>与当前原文一致</span></div></div>`;

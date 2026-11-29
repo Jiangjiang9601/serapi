@@ -911,6 +911,10 @@ body::before {
 .qa-card .qa-toggles { padding: 14px 0 4px; gap: 8px; }
 .qa-card .qa-toggle { min-height: 30px; padding: 5px 12px; font-size: 11px; }
 .setting-row.setting-highlight {
+  margin-left: -12px;
+  margin-right: -12px;
+  padding-left: 12px;
+  padding-right: 12px;
   border-radius: 8px;
   background: var(--jade-soft);
   box-shadow: inset 3px 0 0 var(--jade);
