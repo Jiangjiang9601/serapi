@@ -61,5 +61,7 @@ assert.equal(getPackagedSidecarPath('/resources', 'win32'), path.win32.join('/re
 assert.equal(getPackagedSidecarPath('/resources', 'darwin'), '/resources/sidecar/serapi-sidecar');
 assert.match(sidecarBuild, /path\.delimiter/, 'PyInstaller data paths use the host platform separator');
 assert.match(sidecarBuild, /--onedir/, 'sidecar is built as an onedir resource bundle');
+assert.match(sidecarBuild, /serapi_shared\.assets/, 'sidecar build imports the PyQt-free shared package');
+assert.ok(!sidecarBuild.includes("path.join(repo, 'app')"), 'sidecar build no longer copies the PyQt6 app tree');
 
 console.log('PACKAGING_CONTRACT: PASS');

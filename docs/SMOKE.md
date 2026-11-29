@@ -248,3 +248,11 @@ M4 的前置状态（贡献者 2026-11-29 实测）：bundle 未封装签名，�
 1. TB 命中右键菜单只出现「编辑术语」，不出现「删除术语」。
 2. 直接调用 termDeleteReq 应返回 memoQ HTTP 405；不得在 UI 显示删除成功。
 3. 需要删除时暂由 memoQ 自身术语库 UI 完成。
+
+
+## E31 sidecar 去 PyQt6（2026-11-29）
+
+1. `npm run build:sidecar` 成功；
+2. `vendor/serapi-sidecar/_internal` 不应出现 `app/`、PyQt6 或 Qt6 DLL；
+3. sidecar ping 返回 Python 版本，version 返回 `2.0.0`；
+4. `dictionary.query` 和 `write.decide` 正常工作，不依赖 PyQt6。

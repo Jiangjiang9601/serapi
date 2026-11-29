@@ -17,12 +17,14 @@ def read(rel):
 
 
 # 1) 版本号单一来源：app/version.py 的 APP_VERSION 必须是合法语义化版本。
-version_py = read(os.path.join("app", "version.py"))
+version_py = read(os.path.join("serapi_shared", "version.py"))
 match = re.search(r'APP_VERSION\s*=\s*"([^"]+)"', version_py)
-assert match, "app/version.py 缺少 APP_VERSION"
+assert match, "serapi_shared/version.py missing APP_VERSION"
 version = match.group(1)
 assert re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?", version), version
-assert "tag" in version_py.lower(), "版本文件应说明 tag 与 APP_VERSION 的对应关系"
+assert "tag" in version_py.lower(), "version file must document tag/APP_VERSION"
+app_version = read(os.path.join("app", "version.py"))
+assert "serapi_shared.version" in app_version, "app/version.py must be the compatibility shim"
 
 # 2) PyInstaller：入口、bridge.js、assets、onedir 名称、无控制台。
 spec = read("Serapi.spec")

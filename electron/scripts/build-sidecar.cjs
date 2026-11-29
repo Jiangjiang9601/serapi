@@ -38,11 +38,10 @@ const args = [
   '--workpath', path.join(root, 'build', 'pyi'),
   '--specpath', path.join(root, 'build'),
   '--paths', repo,
-  '--add-data', `${path.join(repo, 'app')}${dataSeparator}app`,
   '--add-data', `${path.join(root, 'fixtures')}${dataSeparator}electron/fixtures`,
-  '--hidden-import', 'app.assets',
-  '--hidden-import', 'app.write_policy',
-  '--hidden-import', 'app.version',
+  '--hidden-import', 'serapi_shared.assets',
+  '--hidden-import', 'serapi_shared.write_policy',
+  '--hidden-import', 'serapi_shared.version',
   path.join(root, 'sidecar.py'),
 ];
 const result = spawnSync(python, args, { stdio: 'inherit', cwd: root, env: process.env });

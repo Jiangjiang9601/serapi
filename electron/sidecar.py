@@ -32,7 +32,7 @@ def _ping(_params):
 def _version(_params):
     try:
         sys.path.insert(0, str(ROOT))
-        from app.version import APP_VERSION
+        from serapi_shared.version import APP_VERSION
         return {"version": APP_VERSION}
     except Exception as exc:  # pragma: no cover - sidecar bootstrap path
         return {"version": "unknown", "error": str(exc)}
@@ -504,7 +504,7 @@ def _dictionary_service():
         return _DICT_SERVICE
     sys.path.insert(0, str(ROOT))
     try:
-        from app import assets
+        from serapi_shared import assets
         override = os.environ.get("SERAPI_ASSETS_DIR")
         if override:
             base = Path(override)
@@ -575,7 +575,7 @@ def _write_decide(params):
     state = (params or {}).get("state") or {}
     try:
         sys.path.insert(0, str(ROOT))
-        from app.write_policy import DocumentState, WriteIntent, decide
+        from serapi_shared.write_policy import DocumentState, WriteIntent, decide
         decision = decide(
             WriteIntent(intent),
             DocumentState(
