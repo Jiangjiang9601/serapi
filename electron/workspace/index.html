@@ -7,7 +7,7 @@
 <link rel="icon" href="icon-a.svg" type="image/svg+xml">
 <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="theme-paper">
 <div class="workspace-backdrop" aria-hidden="true"></div>
 <div class="app">
   <header class="topbar">
@@ -436,11 +436,10 @@
   <div class="settings-card">
     <div class="settings-head"><div><div class="eyebrow">Serapi</div><h1>设置</h1></div><button class="text-btn" id="settingsClose">关闭</button></div>
     <div class="setting-row" id="settingTheme">
-      <div><div class="setting-title">界面主题</div><div class="setting-note">工作区表面与文字明暗</div></div>
+      <div><div class="setting-title">界面主题</div><div class="setting-note">界面与编辑器成对切换</div></div>
       <div class="segmented" id="outerTheme">
-        <button data-outer="teal">暖青</button><button data-outer="blue">蓝色</button>
-        <button data-outer="violet">紫罗兰</button><button data-outer="warm">暖橙</button>
-        <button data-outer="dark">深色</button>
+        <button data-outer="paper">纸白</button><button data-outer="mist">雾青</button>
+        <button data-outer="graphite">石墨</button>
       </div>
     </div>
     <div class="setting-row" id="settingFontSize">
@@ -450,8 +449,8 @@
     <div class="setting-row">
       <div><div class="setting-title">编辑器配色</div><div class="setting-note">原文/译文区域</div></div>
       <div class="segmented" id="editorTheme">
-        <button data-editor="light">浅色</button><button data-editor="sepia">米色</button>
-        <button data-editor="green">护眼绿</button><button data-editor="dark">深色</button>
+        <button data-editor="follow">跟随主题</button><button data-editor="paper">纸白</button>
+        <button data-editor="mist">雾青</button><button data-editor="graphite">石墨</button>
       </div>
     </div>
     <div class="setting-row">
@@ -477,6 +476,18 @@
       <div class="segmented" id="tagDisplay">
         <button data-tagdisplay="short">短显</button><button data-tagdisplay="long">长显</button>
       </div>
+    </div>
+    <div class="setting-row" id="settingTagPalette">
+      <div><div class="setting-title">Tag 配色</div><div class="setting-note">默认跟随编辑器主题；也可固定色板</div></div>
+      <select id="tagPalette" class="settings-select">
+        <option value="follow">跟随主题</option>
+        <option value="neutral">中性灰</option>
+        <option value="jade">桑青</option>
+        <option value="mist">雾蓝</option>
+        <option value="plum">紫灰</option>
+        <option value="sand">暖砂</option>
+        <option value="rose">玫瑰</option>
+      </select>
     </div>
     <div class="setting-row">
       <div><div class="setting-title">术语详情</div><div class="setting-note">右侧 TB 命中说明显示范围</div></div>

@@ -18,7 +18,7 @@ let projectInfo = {};
 let workspaceSource = "empty";
 let dataSourceAnnounced = false;
 let qaConfig = null;
-let uiConfig = { outer_theme: "teal", editor_theme: "green", editor_font_size: 16, editor_line_style: "zebra", tag_display: "long" };
+let uiConfig = { outer_theme: "paper", editor_theme: "follow", tag_palette: "follow", editor_font_size: 16, editor_line_style: "zebra", tag_display: "long" };
 
 const TB_DETAIL_PREFS_KEY = "serapi:tbDetailPrefs";
 function readTbDetailPrefs() {
@@ -3671,8 +3671,8 @@ $("#ctxToggle").addEventListener("click", () => {
   $("#ctxToggle").textContent = state.contextCollapsed ? "展开" : "收起";
 });
 $("#themeToggle").addEventListener("click", () => {
-  const next = document.body.classList.contains("dark") ? "teal" : "dark";
-  saveUiConfig({ outer_theme: next });
+  const next = uiConfig.outer_theme === "graphite" ? "paper" : "graphite";
+  saveUiConfig({ outer_theme: next, editor_theme: "follow" });
 });
 $("#moreBtn").addEventListener("click", (e) => {
   e.stopPropagation();
@@ -3791,27 +3791,45 @@ function initSplitter() {
 }
 
 /* Web welcome / account surface (step 4 skeleton). */
+const LEGACY_OUTER_THEMES = { teal: "paper", blue: "mist", violet: "mist", warm: "paper", dark: "graphite" };
+const LEGACY_EDITOR_THEMES = { light: "follow", sepia: "follow", green: "follow", dark: "graphite" };
+const OUTER_THEMES = ["paper", "mist", "graphite"];
+const EDITOR_THEMES = ["follow", "paper", "mist", "graphite"];
+const TAG_PALETTES = ["follow", "neutral", "jade", "mist", "plum", "sand", "rose"];
+
 function applyUiConfig(config) {
   if (!config) return;
+  const outer = LEGACY_OUTER_THEMES[config.outer_theme] || config.outer_theme || uiConfig.outer_theme;
+  const editorTheme = LEGACY_EDITOR_THEMES[config.editor_theme] || config.editor_theme || uiConfig.editor_theme;
+  const palette = config.tag_palette || uiConfig.tag_palette || "follow";
   uiConfig = {
-    outer_theme: config.outer_theme || uiConfig.outer_theme,
-    editor_theme: config.editor_theme || uiConfig.editor_theme,
+    outer_theme: OUTER_THEMES.includes(outer) ? outer : "paper",
+    editor_theme: EDITOR_THEMES.includes(editorTheme) ? editorTheme : "follow",
+    tag_palette: TAG_PALETTES.includes(palette) ? palette : "follow",
     editor_font_size: Number(config.editor_font_size) || uiConfig.editor_font_size,
     editor_line_style: config.editor_line_style || uiConfig.editor_line_style,
     tag_display: config.tag_display || uiConfig.tag_display,
   };
-  document.body.classList.remove("dark", "theme-blue", "theme-violet", "theme-warm");
-  document.body.classList.toggle("dark", uiConfig.outer_theme === "dark");
-  if (["blue", "violet", "warm"].includes(uiConfig.outer_theme)) {
-    document.body.classList.add("theme-" + uiConfig.outer_theme);
-  }
+  document.body.classList.remove(
+    "dark", "theme-blue", "theme-violet", "theme-warm",
+    "theme-paper", "theme-mist", "theme-graphite",
+    "tag-palette-neutral", "tag-palette-jade", "tag-palette-mist",
+    "tag-palette-plum", "tag-palette-sand", "tag-palette-rose",
+  );
+  document.body.classList.add("theme-" + uiConfig.outer_theme);
+  document.body.classList.toggle("dark", uiConfig.outer_theme === "graphite");
+  if (uiConfig.tag_palette !== "follow") document.body.classList.add("tag-palette-" + uiConfig.tag_palette);
   document.documentElement.style.setProperty("--editor-fs", uiConfig.editor_font_size + "px");
   const body = document.querySelector(".editor-body");
   if (body) body.classList.toggle("focus-lines", uiConfig.editor_line_style === "focus");
   const editor = document.querySelector(".editor");
   if (editor) {
-    editor.classList.remove("editor-theme-light", "editor-theme-sepia", "editor-theme-dark", "editor-theme-green");
-    editor.classList.add("editor-theme-" + (uiConfig.editor_theme || "green"));
+    editor.classList.remove(
+      "editor-theme-light", "editor-theme-sepia", "editor-theme-dark", "editor-theme-green",
+      "editor-theme-paper", "editor-theme-mist", "editor-theme-graphite",
+    );
+    const resolvedEditor = uiConfig.editor_theme === "follow" ? uiConfig.outer_theme : uiConfig.editor_theme;
+    editor.classList.add("editor-theme-" + resolvedEditor);
   }
   renderSettingsState();
   if (typeof segments !== "undefined" && segments.length) renderEditor(segments[state.current]);
@@ -4272,6 +4290,8 @@ function renderSettingsState() {
   document.querySelectorAll("#editorTheme button").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.editor === uiConfig.editor_theme);
   });
+  const tagPalette = document.querySelector("#tagPalette");
+  if (tagPalette) tagPalette.value = uiConfig.tag_palette;
   document.querySelectorAll("#tagDisplay button").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.tagdisplay === uiConfig.tag_display);
   });
@@ -4317,6 +4337,9 @@ function initSettings() {
   });
   document.querySelectorAll("#editorTheme button").forEach((btn) => {
     btn.addEventListener("click", () => saveUiConfig({ editor_theme: btn.dataset.editor }));
+  });
+  document.querySelector("#tagPalette")?.addEventListener("change", (event) => {
+    saveUiConfig({ tag_palette: event.target.value });
   });
   document.querySelectorAll("#tagDisplay button").forEach((btn) => {
     btn.addEventListener("click", () => saveUiConfig({ tag_display: btn.dataset.tagdisplay }));

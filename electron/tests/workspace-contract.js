@@ -62,6 +62,9 @@ assert.ok(app.includes('function updateDeferUntil'), 'update reminders can be de
 assert.ok(html.includes('updateOverlay') && html.includes('updateDownload'), 'update overlay has download/skip controls');
 assert.ok(html.includes('tag-profile.js'), 'project tag profile module is loaded');
 assert.ok(html.includes('bgIntensity') && html.includes('bgEdgeOnly') && html.includes('bgPanelOpacity'), 'background intensity/blur/dim/panel/scope controls are exposed');
+assert.ok(html.includes('data-outer="paper"') && html.includes('data-outer="mist"') && html.includes('data-outer="graphite"'), 'paired outer themes are exposed');
+assert.ok(html.includes('data-editor="follow"'), 'editor theme can follow the outer theme');
+assert.ok(html.includes('id="tagPalette"') && html.includes('value="jade"'), 'Tag palette selector is exposed');
 assert.ok(html.includes('workspace-backdrop'), 'the engine UI has a dedicated background layer');
 assert.ok(css.includes('.workspace-backdrop'), 'the background layer is painted below the app but above the page canvas');
 assert.ok(tagProfile.includes('resolveProfile'), 'tag profile remains available');
@@ -83,6 +86,9 @@ assert.ok(app.includes('draftTimers.delete(seg.key)'), 'draft timers are cleaned
 assert.ok(app.includes('TM/TB must still refresh'), 'refocusing a cached segment still triggers the TM/TB pane');
 assert.ok(app.includes('function diffPlainText') && app.includes('hitRateValue(hit) >= 100'), '>=100% TM hits suppress the source diff and ignore tag placeholders');
 assert.ok(app.includes('function applyWindowBackgroundConfig'), 'background tuning is applied as CSS variables');
+assert.ok(app.includes('LEGACY_OUTER_THEMES') && app.includes('TAG_PALETTES'), 'old theme values migrate to paired themes');
+assert.ok(css.includes('body.theme-graphite') && css.includes('.editor-theme-graphite'), 'paired dark outer/editor tokens exist');
+assert.ok(css.includes('tag-palette-jade'), 'Tag palette tokens exist');
 assert.ok(css.includes('body.has-window-bg .panel'), 'workspace panels become translucent only with a custom background');
 assert.ok(app.includes('function segmentSearchText'), 'segment filter searches source, target, speaker and tag values');
 assert.ok(app.includes('known.label || known.name'), 'segment-list tags fall back to row tag values');

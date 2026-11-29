@@ -50,11 +50,34 @@ def _default_config():
         "memoq_url": "",
         "server_history": [],
         "server_names": {},
-        "outer_theme": "teal",
-        "editor_theme": "green",
+        "outer_theme": "paper",
+        "editor_theme": "follow",
+        "tag_palette": "follow",
         "tag_display": "long",
     }
 
+
+
+_LEGACY_OUTER_THEMES = {"teal": "paper", "blue": "mist", "violet": "mist", "warm": "paper", "dark": "graphite"}
+_LEGACY_EDITOR_THEMES = {"light": "follow", "sepia": "follow", "green": "follow", "dark": "graphite"}
+
+
+def _normalize_ui_themes(cfg):
+    outer = str(cfg.get("outer_theme") or "paper")
+    outer = _LEGACY_OUTER_THEMES.get(outer, outer)
+    if outer not in ("paper", "mist", "graphite"):
+        outer = "paper"
+    editor = str(cfg.get("editor_theme") or "follow")
+    editor = _LEGACY_EDITOR_THEMES.get(editor, editor)
+    if editor not in ("follow", "paper", "mist", "graphite"):
+        editor = "follow"
+    palette = str(cfg.get("tag_palette") or "follow")
+    if palette not in ("follow", "neutral", "jade", "mist", "plum", "sand", "rose"):
+        palette = "follow"
+    cfg["outer_theme"] = outer
+    cfg["editor_theme"] = editor
+    cfg["tag_palette"] = palette
+    return cfg
 
 def _load_config():
     defaults = _default_config()
@@ -82,7 +105,7 @@ def _load_config():
         str(k): str(v) for k, v in names.items()
         if str(k) in history and str(v).strip()
     } if isinstance(names, dict) else {}
-    return cfg
+    return _normalize_ui_themes(cfg)
 
 
 def _save_config(cfg):
@@ -102,8 +125,9 @@ def _public_config(cfg):
         "memoq_url": cfg.get("memoq_url") or "",
         "server_history": cfg.get("server_history") or [],
         "server_names": cfg.get("server_names") or {},
-        "outer_theme": cfg.get("outer_theme") or "teal",
-        "editor_theme": cfg.get("editor_theme") or "green",
+        "outer_theme": cfg.get("outer_theme") or "paper",
+        "editor_theme": cfg.get("editor_theme") or "follow",
+        "tag_palette": cfg.get("tag_palette") or "follow",
         "editor_font_size": cfg.get("editor_font_size") or 16,
         "editor_line_style": cfg.get("editor_line_style") or "zebra",
         "tag_display": cfg.get("tag_display") or "long",
@@ -596,10 +620,11 @@ def _write_decide(params):
     }
 
 
-_UI_THEMES = {"teal", "blue", "violet", "warm", "dark"}
-_EDITOR_THEMES = {"light", "sepia", "dark", "green"}
+_UI_THEMES = {"paper", "mist", "graphite"}
+_EDITOR_THEMES = {"follow", "paper", "mist", "graphite"}
 _LINE_STYLES = {"zebra", "focus"}
 _TAG_DISPLAY = {"short", "long"}
+_TAG_PALETTES = {"follow", "neutral", "jade", "mist", "plum", "sand", "rose"}
 
 
 def _config_update(params):
@@ -620,6 +645,11 @@ def _config_update(params):
         if value not in _LINE_STYLES:
             return {"ok": False, "error": "bad-line-style"}
         cfg["editor_line_style"] = value
+    if "tag_palette" in data:
+        value = str(data.get("tag_palette") or "")
+        if value not in _TAG_PALETTES:
+            return {"ok": False, "error": "bad-tag-palette"}
+        cfg["tag_palette"] = value
     if "tag_display" in data:
         value = str(data.get("tag_display") or "")
         if value not in _TAG_DISPLAY:
