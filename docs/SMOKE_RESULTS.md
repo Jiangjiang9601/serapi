@@ -377,3 +377,11 @@ memoQ WebTrans 新版术语 API 的 DELETE 端点返回 HTTP 405；Serapi UI 已
 - 打包版启动：`win-unpacked` 正常启动，packaged sidecar 启动成功；
 - workspace 显示 2.0.1 新 UI（`bgFileInput`、`bgEditorOpacity`），host version 返回 `2.0.1`；
 - 打包版未重新做真实长文档写回；真实写回已在源码实例完成并记录于上节。
+
+
+### 2026-11-30 E70 背景大图应用/恢复
+
+- 真实 userData 中已有 2,004,755 bytes JPEG 背景；
+- 修复前：`has-window-bg` 为 true 但 `--window-bg-image` 为空，大 data URL 被 CSS 丢弃；
+- 修复后：背景通过短 `blob:file:///...` URL 应用，强度 100、面板/编辑器 0.2 从 host 配置恢复；
+- 待重开/替换图片真机复测。

@@ -184,3 +184,5 @@
 | 滚动加载后始终无法写回（即使轮询激活） | 目标行在 Engine 虚拟网格中始终没有挂载 view；仅靠 activate/read 轮询无法保证挂载 | 目标 view 缺失/不一致时，用 rows 缓存中的 rowId 走 `/rows/<id>` 直接 PUT；confirm 也按缓存 rowId 兜底；`test_direct_write.js` 守卫；SMOKE E68 |
 
 | 替换背景图片时程序闪退 | 背景按钮走 Electron 原生文件对话框；Electron 45 + Windows Shell 下存在崩溃路径 | 改用页面内 `<input type=file>` + FileReader，不再调用原生对话框；SMOKE E69 |
+
+| 更换大背景图后不生效、重启后设置像没记住 | 背景图以数 MB data URL 写入 CSS 自定义属性，Chromium 会丢弃过大的自定义属性值；host 文件其实已保存 | 显示改用 Blob URL，原始 data URL 只用于 host 持久化；SMOKE E70 |

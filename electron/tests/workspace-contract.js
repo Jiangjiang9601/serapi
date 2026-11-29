@@ -154,3 +154,5 @@ console.log('WORKSPACE_CONTRACT: PASS');
 assert.ok(fs.readFileSync(path.join(root, '..', 'bridge', 'segment_api.js'), 'utf8').includes('directWrite') && fs.readFileSync(path.join(root, '..', 'bridge', 'segment_api.js'), 'utf8').includes('direct: true'), 'direct row PUT fallback exists');
 
 assert.ok(html.includes('id="bgFileInput"') && app.includes('bgFileInput?.addEventListener') && app.includes('readAsDataURL'), 'background picker avoids the native dialog');
+
+assert.ok(app.includes('function dataUrlToBlob') && app.includes('URL.createObjectURL') && app.includes('backgroundDisplayCss'), 'background images render through a blob URL');

@@ -4863,6 +4863,7 @@ const WINDOW_BG_CONFIG_KEY = "serapi:windowBackgroundConfig";
 const DEFAULT_WINDOW_BG_CONFIG = { intensity: 24, blur: 12, dim: 18, panelOpacity: 86, editorOpacity: 96, fit: "cover", edgeOnly: false };
 let windowBackgroundConfig = { ...DEFAULT_WINDOW_BG_CONFIG };
 let windowBackgroundDataUrl = "";
+let windowBackgroundObjectUrl = "";
 let backgroundPersistTimer = null;
 
 function normalizeWindowBgConfig(raw) {
@@ -4974,16 +4975,41 @@ function readWindowBackgroundConfigFromControls() {
   });
 }
 
+function dataUrlToBlob(dataUrl) {
+  const match = /^data:([^;]+);base64,([\s\S]+)$/.exec(String(dataUrl || ""));
+  if (!match) return null;
+  const binary = atob(match[2]);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: match[1] || "image/png" });
+}
+
+function backgroundDisplayCss(value) {
+  if (!value) return "none";
+  try {
+    const blob = dataUrlToBlob(value);
+    if (blob) {
+      if (windowBackgroundObjectUrl) URL.revokeObjectURL(windowBackgroundObjectUrl);
+      windowBackgroundObjectUrl = URL.createObjectURL(blob);
+      return `url("${windowBackgroundObjectUrl}")`;
+    }
+  } catch (_) {}
+  // Small/legacy values can still use the data URL directly.
+  return `url("${value}")`;
+}
+
 function applyWindowBackground(dataUrl, persist) {
   const value = String(dataUrl || "");
   windowBackgroundDataUrl = value;
-  document.documentElement.style.setProperty("--window-bg-image", value ? `url("${value}")` : "none");
+  // Large data URLs can be silently dropped from a CSS custom property. Keep
+  // the raw data URL for host persistence but render through a short blob URL.
+  document.documentElement.style.setProperty("--window-bg-image", backgroundDisplayCss(value));
   document.body.classList.toggle("has-window-bg", !!value);
   if (persist) {
     try {
       if (value) localStorage.setItem(WINDOW_BG_KEY, value);
       else localStorage.removeItem(WINDOW_BG_KEY);
-    } catch (_) { toast("背景图过大，未能持久保存"); }
+    } catch (_) {}
     persistBackgroundToHost();
   }
   applyWindowBackgroundConfig(windowBackgroundConfig, false);
