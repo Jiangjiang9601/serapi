@@ -11,6 +11,8 @@ const hitsCache = new Map();
 const HITS_CACHE_LIMIT = 24;
 const HITS_CACHE_TTL_MS = 60000;
 const HITS_REVALIDATE_AFTER_MS = 5000;
+const HITS_AUTO_REFRESH_MS = 20000;
+let hitsAutoRefreshTimer = 0;
 let termHighlightTimer = null;
 let projectInfo = {};
 let workspaceSource = "empty";
@@ -2105,6 +2107,20 @@ function buildAutoreplaceHit(seg, hitList) {
   return null;
 }
 
+function scheduleHitsAutoRefresh(seg, index, cacheKey) {
+  clearTimeout(hitsAutoRefreshTimer);
+  hitsAutoRefreshTimer = setTimeout(() => {
+    if (segments[index] !== seg || state.current !== index) return;
+    const entry = hitsCache.get(cacheKey);
+    if (!entry || entry.refreshing || hitsLoadingKey === cacheKey) return;
+    entry.refreshing = true;
+    loadHitsForSegment(seg, index, { background: true }).catch(() => {
+      const failed = hitsCache.get(cacheKey);
+      if (failed) failed.refreshing = false;
+    });
+  }, HITS_AUTO_REFRESH_MS);
+}
+
 async function loadHitsForSegment(seg, index, options) {
   if (workspaceSource !== "engine-listRows") return;
   const host = window.serapiHost;
@@ -2119,6 +2135,7 @@ async function loadHitsForSegment(seg, index, options) {
     state.selectedHit = 0;
     renderHits();
     scheduleTermHighlights();
+    scheduleHitsAutoRefresh(seg, index, cacheKey);
     // Show cached TM/TB immediately, then quietly revalidate so a teammate's
     // term/TM update is picked up without blocking the translator.
     if (!cached.refreshing && Date.now() - cached.at > HITS_REVALIDATE_AFTER_MS) {
@@ -2178,6 +2195,7 @@ async function loadHitsForSegment(seg, index, options) {
     if (arHit) nextHits.unshift(arHit);
     while (hitsCache.size >= HITS_CACHE_LIMIT) hitsCache.delete(hitsCache.keys().next().value);
     hitsCache.set(cacheKey, { hits: nextHits, at: Date.now(), refreshing: false });
+    if (segments[index] === seg && state.current === index) scheduleHitsAutoRefresh(seg, index, cacheKey);
     if (!background) {
       hits = nextHits;
       state.selectedHit = 0;
@@ -3468,6 +3486,7 @@ function selectSegment(no) {
   const previous = segments[state.current];
   if (previous && previous._dirty) saveDraft(previous, draftLinesFromDom(), buildTargetTokensFromDom());
   state.current = idx;
+  clearTimeout(hitsAutoRefreshTimer);
   hits = [];
   hitsLoading = true;
   state.selectedHit = 0;
