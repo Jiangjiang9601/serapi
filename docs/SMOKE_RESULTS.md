@@ -178,3 +178,13 @@
   - TM/TB 冷请求较慢（服务端往返），显示加载态；切回缓存段立即显示；3 秒刷新不重建 DOM。
 - 未覆盖：TB 条目编辑/删除（删除接口 405，UI 已隐藏删除）；memoQ 全量 N1–N29 冒烟未跑。
 - 最终文档状态：第 1 段译文/状态恢复，其他段未改动，项目 Tag profile 无遗留测试规则。
+
+
+## 2026-11-29 2.0.0 发布候选
+
+- 离线：`tests/run_all.py --full` 81/81；host/platform/sidecar/workspace/packaging 五契约通过。
+- sidecar：PyInstaller 重建通过；dictionary/version/ping 正常。
+- 打包：`npm run dist` 生成 `electron/dist/Serapi 2.0.0.exe`（126,028,157 bytes，SHA256 `2DDB6...A848`）。
+- 源实例：段列表、Tag 渲染、Tag 编辑器、叠加筛选、主题/配色、QA 行限、TM/TB 缓存、Enter 写回、确认/拒绝恢复均做过真机检查。
+- 打包实例：已启动并验证工作区静态 UI/背景/筛选控件存在；登录态因服务端会话失效停在登录页，**打包版完整登录冒烟待一次人工登录后补跑**。
+- 未覆盖：TB 条目删除（API 405）、memoQ N1–N29 全量脚本、真实 SSO。

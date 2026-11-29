@@ -72,7 +72,7 @@ const requests = [
   { id: 11, method: 'dictionary.query', params: { word: '攻撃力' } },
   { id: 12, method: 'write.decide', params: { intent: 'save', state: { locked: false, has_row_id: true } } },
   { id: 13, method: 'write.decide', params: { intent: 'save', state: { tracking: true } } },
-  { id: 14, method: 'config.update', params: { editor_font_size: 18, outer_theme: 'dark' } },
+  { id: 14, method: 'config.update', params: { editor_font_size: 18, outer_theme: 'graphite', editor_theme: 'follow', tag_palette: 'jade' } },
 ];
 const result = spawnSync(python, ['-u', sidecar], {
   cwd: path.join(root, '..'),
@@ -143,7 +143,8 @@ assert.equal(blocked.result.allowed, false);
 assert.ok(blocked.result.reason.includes('跟踪修改'));
 assert.equal(updated.ok, true);
 assert.equal(updated.result.config.editor_font_size, 18);
-assert.equal(updated.result.config.outer_theme, 'dark');
+assert.equal(updated.result.config.outer_theme, 'graphite');
+assert.equal(updated.result.config.tag_palette, 'jade');
 const savedConfig = JSON.parse(fs.readFileSync(configPath, 'utf8'));
 assert.equal(savedConfig.custom_keep, 'ok');
 assert.equal(savedConfig.update_last_checked, '2026-11-27');

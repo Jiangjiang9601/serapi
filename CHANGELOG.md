@@ -26,11 +26,23 @@
 - 真实 SSO、Mac 真机 profile 和签名安装包待外部条件；
 - 角色既往译法全文范围、段信息 contextId/originalId 受 memoQ API 限制。
 
+### 2026-11-29 正式版追加
+
+- 三层成对主题：Paper / Mist / Graphite，编辑器默认跟随界面主题；
+- Tag 语义配色、项目 Tag Profile、点原文 Tag 快速分类、道具/Sprite 图标；
+- 叠加筛选：原文/译文/Tag/角色/全文条件按顺序 AND 过滤；
+- TM 插入剔除 `[tag]`/`[mark]` 占位，不再写入目标正文；
+- 登录 Cookie 只保留原生 Chromium store；旧快照启动清理；
+- 背景独立层、玻璃面板与面板透明度控制；
+- 单根渐隐列分隔线、主题滚动条、无下划线术语高亮；
+- 工作区轮询无变化时跳过 DOM 重建，TM/TB 缓存有界并后台刷新。
+
 ### 发布产物
 
 ```text
 electron/dist/Serapi 2.0.0.exe
-SHA256 50423AE2AC2C5FFAA21ABCBE7668C0F8CE206F93C19DD4386BC692DE04638BAF
+size   126,028,157 bytes
+SHA256 2DDB6DC11E4BD07B64792A58EA6D3ADFDDC91A7A021E10DDBEBE92AD3EB6A848
 ```
 
 签名按约定暂缓；当前为未签名 portable 包。
