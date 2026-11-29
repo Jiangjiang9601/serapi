@@ -616,6 +616,14 @@ function createViews() {
   } else {
     engine.webContents.loadFile(ENGINE_FIXTURE_API_MODE ? ENGINE_FIXTURE_API : (ENGINE_FIXTURE_MODE ? ENGINE_FIXTURE : path.join(__dirname, 'engine', 'blank.html')));
   }
+  try { engine.webContents.setBackgroundThrottling(false); } catch (_) {}
+  try { workspace.webContents.setBackgroundThrottling(false); } catch (_) {}
+  // Attach once, offscreen. The workspace remains the visible view; the engine
+  // renderer stays alive so listRows/bridge work before the user opens Engine.
+  try {
+    win.addBrowserView(engine);
+    engine.setBounds({ x: -10000, y: -10000, width: 1200, height: 800 });
+  } catch (_) {}
   engine.webContents.on('did-finish-load', () => { engineLastLoadOk = true; maybeFinishSmoke(); });
   engine.webContents.on('did-fail-load', (_e, code, desc, _url, isMainFrame) => {
     // Subframe failures (SSO widgets, telemetry) must not tear down the Engine
@@ -937,13 +945,15 @@ function setEngineVisible(visible) {
       try { win.addBrowserView(tabStrip); } catch (_) {}
       tabStrip.setBounds(tabStripBounds());
     }
-    win.addBrowserView(engine);
+    try { win.addBrowserView(engine); } catch (_) {}
     engine.setBounds(engineAreaBounds());
     engine.webContents.focus();
     broadcastTabs();
   } else {
-    engine.setBounds({ x: -10000, y: -10000, width: 1, height: 1 });
-    win.removeBrowserView(engine);
+    // Do not remove: an attached offscreen BrowserView keeps its renderer and
+    // injected bridge alive. removeBrowserView is what caused the cold-start
+    // listRows failure on the packaged 2.0.0 build.
+    engine.setBounds({ x: -10000, y: -10000, width: 1200, height: 800 });
     if (tabStrip) {
       tabStrip.setBounds({ x: -10000, y: -10000, width: 1, height: 1 });
       try { win.removeBrowserView(tabStrip); } catch (_) {}

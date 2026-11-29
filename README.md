@@ -143,6 +143,10 @@ PyQt6-Fluent-Widgets>=1.11.3
 
 配置目录为 `~/.serapi/`（含配置、草稿、个人词典/Tag 规则）。首次启动会从旧目录 `~/.memodesk/` 自动迁移 app.json、草稿和个人资产，不覆盖已有新数据。
 
+## 打包隐私
+
+发布包不会包含开发机的 Chromium profile、memoQ 登录 Cookie、服务器 URL 或项目内容。构建前会清理 `node_modules/electron/dist` 中的 `SerapiSession` 等本地 profile，并在打包后校验 `dist/win-unpacked` 不含 `Cookies`、`Local State`、`Preferences` 等用户数据文件。
+
 ## 快捷键
 
 | 快捷键 | 作用 |

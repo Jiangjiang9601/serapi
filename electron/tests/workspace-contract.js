@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
+const allowJson = fs.readFileSync(path.join(__dirname, '..', 'engine-api-allowlist.json'), 'utf8');
 const app = fs.readFileSync(path.join(root, 'workspace', 'app.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'workspace', 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'workspace', 'styles.css'), 'utf8');
@@ -69,6 +70,9 @@ assert.ok(html.includes('workspace-backdrop'), 'the engine UI has a dedicated ba
 assert.ok(css.includes('.workspace-backdrop'), 'the background layer is painted below the app but above the page canvas');
 assert.ok(tagProfile.includes('resolveProfile'), 'tag profile remains available');
 assert.ok(html.includes('filter-query.js') && html.includes('filterConditionList'), 'stacked filter UI and pure matcher are wired');
+assert.ok(html.includes('jumpOverlay') && html.includes('jumpInput'), 'Ctrl+G uses an in-app jump dialog');
+assert.ok(allowJson.includes('jumpToRow'), 'jumpToRow is allowed by the Engine API allowlist');
+assert.ok(app.includes('invokeEngineApi("activateRow", [seg.no])') && app.includes('jumpToRow'), 'loadSegmentDetail activates the Engine row before reading');
 assert.ok(app.includes('function applyFilterConditions') && app.includes('function renderFilterChips'), 'filter conditions render and apply');
 assert.ok(html.includes('run-lines.js'), 'flat row runs are normalized in the workspace');
 assert.ok(app.includes('SerapiRuns.toLines'), 'the editor converts list-row flat runs to lines');

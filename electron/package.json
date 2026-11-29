@@ -9,10 +9,10 @@
     "test": "node tests/host-contract.js && node tests/platform-contract.js && node tests/sidecar-contract.js && node tests/workspace-contract.js && node tests/packaging-contract.js",
     "capture": "electron .",
     "build:sidecar": "node scripts/build-sidecar.cjs",
-    "dist:dir": "electron-builder --dir",
-    "dist": "electron-builder --win portable",
+    "dist:dir": "node scripts/prepare-app-build.cjs && electron-builder --dir && node scripts/verify-clean-package.cjs",
+    "dist": "node scripts/prepare-app-build.cjs && electron-builder --win portable && node scripts/verify-clean-package.cjs",
     "dist:zip": "electron-builder --win zip",
-    "dist:installer": "node scripts/prepare-installer-dictionaries.cjs && electron-builder --win nsis",
+    "dist:installer": "node scripts/prepare-installer-dictionaries.cjs && node scripts/prepare-app-build.cjs && electron-builder --win nsis && node scripts/verify-clean-package.cjs",
     "dist:mac:dir": "npm run build:sidecar && electron-builder --mac --dir",
     "dist:mac": "npm run build:sidecar && electron-builder --mac dmg zip",
     "smoke:source": "node tests/source-smoke.js"

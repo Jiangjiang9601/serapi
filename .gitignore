@@ -27,3 +27,7 @@ electron/dist/
 # Serapi user data / local smoke
 .serapi/
 .smoke-data/
+.smoke-session/
+.smoke-pkg-data/
+.smoke-appdata/
+.smoke-localappdata/

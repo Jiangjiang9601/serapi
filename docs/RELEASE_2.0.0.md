@@ -11,16 +11,16 @@
 
 ```text
 electron/dist/Serapi 2.0.0.exe
-size   126,145,655 bytes
-SHA256 22090251155D27B7741D8D4F634EA87E3E58638EBCF0139459A724CACD64A306
+size   118,376,721 bytes
+SHA256 246BC91A0D18DA01962ABFF6E91E2BA21E5286C2B4BBF505E42A930310F86B16
 ```
 
 ### 安装版（推荐）
 
 ```text
 electron/dist/Serapi-Setup-2.0.0.exe
-size   174,837,986 bytes
-SHA256 7DAF7DD58CF52FB2A9CB4D966807832DDBD96013673293959322A081ABFB68B0
+size   162,459,795 bytes
+SHA256 84F6C4A281F2C343EE0BB8E6746389EA411BDEFACD2A96C8555566CB75D43D66
 ```
 
 安装版包含可选日语词典；安装到用户选择的父目录时会自动创建 `Serapi` 子目录。已有本地词典时升级会自动跳过词典选择页，不覆盖旧词典。
@@ -33,6 +33,11 @@ SHA256 7DAF7DD58CF52FB2A9CB4D966807832DDBD96013673293959322A081ABFB68B0
 - TM 原文差异、TB 术语详情/编辑、术语高亮、安静命中卡片；
 - 段列表长文档分页、跳行、锁定/跟踪写保护、确认/拒绝状态同步；
 - 保存、确认、拒绝、写回失败提示与恢复。
+
+### 稳定性修复（2.0.0 正式构建）
+- 冷启动不再依赖手动打开 Engine：Engine BrowserView 保持离屏附着、关闭后台节流，工作区自动拿到 `listRows`；
+- 切段前先 `activateRow` 再 `readSegment`，修复“点新段仍显示上一固定段”；
+- Ctrl+G 改为应用内跳转框，支持已加载段和 `jumpToRow` 拉取未加载段。
 
 ### 表面与交互
 - **成对主题**：Paper / Mist / Graphite；编辑器默认跟随界面，可单独覆盖；旧主题值自动迁移；
@@ -60,6 +65,10 @@ SHA256 7DAF7DD58CF52FB2A9CB4D966807832DDBD96013673293959322A081ABFB68B0
 - 打包版：登录、真实文档、5 段列表、Tag、TM/TB、叠加筛选、主题/背景通过；
 - N1–N29 矩阵重跑：除 N13/N14 由用户自测、N25 约定跳过外，其余通过；详见 `docs/SMOKE_RESULTS.md`；
 - 感谢贡献者 **Mameko230** 与 **Guan Wei** 的代码、测试与真机反馈。
+
+## 发布包隐私
+
+发布包在构建前会清理本地 Chromium profile，并在打包后校验不含 `SerapiSession`、`Cookies`、`Local State`、`Preferences`；不会携带开发者 memoQ URL、登录 Cookie 或项目内容。用户首次使用时使用自己的登录态。
 
 ## 已知限制
 

@@ -37,6 +37,9 @@
 - 单根渐隐列分隔线、主题滚动条、无下划线术语高亮；
 - 工作区轮询无变化时跳过 DOM 重建，TM/TB 缓存有界并后台刷新；
 - TM/TB 长命中选中条覆盖整行，右栏滚动条改主题细圆角；
+- 冷启动自动段列表：Engine BrowserView 保持离屏附着且关闭后台节流；
+- 切段前先 activateRow 再 readSegment，修复新段被上一固定段覆盖；
+- Ctrl+G 改为应用内跳转框，支持 jumpToRow 拉取未加载段；
 - 新版 Serapi 图标应用到 exe、窗口、任务栏、tray 和安装器；
 - 用户数据迁移到 `~/.serapi/`，旧 `~/.memodesk/` 首次启动自动迁移；
 - 安装版可选日语词典，检测到本地词典时升级自动跳过词典页；
@@ -47,13 +50,13 @@
 ```text
 电子便携版：
 electron/dist/Serapi 2.0.0.exe
-size   126,145,655 bytes
-SHA256 22090251155D27B7741D8D4F634EA87E3E58638EBCF0139459A724CACD64A306
+size   118,376,721 bytes
+SHA256 246BC91A0D18DA01962ABFF6E91E2BA21E5286C2B4BBF505E42A930310F86B16
 
 Windows 安装版：
 electron/dist/Serapi-Setup-2.0.0.exe
-size   174,837,986 bytes
-SHA256 7DAF7DD58CF52FB2A9CB4D966807832DDBD96013673293959322A081ABFB68B0
+size   162,459,795 bytes
+SHA256 84F6C4A281F2C343EE0BB8E6746389EA411BDEFACD2A96C8555566CB75D43D66
 ```
 
 签名按约定暂缓；当前为未签名 portable 包。

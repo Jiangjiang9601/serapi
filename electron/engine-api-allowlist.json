@@ -11,6 +11,7 @@
     "readSource",
     "readSegment",
     "activateRow",
+    "jumpToRow",
     "refreshRowCacheByRow",
     "listTags",
     "segmentInfo",

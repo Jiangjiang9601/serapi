@@ -14,6 +14,15 @@ assert.equal(pkg.main, 'main.js');
 assert.equal(build.appId, 'com.serapi.app');
 assert.equal(build.asar, true, 'asar must stay enabled');
 assert.ok(pkg.scripts['build:sidecar'], 'sidecar build script is wired');
+for (const name of ['dist', 'dist:dir', 'dist:installer']) {
+  assert.match(pkg.scripts[name] || '', /prepare-app-build\.cjs/, `${name} cleans local Chromium profiles first`);
+  assert.match(pkg.scripts[name] || '', /verify-clean-package\.cjs/, `${name} verifies no user data leaked`);
+}
+const prepareBuild = fs.readFileSync(path.join(root, 'scripts', 'prepare-app-build.cjs'), 'utf8');
+const verifyClean = fs.readFileSync(path.join(root, 'scripts', 'verify-clean-package.cjs'), 'utf8');
+assert.match(prepareBuild, /SerapiSession/, 'build prep knows the dev profile name');
+assert.match(verifyClean, /PACKAGE_CLEAN/, 'package verifier emits a clear pass marker');
+assert.ok(!build.files.includes('SerapiSession'), 'user profile is not a packaged file');
 assert.ok(pkg.scripts['dist:dir'], 'Windows unpacked build script is wired');
 assert.ok(pkg.scripts['dist:zip'], 'Windows zip distributable script is wired');
 assert.ok(pkg.scripts['dist:mac:dir'], 'macOS app-directory build script is wired');

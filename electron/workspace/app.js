@@ -2025,13 +2025,44 @@ async function openFindReplace() {
   }
 }
 
-function jumpToSegment() {
-  const last = segments.length ? segments[segments.length - 1].no : 1;
-  const value = window.prompt(`跳转到段号（1–${last}）`);
-  if (value === null) return;
-  const seg = segments.find((item) => Number(item.no) === Number(value));
-  if (!seg) { toast("没有这个段号"); return; }
-  selectSegment(seg.no);
+function closeJumpDialog() {
+  const overlay = document.querySelector("#jumpOverlay");
+  if (overlay) overlay.hidden = true;
+}
+
+function openJumpDialog() {
+  const overlay = document.querySelector("#jumpOverlay");
+  const input = document.querySelector("#jumpInput");
+  if (!overlay || !input) return;
+  overlay.hidden = false;
+  input.value = "";
+  input.focus();
+  input.select();
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function performJumpToSegment() {
+  const input = document.querySelector("#jumpInput");
+  const target = Number(String(input ? input.value : "").trim());
+  if (!Number.isFinite(target) || target < 1) { toast("请输入有效段号"); return; }
+  closeJumpDialog();
+  const loaded = segments.find((item) => Number(item.no) === target);
+  if (loaded) { selectSegment(target); return; }
+  const host = window.serapiHost;
+  if (!host || !host.invokeEngineApi) { toast("Engine 未就绪"); return; }
+  const jumped = await host.invokeEngineApi("jumpToRow", [target]).catch(() => null);
+  if (!jumped || !jumped.ok) {
+    toast("跳转失败：" + String((jumped && (jumped.error || (jumped.value && jumped.value.err))) || "Engine 未响应").slice(0, 100));
+    return;
+  }
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    await sleep(350);
+    await refreshWorkspaceFromEngine();
+    const row = segments.find((item) => Number(item.no) === target);
+    if (row) { selectSegment(target); toast(`已定位到第 ${target} 段`); return; }
+  }
+  toast(`已跳到第 ${target} 段，但段列表尚未返回该段`);
 }
 
 function focusQA(index) {
@@ -3061,7 +3092,16 @@ function initOverlays() {
   initCloseIcons();
   const command = document.querySelector("#commandBtn");
   if (command) command.addEventListener("click", () => openConcordance());
-  document.querySelector("#concordanceClose")?.addEventListener("click", closeConcordance);
+  document.querySelector("#jumpClose")?.addEventListener("click", closeJumpDialog);
+document.querySelector("#jumpGo")?.addEventListener("click", () => performJumpToSegment());
+document.querySelector("#jumpInput")?.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") { event.preventDefault(); performJumpToSegment(); }
+  if (event.key === "Escape") { event.preventDefault(); closeJumpDialog(); }
+});
+document.querySelector("#jumpOverlay")?.addEventListener("click", (event) => {
+  if (event.target === event.currentTarget) closeJumpDialog();
+});
+document.querySelector("#concordanceClose")?.addEventListener("click", closeConcordance);
   document.querySelector("#concordanceRun")?.addEventListener("click", runConcordance);
   document.querySelector("#concordanceInsert")?.addEventListener("click", () => insertConcordance(false));
   document.querySelector("#concordanceInsertFragment")?.addEventListener("click", () => insertConcordance(true));
@@ -3461,8 +3501,20 @@ async function loadSegmentDetail(index) {
     renderHits();
   }
   try {
+    // The new-editor read API resolves a rendered row by id, then falls back to
+    // the active view. Without activating the Engine row first, a fast segment
+    // click can read the previously fixed row and overwrite the selected one.
+    try {
+      const activated = await host.invokeEngineApi("activateRow", [seg.no]);
+      if (activated && activated.ok === false) {
+        // Keep going: the row may already be rendered from the list snapshot.
+      }
+      if (segments[state.current] !== seg) return;
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      if (segments[state.current] !== seg) return;
+    } catch (_) {}
     const raw = await host.invokeEngineApi("readSegment", [seg.key]);
-    if (!raw || !raw.ok || !raw.value) return;
+    if (!raw || !raw.ok || !raw.value) { seg._detailLoaded = false; return; }
     const normalized = await host.sidecar.call("workspace.normalize_segment", { segment: raw.value });
     if (!normalized || !normalized.ok || !normalized.result || !normalized.result.ok) return;
     Object.assign(seg, normalized.result.segment);
@@ -4705,7 +4757,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key.toLowerCase() === "g") {
     e.preventDefault();
-    jumpToSegment();
+    openJumpDialog();
     return;
   }
   if (/^[1-9]$/.test(e.key)) {

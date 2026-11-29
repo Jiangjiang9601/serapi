@@ -130,3 +130,13 @@
 | bug | 根因类别 | 守卫 |
 |---|---|---|
 | 切到另一段再切回来，右侧 TM/TB 仍是上一段结果或不刷新 | 逻辑错误：`loadSegmentDetail()` 对 `_detailLoaded` 段落直接 return，只加载一次详情，后续聚焦不再触发 `loadHitsForSegment()` | `electron/workspace/app.js` 的 detail 已加载分支调用 hits 加载（命中 60s 缓存则立即渲染）；`electron/tests/workspace-contract.js`；`docs/SMOKE.md` E38 |
+
+
+## 2026-11-29
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 2.0 冷启动不自动读取段列表；打开 Engine 后才出现 | 集成崩溃：Engine BrowserView 被 remove 后渲染器被节流 | `electron/tests/host-contract.js` 校验离屏附着/关闭后台节流；SMOKE E51 |
+| 点新段仍显示上一固定段 | 逻辑错误：readSegment 在活动行未切换时回退到 activeView | `electron/tests/workspace-contract.js` 校验 activateRow-before-read；SMOKE E51 |
+| Ctrl+G 无应用内跳转 | 缺失功能：window.prompt 在 Electron 不可用 | jumpOverlay + jumpToRow allowlist；SMOKE E51 |
+| 发布包可能携带开发机 Chromium profile | 产物完整性：electronDist 含 SerapiSession | `prepare-app-build.cjs` + `verify-clean-package.cjs` + packaging-contract |

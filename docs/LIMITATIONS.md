@@ -85,3 +85,10 @@
 - Chromium profile/session 独立于数据目录；升级不会清空登录态，登录态由运行时 Chromium store 管理。
 - 便携版不带内置词典；安装版提供可选“日语词典（约 42 MB）”组件，装到 `resources/sidecar/dictionaries`。
 - 更新安装时若目标目录已存在词典文件，安装器自动跳过词典选择页且不覆盖本地词典；用户手动放置的词典同样优先保留。
+
+
+## 发布包隐私
+
+- 构建脚本会先清理 `node_modules/electron/dist` 中由本机运行产生的 `SerapiSession`/profile 目录，并在打包后校验 `dist/win-unpacked`。
+- 发布包不包含开发机 memoQ URL、Cookie、登录态、项目名/正文或个人词典；用户首次打开使用自己的登录态。
+- 便携版与安装版共用同一清理/校验流程；安装器里的可选词典不包含任何用户数据。
