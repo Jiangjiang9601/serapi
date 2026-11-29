@@ -266,3 +266,15 @@ memoQ WebTrans 新版术语 API 的 DELETE 端点返回 HTTP 405；Serapi UI 已
 - 设置页分类/分组/独立滚动布局可用；字数限制 20/80/2 保存后生效，超限行 1 行、提示“1 行超限”；对比模式 lines/maxline/off 切换并持久化；
 - Ctrl+E 原文/译文双选区记忆：两个输入框均填入选中文本；
 - TM/TB 排序用合成命中验证：TM 优先时 `TM,TM,TB,AR,TB`，TB 优先时 `TB,TB,TM,TM,AR`；真实配置持久化受当前测试账号 `.serapi` 写权限限制，待用户环境验证。
+
+
+### 2026-11-29 E53 源码真机冒烟结果
+
+- 初始：`rows=100, total=2150, first=1, last=100, source=engine-listRows`，未手动点 Engine；
+- 跳 1000：`current=1000, first=967, last=1066, row1=0`，等待 7 秒仍保持；
+- 跳 1765：`current=1765, first=1732, last=1831, row1=0`，等待 7 秒仍保持；
+- Ctrl+E：原文 4 字、译文 4 字同时填入；
+- 设置页：`176px + 658px` 双栏，默认进入“质量与限制”分组；
+- 字数限制：临时 20/80/2 保存成功；再临时 5/10/1 验证超限行 1 行、编辑区显示 `1 行超限`；测试后已恢复为 0/0/0；
+- TM/TB：UI 切到 TB 优先后 `uiConfig.hit_order=tb`，合成命中顺序正确；恢复到 TM；本机由 agent 启动的 sidecar 对 `~/.serapi/app.json` 写入被沙箱拒绝，配置落盘需在用户正常启动的 app 中再点一次；
+- 冒烟后应用进程存活，无闪退；项目设置已恢复，无真实正文/URL/GUID 写入仓库。
