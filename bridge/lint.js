@@ -284,11 +284,27 @@
       var lineLimit = Number(input.lineLimit || 0);
       var rowLimit = Number(input.rowLimit || 0);
       var maxLines = parseInt(input.maxLines || 0, 10) || 0;
-      var weighted = lOpt.weighted !== false;
+      var weighted = input.weighted !== false && lOpt.weighted !== false;
+      var compareSourceLines = !!input.compareSourceLines;
+      var compareSourceMaxLine = !!input.compareSourceMaxLine;
+      var srcWeights = [];
+      for (var si = 0; si < srcLines.length; si++) {
+        srcWeights.push(weighted ? weightedLength(srcLines[si]) : srcLines[si].length);
+      }
+      var srcMax = srcWeights.length ? Math.max.apply(null, srcWeights) : 0;
       for (var lj = 0; lj < tgtLines.length; lj++) {
         var wLen = weighted ? weightedLength(tgtLines[lj]) : tgtLines[lj].length;
         if (lineLimit > 0 && wLen > lineLimit) {
-          add('lineLength', lj, '第 ' + (lj + 1) + ' 行超长：' + fmt(wLen) + ' / ' + fmt(lineLimit), { length: wLen });
+          add('lineLength', lj, '第 ' + (lj + 1) + ' 行超长：' + fmt(wLen) + ' / ' + fmt(lineLimit), { length: wLen, sourceLength: null });
+        }
+        // 逐行对比：多出来的译文行没有对应原文，也单独标记。
+        if (compareSourceLines && (lj >= srcWeights.length || wLen > srcWeights[lj])) {
+          add('lineLength', lj, '第 ' + (lj + 1) + ' 行比原文长：' + fmt(wLen) + ' / ' + fmt(lj < srcWeights.length ? srcWeights[lj] : 0),
+              { length: wLen, sourceLength: lj < srcWeights.length ? srcWeights[lj] : 0, compare: 'source-line' });
+        }
+        if (compareSourceMaxLine && srcMax > 0 && wLen > srcMax) {
+          add('lineLength', lj, '第 ' + (lj + 1) + ' 行超过原文最长行：' + fmt(wLen) + ' / ' + fmt(srcMax),
+              { length: wLen, sourceLength: srcMax, compare: 'source-max' });
         }
       }
       if (rowLimit > 0) {

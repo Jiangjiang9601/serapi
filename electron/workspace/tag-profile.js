@@ -69,6 +69,13 @@
       projectKey: String(projectKey || ''),
       rules: [],
       deleted: [],
+      settings: {
+        lineLimit: 0,
+        rowLimit: 0,
+        maxLines: 0,
+        compareSourceMaxLine: false,
+        weighted: true,
+      },
       updatedAt: 0,
     };
   }
@@ -118,6 +125,18 @@
     profile.deleted = Array.isArray(raw.deleted)
       ? raw.deleted.map((id) => String(id || '')).filter(Boolean)
       : [];
+    const settings = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
+    const positiveInt = (value) => {
+      const n = Number(value);
+      return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+    };
+    profile.settings = {
+      lineLimit: positiveInt(settings.lineLimit),
+      rowLimit: positiveInt(settings.rowLimit),
+      maxLines: positiveInt(settings.maxLines),
+      compareSourceMaxLine: !!settings.compareSourceMaxLine,
+      weighted: settings.weighted !== false,
+    };
     profile.updatedAt = Number(raw.updatedAt) || 0;
     return profile;
   }

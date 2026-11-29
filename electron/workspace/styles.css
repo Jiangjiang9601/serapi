@@ -968,3 +968,27 @@ body.dark .confirm-card { background: #202425; border-color: rgba(255,255,255,.1
 .update-arrow { color: var(--jade); }
 .update-copy { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.65; }
 .update-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+
+/* Project tag profile */
+.tag-profile-card { width: min(780px, calc(100vw - 48px)); max-height: min(86vh, 900px); display: flex; flex-direction: column; }
+.tag-profile-project { padding: 0 22px 10px; color: var(--faint); font: 11px var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag-profile-toolbar { display: flex; align-items: center; gap: 8px; padding: 0 22px 10px; }
+.tag-profile-status { color: var(--muted); font-size: 11px; }
+.tag-profile-list { padding: 0 22px 12px; overflow: auto; display: grid; gap: 6px; min-height: 80px; }
+.tag-profile-row { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--raised); }
+.tag-profile-row .tag-profile-cat { font: 10px var(--font-mono); color: var(--jade); }
+.tag-profile-row .tag-profile-pattern { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px var(--font-mono); }
+.tag-profile-row .tag-profile-meta { color: var(--faint); font-size: 10px; }
+.tag-profile-row .tag-profile-actions { display: flex; gap: 4px; }
+.tag-profile-row.inherited { opacity: .74; }
+.tag-profile-row.overridden { border-color: color-mix(in srgb, var(--jade) 35%, transparent); }
+.tag-profile-editor { margin: 0 22px 12px; padding: 12px; border: 1px solid var(--line-soft); border-radius: 10px; background: var(--panel-soft); }
+.tag-profile-form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; }
+.tag-profile-form-grid label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 11px; }
+.tag-profile-form-grid input:not([type="checkbox"]), .tag-profile-form-grid select { width: 100%; min-height: 28px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--body); padding: 3px 7px; font: 12px var(--font-ui); }
+.tag-profile-form-grid .settings-check { flex-direction: row; align-items: center; gap: 6px; }
+.tag-profile-editor-actions { display: flex; gap: 8px; padding-top: 10px; }
+.tag-profile-qa { padding: 12px 22px 16px; border-top: 1px solid var(--line-soft); }
+.tag-profile-qa .tag-profile-form-grid { margin-top: 8px; }
+@media (max-width: 760px) { .tag-profile-form-grid { grid-template-columns: 1fr 1fr; } }

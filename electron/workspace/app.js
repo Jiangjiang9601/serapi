@@ -81,8 +81,223 @@ function isNewlineTag(name, display) {
   return !!findRuleEntry("newlineTags", name, display);
 }
 
+const TAG_PROFILE_CATEGORY_LABELS = {
+  newline: "换行", color: "颜色", sprite: "Sprite", item: "道具",
+  variable: "变量", placeholder: "占位符", style: "样式", hidden: "隐藏",
+};
+let tagProfileEditingId = "";
+let tagProfileEditingBuiltin = false;
+
+function currentProjectProfile() {
+  const key = tagProfileProjectKey || "";
+  return window.SerapiTagProfile.loadProjectProfile(localStorage, key);
+}
+
+function setTagProfileStatus(text) {
+  const el = document.querySelector("#tagProfileStatus");
+  if (el) el.textContent = text || "";
+}
+
+function tagProfileRuleSource(profile, ruleId) {
+  if ((profile.rules || []).some((rule) => String(rule.id) === String(ruleId))) {
+    return String(ruleId).indexOf("builtin:") === 0 ? "项目覆盖" : "项目新增";
+  }
+  return "默认";
+}
+
+function renderTagProfileList() {
+  const list = document.querySelector("#tagProfileList");
+  if (!list) return;
+  const profile = currentProjectProfile();
+  const resolved = window.SerapiTagProfile.resolveProfile(profile);
+  list.innerHTML = resolved.map((rule) => {
+    const source = tagProfileRuleSource(profile, rule.id);
+    const inherited = source === "默认";
+    const limits = rule.limits || {};
+    const bits = [];
+    if (limits.maxChars) bits.push("≤" + limits.maxChars + "字");
+    if (limits.maxLines) bits.push("≤" + limits.maxLines + "行");
+    if (rule.countForLimit) bits.push("计字数");
+    if (!rule.qaExempt) bits.push("参与QA");
+    return `<div class="tag-profile-row ${inherited ? "inherited" : "overridden"}" data-rule-id="${esc(rule.id)}">
+      <span class="tag-profile-cat">${esc(TAG_PROFILE_CATEGORY_LABELS[rule.category] || rule.category)}</span>
+      <span class="tag-profile-pattern">${esc(rule.pattern)}${rule.label ? " · " + esc(rule.label) : ""}<br><span class="tag-profile-meta">${esc(source)}${bits.length ? " · " + esc(bits.join(" · ")) : ""}</span></span>
+      <span class="tag-profile-actions">
+        <button class="text-btn" data-profile-action="edit">${rule.category === "unknown" ? "编辑" : "编辑"}</button>
+        ${inherited ? "" : '<button class="text-btn" data-profile-action="reset">恢复默认</button>'}
+      </span>
+    </div>`;
+  }).join("");
+  list.querySelectorAll("[data-profile-action]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const row = btn.closest(".tag-profile-row");
+      const id = row && row.dataset.ruleId;
+      if (!id) return;
+      if (btn.dataset.profileAction === "edit") {
+        const rule = resolved.find((item) => String(item.id) === String(id));
+        if (rule) openTagProfileEditor(rule);
+      } else if (btn.dataset.profileAction === "reset") {
+        const profileNow = currentProjectProfile();
+        profileNow.rules = (profileNow.rules || []).filter((item) => String(item.id) !== String(id));
+        if (String(id).indexOf("builtin:") === 0 && !profileNow.deleted.includes(String(id))) {
+          profileNow.deleted.push(String(id));
+        }
+        window.SerapiTagProfile.saveProjectProfile(localStorage, profileNow);
+        setTagProfileStatus("已恢复默认");
+        await refreshTagProfile(true);
+        renderTagProfileList();
+      }
+    });
+  });
+}
+
+function openTagProfileEditor(rule) {
+  const editor = document.querySelector("#tagProfileEditor");
+  if (!editor) return;
+  tagProfileEditingId = String(rule && rule.id || "");
+  tagProfileEditingBuiltin = tagProfileEditingId.indexOf("builtin:") === 0;
+  const profile = currentProjectProfile();
+  const inherited = tagProfileRuleSource(profile, tagProfileEditingId) === "默认";
+  const set = (sel, value) => { const el = document.querySelector(sel); if (el) el.value = value; };
+  const check = (sel, value) => { const el = document.querySelector(sel); if (el) el.checked = !!value; };
+  set("#tagProfileCategory", rule.category || "variable");
+  set("#tagProfilePattern", rule.pattern || "");
+  set("#tagProfileLabel", rule.label || "");
+  set("#tagProfileIcon", rule.icon || "");
+  set("#tagProfileColor", rule.color || "#e11d48");
+  set("#tagProfileMaxChars", rule.limits && rule.limits.maxChars || "");
+  set("#tagProfileMaxLines", rule.limits && rule.limits.maxLines || "");
+  check("#tagProfileCountForLimit", rule.countForLimit);
+  check("#tagProfileQaExempt", rule.qaExempt !== false);
+  setTagProfileStatus(inherited ? "默认规则只读；保存后成为项目覆盖" : "编辑项目规则");
+  editor.hidden = false;
+  editor.scrollIntoView({ block: "nearest" });
+}
+
+function readTagProfileForm(existingId) {
+  const val = (sel) => String((document.querySelector(sel) || {}).value || "").trim();
+  const checked = (sel) => !!(document.querySelector(sel) || {}).checked;
+  const limit = (sel) => {
+    const n = Number(val(sel));
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  };
+  return {
+    id: existingId || ("project:" + Date.now()),
+    category: val("#tagProfileCategory") || "variable",
+    pattern: val("#tagProfilePattern"),
+    label: val("#tagProfileLabel"),
+    icon: val("#tagProfileIcon"),
+    color: val("#tagProfileColor"),
+    close: "",
+    priority: 0,
+    enabled: true,
+    countForLimit: checked("#tagProfileCountForLimit"),
+    qaExempt: checked("#tagProfileQaExempt"),
+    limits: {
+      maxChars: limit("#tagProfileMaxChars") || null,
+      maxLines: limit("#tagProfileMaxLines") || null,
+    },
+  };
+}
+
+async function saveTagProfileRule() {
+  const rule = readTagProfileForm(tagProfileEditingId);
+  if (!rule.pattern) { setTagProfileStatus("请填写 Tag 模式"); return; }
+  const profile = currentProjectProfile();
+  profile.rules = (profile.rules || []).filter((item) => String(item.id) !== String(rule.id));
+  profile.rules.push(rule);
+  profile.deleted = (profile.deleted || []).filter((id) => String(id) !== String(rule.id));
+  window.SerapiTagProfile.saveProjectProfile(localStorage, profile);
+  await refreshTagProfile(true);
+  renderTagProfileList();
+  document.querySelector("#tagProfileEditor").hidden = true;
+  setTagProfileStatus("规则已保存");
+}
+
+function readProjectQaForm() {
+  const val = (sel) => String((document.querySelector(sel) || {}).value || "").trim();
+  const num = (sel) => { const n = Number(val(sel)); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; };
+  return {
+    lineLimit: num("#profileLineLimit"),
+    rowLimit: num("#profileRowLimit"),
+    maxLines: num("#profileMaxLines"),
+    compareSourceLines: !!(document.querySelector("#profileCompareSourceLines") || {}).checked,
+    compareSourceMaxLine: !!(document.querySelector("#profileCompareSourceMax") || {}).checked,
+    weighted: true,
+  };
+}
+
+function fillProjectQaForm(settings) {
+  const set = (sel, value) => { const el = document.querySelector(sel); if (el) el.value = value || ""; };
+  const check = (sel, value) => { const el = document.querySelector(sel); if (el) el.checked = !!value; };
+  set("#profileLineLimit", settings.lineLimit);
+  set("#profileRowLimit", settings.rowLimit);
+  set("#profileMaxLines", settings.maxLines);
+  check("#profileCompareSourceLines", settings.compareSourceLines);
+  check("#profileCompareSourceMax", settings.compareSourceMaxLine);
+}
+
+async function saveProjectQaSettings() {
+  const profile = currentProjectProfile();
+  profile.settings = readProjectQaForm();
+  window.SerapiTagProfile.saveProjectProfile(localStorage, profile);
+  await refreshTagProfile(true);
+  const seg = segments[state.current];
+  if (seg) { seg._detailLoaded = false; await loadSegmentDetail(state.current); }
+  setTagProfileStatus("项目字数限制已保存");
+}
+
+async function openTagProfile() {
+  const overlay = document.querySelector("#tagProfileOverlay");
+  if (!overlay) return;
+  const project = document.querySelector("#tagProfileProject");
+  if (project) {
+    project.textContent = tagProfileProjectKey || "未识别项目：当前只使用默认规则";
+    project.title = tagProfileProjectKey || "";
+  }
+  const profile = currentProjectProfile();
+  fillProjectQaForm(profile.settings || {});
+  document.querySelector("#tagProfileEditor").hidden = true;
+  renderTagProfileList();
+  setTagProfileStatus("");
+  overlay.hidden = false;
+}
+
+function closeTagProfile() {
+  const overlay = document.querySelector("#tagProfileOverlay");
+  if (overlay) overlay.hidden = true;
+}
+
+function initTagProfileUi() {
+  if (window.__tagProfileUiBound) return;
+  window.__tagProfileUiBound = true;
+  document.querySelector("#tagProfileClose")?.addEventListener("click", closeTagProfile);
+  document.querySelector("#tagProfileOverlay")?.addEventListener("click", (event) => {
+    if (event.target === event.currentTarget) closeTagProfile();
+  });
+  document.querySelector("#tagProfileEdit")?.addEventListener("click", openTagProfile);
+  document.querySelector("#tagProfileNew")?.addEventListener("click", () => {
+    openTagProfileEditor({ id: "", category: "variable", pattern: "", label: "", qaExempt: true, countForLimit: false, limits: {} });
+    tagProfileEditingId = "";
+  });
+  document.querySelector("#tagProfileSave")?.addEventListener("click", saveTagProfileRule);
+  document.querySelector("#tagProfileCancel")?.addEventListener("click", () => { document.querySelector("#tagProfileEditor").hidden = true; });
+  document.querySelector("#tagProfileQaSave")?.addEventListener("click", saveProjectQaSettings);
+  document.querySelector("#tagProfileReset")?.addEventListener("click", async () => {
+    const ok = await appConfirm({ title: "恢复默认 Tag 方案？", body: "会清除本项目的覆盖规则、自定义规则和项目字数限制。", okText: "恢复默认" });
+    if (!ok) return;
+    window.SerapiTagProfile.removeProjectProfile(localStorage, tagProfileProjectKey);
+    await refreshTagProfile(true);
+    openTagProfile();
+    setTagProfileStatus("已恢复默认");
+  });
+}
+
+initTagProfileUi();
+
 let tagProfileResolved = null;
 let tagProfileProjectKey = '';
+let tagProfileSettings = null;
 
 function semanticRuleFor(token) {
   if (!window.SerapiTagProfile || !tagProfileResolved) return null;
@@ -107,6 +322,8 @@ async function refreshTagProfile(force) {
     if (!force && key === tagProfileProjectKey && tagProfileResolved) return;
     tagProfileProjectKey = key;
     const profile = window.SerapiTagProfile.loadProjectProfile(localStorage, key);
+    tagProfileProjectKey = key;
+    tagProfileSettings = profile.settings || null;
     tagProfileResolved = window.SerapiTagProfile.resolveProfile(profile);
     if (segments.length) {
       renderSegmentList();
@@ -838,6 +1055,11 @@ function renderEditor(seg) {
   const tgtChars = (seg.tgt || "").length;
   $("#editorStat").textContent = `${seg.srcLines.length} 行 · ${srcChars} / ${tgtChars} 字`;
   $("#codePane").innerHTML = codeRows(seg, qaIssues[0] ? qaIssues[0].line : -1);
+  const limitLines = new Set(qaIssues.filter((q) => q.ruleKey === "lineLength").map((q) => Number(q.line)));
+  limitLines.forEach((line) => {
+    const row = document.querySelector(`#codePane .code-row[data-line="${line}"]`);
+    if (row) row.classList.add("over-limit");
+  });
   const qaLine = qaIssues.find((q) => q.severity === "error");
   if (qaLine) {
     const row = $("#codePane").querySelector(`.code-row[data-line="${qaLine.line}"]`);
@@ -3043,17 +3265,25 @@ async function loadSegmentDetail(index) {
     } catch (_) {}
     if (host.lintEngine) {
       const config = await ensureQaConfig();
+      const projectQa = tagProfileSettings || {};
       const lint = await host.lintEngine({
         rules: config.rules,
         options: config.options,
         source: raw.value.srcTokens || [],
         target: raw.value.tokens || [],
         terms: [],
+        lineLimit: Number(projectQa.lineLimit) || 0,
+        rowLimit: Number(projectQa.rowLimit) || 0,
+        maxLines: Number(projectQa.maxLines) || 0,
+        compareSourceLines: !!projectQa.compareSourceLines,
+        compareSourceMaxLine: !!projectQa.compareSourceMaxLine,
+        weighted: projectQa.weighted !== false,
       });
       if (lint && lint.ok && lint.result && lint.result.ok) {
         qaIssues = (lint.result.warnings || []).map((w) => ({
           severity: ["digits", "terms", "tags"].includes(w.rule) ? "error" : "warn",
           rule: w.label || w.rule || "",
+          ruleKey: w.rule || "",
           msg: w.message || "",
           line: Math.max(0, Number(w.line) || 0),
           match: "",

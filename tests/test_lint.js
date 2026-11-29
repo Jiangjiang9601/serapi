@@ -113,4 +113,16 @@ ret = L.analyze({ source: [txt('HP 100')], target: [txt('HP')],
   rules: { digits: false } });
 assert.deepStrictEqual(JSON.parse(JSON.stringify(ret.warnings)), []);
 
+// 6c) 逐行对比原文：译文行比对应原文行长应报 lineLength
+ret = L.analyze({ source: [txt('1234')], target: [txt('123456')],
+  compareSourceLines: true,
+  rules: { digits: false, tags: false, width: false, terms: false, lineLength: true } });
+assert.ok(ret.warnings.some((w) => w.rule === 'lineLength' && w.compare === 'source-line'), ret.warnings);
+
+// 6d) 原文最长行对比：译文行超过原文最长行应报
+ret = L.analyze({ source: [txt('12'), { t: 'newline' }, txt('1234')], target: [txt('123456')],
+  compareSourceMaxLine: true,
+  rules: { digits: false, tags: false, width: false, terms: false, lineLength: true } });
+assert.ok(ret.warnings.some((w) => w.rule === 'lineLength' && w.compare === 'source-max'), ret.warnings);
+
 console.log('LINT_TEST: PASS');
