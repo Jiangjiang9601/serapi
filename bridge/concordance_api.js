@@ -55,7 +55,9 @@
           var meta = hit.meta || {};
           var proj = meta.project || {};
           var res = meta.resource || {};
-          var modified = res.lastModified || {};
+          var recordModified = meta.lastModified || {};
+          var resourceModified = res.lastModified || {};
+          var modified = recordModified.by ? recordModified : resourceModified;
           function tokensText(tokens) {
             var out = '';
             for (var t = 0; t < tokens.length; t++) {
@@ -72,7 +74,7 @@
             srcTokens: srcTokens, tgtTokens: tgtTokens, tagDefs: [],
             res: String(res.name || res.id || res.type || ''),
             doc: String(meta.documentName || ''),
-            user: String(modified.by || ''),
+            user: String(modified.by || meta.createdBy || meta.created_by || ''),
             time: String(modified.at || '').slice(0, 19).replace('T', ' '),
             project: String(proj.name || ''), client: String(proj.client || ''),
             domain: String(proj.domain || ''), subject: String(proj.subject || ''),

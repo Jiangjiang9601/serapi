@@ -82,7 +82,8 @@ assert.ok(app.includes('paneSelectionMemory') && app.includes('selectionchange')
 assert.ok(app.includes('function insertTargetLineBreak') && app.includes('lineRuns.splice') && app.includes('focusTargetLine'), 'Enter splits a target line into a new editor row');
 assert.ok(app.includes('function mergeTargetLineIntoPrevious') && app.includes('event.key !== "Backspace"'), 'Backspace at a line start merges into the previous line');
 assert.ok(app.includes('const rows = Array.from(document.querySelectorAll("#codePane .code-row"))') && app.includes('moveTargetCaret'), 'Arrow keys move between paired code rows');
-assert.ok(app.includes('concordanceHighlightHtml') && app.includes('ci-hit') && app.includes('ci-author'), 'concordance highlights the query and shows the TM author');
+assert.ok(app.includes('concordanceHighlightHtml') && app.includes('ci-hit') && app.includes('cd-author'), 'concordance highlights the query and shows the TM author');
+assert.ok(html.includes('concordance-body') && html.includes('concordance-detail') && html.includes('concordanceDirection'), 'concordance uses the approved split results/detail layout');
 assert.ok(app.includes('concordanceTokenHtml') && app.includes('renderTagPill(run, tagRuleFor(run.token))'), 'concordance tags reuse the editor tag rendering');
 assert.ok(app.includes('openAssetCapture();') && !app.includes('else lookupCurrentWord();'), 'Ctrl+D captures a personal asset instead of dictionary lookup');
 assert.ok(app.includes('loadAllFilteredRows') && app.includes('"startRows"'), 'filtered results can load beyond the first 100 rows');

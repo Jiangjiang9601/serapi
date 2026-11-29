@@ -178,21 +178,35 @@
 </div>
 <div class="overlay" id="concordanceOverlay" hidden>
   <div class="overlay-card concordance-card" role="dialog" aria-modal="true" aria-label="语词检索">
-    <div class="overlay-head">
-      <div><div class="eyebrow">语词检索</div><h2>翻译记忆里的上下文</h2></div>
+    <div class="overlay-head concordance-head">
+      <div><div class="eyebrow">CONCORDANCE</div><h2>语词检索</h2><div class="concordance-query-line">检索 <b id="concordanceQueryLabel">—</b> · 翻译记忆中的上下文</div></div>
       <button class="text-btn" id="concordanceClose">关闭</button>
     </div>
-    <div class="concordance-search">
-      <input id="concordanceQuery" type="text" autocomplete="off" spellcheck="false" placeholder="输入要检索的词或选中译文里的片段">
-      <button class="primary-btn" id="concordanceRun">检索</button>
+    <div class="concordance-toolbar">
+      <div class="concordance-search">
+        <svg class="icon sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>
+        <input id="concordanceQuery" type="search" autocomplete="off" spellcheck="false" placeholder="输入要检索的词，或选中译文后按 Ctrl+K">
+        <div class="segmented concordance-direction" id="concordanceDirection" aria-label="检索方向">
+          <button type="button" class="active" data-direction="source">原文</button>
+          <button type="button" data-direction="target">译文</button>
+        </div>
+        <button class="primary-btn concordance-run" id="concordanceRun">检索</button>
+      </div>
+      <div class="concordance-status" id="concordanceStatus">选中一个词后按 Ctrl+K，或在这里输入。</div>
     </div>
-    <div class="concordance-status" id="concordanceStatus">选中一个词后按 Ctrl+K，或在这里输入。</div>
-    <div class="concordance-list" id="concordanceList" role="listbox"></div>
+    <div class="concordance-body">
+      <aside class="concordance-results-pane">
+        <div class="concordance-list-head"><span>结果</span><b id="concordanceCount">0</b></div>
+        <div class="concordance-list" id="concordanceList" role="listbox" aria-label="语词检索结果"></div>
+      </aside>
+      <section class="concordance-detail" id="concordanceDetail" aria-live="polite">
+        <div class="rail-empty">选择左侧结果查看完整上下文</div>
+      </section>
+    </div>
     <div class="concordance-foot">
-      <span>↑↓ 选择 · Enter 插入整条 · 在译文里选中片段可只插片段</span>
+      <span>↑↓ 选择 · Enter 插入整条 · 在结果里选中文字可只插片段 · Esc 关闭</span>
       <span class="spacer"></span>
-      <button class="ghost-btn" id="concordanceInsertFragment">插入选中片段</button>
-      <button class="primary-btn" id="concordanceInsert">插入整条</button>
+      <span>结果来自当前项目翻译记忆</span>
     </div>
   </div>
 </div>

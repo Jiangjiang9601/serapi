@@ -294,3 +294,11 @@ memoQ WebTrans 新版术语 API 的 DELETE 端点返回 HTTP 405；Serapi UI 已
 - 新语词检索渲染：触发词 `<mark>` 2 处、Tag pill 1 个、作者 `Alice` 显示；Ctrl+D 打开个人资产浮层；
 - 新换行守卫：`rows_store.entry` 保留 `{t:newline}`；sidecar normalize 保留 newline run 且不把 mq:ch 当普通 Tag；
 - 语词检索宽面板方案已生成预览，待确认后实现；过滤全量加载和 10 个换行 Tag 写入仍需真实长文档验证。
+
+
+### 2026-11-29 语词检索双栏布局实现
+
+- 已按确认预览实现宽面板：左侧结果列表，右侧完整上下文；
+- 触发词高亮、Tag pill、作者/时间/项目显示正常；
+- 合成结果验证：3 条列表、2 个 Tag pill、4 处高亮、作者 `由 Alice 留下`；
+- 窄窗口布局待真实桌面尺寸冒烟。

@@ -2692,13 +2692,25 @@ async function saveCurrentSegment(confirm) {
   }
 }
 
-const concordanceState = { req: 0, items: [], selected: 0, text: "", timer: null };
+const concordanceState = { req: 0, items: [], selected: 0, text: "", query: "", direction: "source", timer: null };
+
+function setConcordanceDirection(direction) {
+  concordanceState.direction = direction === "target" ? "target" : "source";
+  document.querySelectorAll("#concordanceDirection button").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.direction === concordanceState.direction);
+  });
+}
 
 function openConcordance(prefill) {
   const overlay = document.querySelector("#concordanceOverlay");
   const input = document.querySelector("#concordanceQuery");
   if (!overlay || !input) return;
   overlay.hidden = false;
+  const sel = window.getSelection && window.getSelection();
+  const node = sel && sel.anchorNode;
+  const anchor = node && (node.nodeType === 3 ? node.parentElement : node);
+  if (!prefill && anchor && anchor.closest && anchor.closest(".target-text")) setConcordanceDirection("target");
+  else if (!prefill) setConcordanceDirection("source");
   const word = String(prefill || currentLookupWord() || "").trim();
   if (word) input.value = word;
   input.focus();
@@ -2718,6 +2730,8 @@ async function runConcordance() {
   const text = String(input && input.value || "").trim();
   if (!text) { if (input) input.focus(); return; }
   concordanceState.query = text;
+  const queryLabel = document.querySelector("#concordanceQueryLabel");
+  if (queryLabel) queryLabel.textContent = text;
   if (!host || !host.invokeEngineApi) { if (status) status.textContent = "Engine 未就绪"; return; }
   const req = ++concordanceState.req;
   concordanceState.items = [];
@@ -2730,22 +2744,13 @@ async function runConcordance() {
     if (status && concordanceState.req === req) status.textContent = "检索超时，请重试";
   }, 12000);
   try {
-    const reply = await host.invokeEngineApi("concordanceReq", [req, text, "source"]);
+    const reply = await host.invokeEngineApi("concordanceReq", [req, text, concordanceState.direction]);
     if (!reply || !reply.ok) {
       if (status) status.textContent = "检索失败：" + String((reply && reply.error) || "Engine API 不可用");
     }
   } catch (err) {
     if (status) status.textContent = "检索失败：" + String(err && err.message || err).slice(0, 100);
   }
-}
-
-function selectConcordance(index) {
-  const items = concordanceState.items;
-  if (!items.length) return;
-  concordanceState.selected = Math.max(0, Math.min(items.length - 1, index));
-  document.querySelectorAll("#concordanceList .concordance-item").forEach((el, i) => {
-    el.classList.toggle("selected", i === concordanceState.selected);
-  });
 }
 
 function concordanceHighlightHtml(text, query) {
@@ -2770,7 +2775,8 @@ function concordanceTokenHtml(tokens, query) {
   if (!Array.isArray(tokens) || !tokens.length) return "";
   let out = "";
   for (const tk of tokens) {
-    if (!tk || tk.t === "newline") continue;
+    if (!tk) continue;
+    if (tk.t === "newline") { out += "<br>"; continue; }
     if (tk.t === "text") { out += concordanceHighlightHtml(tk.v || "", query); continue; }
     if (tk.t !== "tag") continue;
     const run = {
@@ -2784,44 +2790,82 @@ function concordanceTokenHtml(tokens, query) {
   return out;
 }
 
+function selectConcordance(index) {
+  const items = concordanceState.items;
+  if (!items.length) return;
+  concordanceState.selected = Math.max(0, Math.min(items.length - 1, index));
+  document.querySelectorAll("#concordanceList .concordance-result").forEach((el, i) => {
+    el.classList.toggle("active", i === concordanceState.selected);
+  });
+  renderConcordanceDetail();
+}
+
+function renderConcordanceDetail() {
+  const detail = document.querySelector("#concordanceDetail");
+  const item = concordanceState.items[concordanceState.selected];
+  if (!detail) return;
+  if (!item) {
+    detail.innerHTML = '<div class="rail-empty">选择左侧结果查看完整上下文</div>';
+    return;
+  }
+  const query = concordanceState.query || "";
+  const src = concordanceTokenHtml(item.srcTokens, query) || concordanceHighlightHtml(item.src || "", query);
+  const tgt = concordanceTokenHtml(item.tgtTokens, query) || concordanceHighlightHtml(item.tgt || "", query);
+  const author = String(item.user || "").trim() || "未知作者";
+  const when = String(item.time || "").trim() || "—";
+  const project = String(item.project || "").trim() || "—";
+  detail.innerHTML = `<div class="cd-top"><span class="cd-kind">翻译记忆</span><span class="cd-author">由 <b>${esc(author)}</b> 留下</span></div>
+    <div class="cd-block"><div class="cd-block-head"><b>原文</b><span>${esc(item.langSrc || "源语言")}</span></div><div class="cd-copy">${src || '<span class="rail-empty">（空）</span>'}</div></div>
+    <div class="cd-block"><div class="cd-block-head"><b>译文</b><span>${esc(item.langTgt || "目标语言")}</span></div><div class="cd-copy">${tgt || '<span class="rail-empty">（空）</span>'}</div></div>
+    <div class="cd-meta"><span>最后修改 <b>${esc(when)}</b></span><span>项目 <b>${esc(project)}</b></span><span>匹配 <b>${esc(item.res || "TM")}</b></span></div>
+    <div class="cd-actions"><button class="ghost-btn" data-conc-action="fragment">插入选中片段</button><button class="primary-btn" data-conc-action="all">插入整条译文</button></div>`;
+  detail.querySelectorAll("[data-conc-action]").forEach((btn) => {
+    btn.addEventListener("click", () => insertConcordance(btn.dataset.concAction === "fragment"));
+  });
+}
+
 function renderConcordanceResults(data) {
   clearTimeout(concordanceState.timer);
   const list = document.querySelector("#concordanceList");
   const status = document.querySelector("#concordanceStatus");
+  const count = document.querySelector("#concordanceCount");
   const items = Array.isArray(data && data.items) ? data.items : [];
   concordanceState.items = items;
   concordanceState.selected = 0;
   if (typeof data.text === "string" && data.text.trim()) concordanceState.query = data.text.trim();
-  if (status) status.textContent = `共 ${Number(data && data.total || items.length)} 条语词检索结果`;
+  if (status) status.textContent = items.length ? `共 ${Number(data && data.total || items.length)} 条语词检索结果` : "没有匹配的翻译记忆片段";
+  if (count) count.textContent = String(Number(data && data.total || items.length));
+  const queryLabel = document.querySelector("#concordanceQueryLabel");
+  if (queryLabel && concordanceState.query) queryLabel.textContent = concordanceState.query;
   if (!list) return;
   if (!items.length) {
-    list.innerHTML = '<div class="rail-empty">没有匹配的翻译记忆片段</div>';
+    list.innerHTML = '<div class="rail-empty concordance-empty">没有匹配的翻译记忆片段。试试更短的词，或检查筛选方向。</div>';
+    renderConcordanceDetail();
     return;
   }
   const query = concordanceState.query || "";
   list.innerHTML = items.map((item, i) => {
-    const src = concordanceTokenHtml(item.srcTokens, query)
-      || concordanceHighlightHtml(item.src || "", query);
-    const tgt = concordanceTokenHtml(item.tgtTokens, query)
-      || concordanceHighlightHtml(item.tgt || "", query);
+    const src = concordanceHighlightHtml(item.src || "", query);
+    const tgt = concordanceHighlightHtml(item.tgt || "", query);
     const author = String(item.user || "").trim() || "未知作者";
-    return `<div class="concordance-item${i === 0 ? " selected" : ""}" data-index="${i}" role="option" tabindex="0">
-      <div class="ci-source-row"><span class="ci-side">原文</span><div class="ci-src">${src}</div></div>
-      <div class="ci-target-row"><span class="ci-side">译文</span><div class="ci-tgt">${tgt}</div></div>
-      <div class="ci-meta"><span class="ci-author" title="TM 记录作者">${esc(author)}</span><span>${esc(item.time || "")}</span><span>${esc(item.project || "")}</span></div>
+    return `<div class="concordance-result${i === 0 ? " active" : ""}" data-index="${i}" role="option" tabindex="0">
+      <div class="cr-src">${src || "—"}</div>
+      <div class="cr-tgt">${tgt || "—"}</div>
+      <div class="cr-meta"><span>${esc(author)}</span><span>${esc(String(item.time || "").slice(0, 10))}</span></div>
     </div>`;
   }).join("");
-  list.querySelectorAll(".concordance-item").forEach((el) => {
+  list.querySelectorAll(".concordance-result").forEach((el) => {
     el.addEventListener("click", () => selectConcordance(Number(el.dataset.index)));
     el.addEventListener("dblclick", () => { selectConcordance(Number(el.dataset.index)); insertConcordance(false); });
   });
+  renderConcordanceDetail();
 }
 function concordanceFragment() {
   const sel = window.getSelection();
   if (!sel || sel.isCollapsed) return "";
   const node = sel.anchorNode;
   const el = node && (node.nodeType === 3 ? node.parentElement : node);
-  if (!el || !el.closest || !el.closest("#concordanceList")) return "";
+  if (!el || !el.closest || !el.closest("#concordanceList, #concordanceDetail")) return "";
   return String(sel.toString() || "").trim();
 }
 
@@ -3302,6 +3346,13 @@ document.addEventListener("click", (event) => {
   if (!event.target.closest("#jumpPopover") && !event.target.closest("#jumpBtn")) closeJumpDialog();
 });
 document.querySelector("#concordanceClose")?.addEventListener("click", closeConcordance);
+  document.querySelectorAll("#concordanceDirection button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      setConcordanceDirection(btn.dataset.direction);
+      const input = document.querySelector("#concordanceQuery");
+      if (input && String(input.value || "").trim()) runConcordance();
+    });
+  });
   document.querySelector("#concordanceRun")?.addEventListener("click", runConcordance);
   document.querySelector("#concordanceInsert")?.addEventListener("click", () => insertConcordance(false));
   document.querySelector("#concordanceInsertFragment")?.addEventListener("click", () => insertConcordance(true));
