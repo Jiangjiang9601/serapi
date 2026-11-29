@@ -2377,7 +2377,10 @@ async function rejectCurrentSegment() {
   const host = window.serapiHost;
   const seg = segments[state.current];
   if (!host || !seg) return;
-  await saveCurrentSegment(false);
+  // Only save when there are actual edits. An unconditional write first made
+  // memoQ emit an "edited" row update and could leave the Engine status stale
+  // after the following reject.
+  if (seg._dirty) await saveCurrentSegment(false);
   try {
     const rejected = await host.invokeEngineApi("rejectSegment", [seg.no]);
     if (!rejected || !rejected.ok || !rejected.value || !rejected.value.ok) {
@@ -2390,6 +2393,13 @@ async function rejectCurrentSegment() {
     renderEditor(seg);
     $("#statusNote").textContent = `第 ${seg.no} 段 · 已拒绝`;
     toast("已拒绝当前段");
+    // Nudge the native row so its badge/state is re-read after the server action.
+    setTimeout(() => {
+      try {
+        host.invokeEngineApi("refreshRowCacheByRow", [seg.key]).catch(() => {});
+        host.invokeEngineApi("activateRow", [seg.no]).catch(() => {});
+      } catch (_) {}
+    }, 260);
   } catch (err) {
     toast("拒绝失败：" + String(err && err.message || err));
   }
@@ -3743,7 +3753,7 @@ function updateSplitHandle() {
   const bodyRect = body.getBoundingClientRect();
   const source = first.querySelector(".source-text");
   if (!source) return;
-  handle.style.left = (source.getBoundingClientRect().right - bodyRect.left + 3) + "px";
+  handle.style.left = (source.getBoundingClientRect().right - bodyRect.left + 8) + "px";
 }
 function initSplitter() {
   const handle = document.querySelector("#colResizer");

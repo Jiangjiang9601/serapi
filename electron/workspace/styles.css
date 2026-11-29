@@ -250,7 +250,11 @@ body.dark.has-window-bg .editor { background: rgba(30, 34, 35, var(--editor-alph
 .col-label { display: flex; align-items: center; justify-content: space-between; padding: 0 3px 0 36px; }
 .col-label.target { padding-left: 40px; }
 .col-hint { color: var(--faint); font-weight: 400; letter-spacing: 0; text-transform: none; font-size: 9px; }
-.code-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; outline: none; }
+.code-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--line) 75%, transparent) transparent; outline: none; }
+.code-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+.code-scroll::-webkit-scrollbar-track { background: transparent; }
+.code-scroll::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--line) 75%, transparent); border-radius: 999px; }
+.code-scroll::-webkit-scrollbar-thumb:hover { background: var(--line); }
 .code-scroll:focus-visible { box-shadow: inset 0 0 0 2px var(--jade); border-radius: 7px; }
 /* 每一行同时承载源/译：行高由较高的一侧决定，换行不会把后续行推歪。 */
 .code-row {
@@ -274,15 +278,17 @@ body.dark.has-window-bg .editor { background: rgba(30, 34, 35, var(--editor-alph
   opacity: .72; font-variant-numeric: tabular-nums;
 }
 .code-row.current .line-no { color: var(--jade); opacity: 1; font-weight: 700; }
-.row-divider { width: 1px; background: var(--line-soft); margin: 2px 0; }
+.row-divider { width: 1px; background: transparent; margin: 2px 0; }
 .col-resizer {
   position: absolute; top: 34px; bottom: 0; width: 11px; z-index: 5;
   transform: translateX(-50%); cursor: col-resize; border-radius: 4px;
   outline: none; touch-action: none;
 }
 .col-resizer::before {
-  content: ""; position: absolute; left: 5px; top: 4px; bottom: 4px; width: 1px;
-  background: var(--line-soft); transition: background var(--motion), box-shadow var(--motion);
+  content: ""; position: absolute; left: 5px; top: 0; bottom: 0; width: 1px;
+  background: linear-gradient(to bottom, transparent, var(--line) 12%, var(--line) 88%, transparent);
+  opacity: .55;
+  transition: background var(--motion), opacity var(--motion), box-shadow var(--motion);
 }
 .col-resizer::after {
   content: "⋮"; position: absolute; left: 1px; top: 50%; transform: translateY(-50%);
@@ -1033,12 +1039,12 @@ body.dark .confirm-card { background: #202425; border-color: rgba(255,255,255,.1
 
 /* TB terms highlighted in source and target without mutating editable DOM */
 ::highlight(serapi-term-src) {
-  background-color: rgba(47, 111, 214, .13);
-  text-decoration: underline 1px rgba(47, 111, 214, .45);
+  background-color: color-mix(in srgb, var(--jade) 14%, transparent);
+  text-decoration: none;
 }
 ::highlight(serapi-term-tgt) {
-  background-color: rgba(47, 111, 214, .18);
-  text-decoration: underline 1px rgba(47, 111, 214, .55);
+  background-color: color-mix(in srgb, var(--jade) 21%, transparent);
+  text-decoration: none;
 }
 
 
