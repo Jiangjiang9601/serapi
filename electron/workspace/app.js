@@ -81,7 +81,46 @@ function isNewlineTag(name, display) {
   return !!findRuleEntry("newlineTags", name, display);
 }
 
+let tagProfileResolved = null;
+let tagProfileProjectKey = '';
+
+function semanticRuleFor(token) {
+  if (!window.SerapiTagProfile || !tagProfileResolved) return null;
+  let hit;
+  try { hit = window.SerapiTagProfile.classifyToken(token || {}, tagProfileResolved); } catch (_) { return null; }
+  if (!hit || !hit.rule || hit.category === 'unknown') return null;
+  const rule = hit.rule || {};
+  if (hit.category === 'newline') return { kind: 'newline' };
+  if (hit.category === 'hidden') return { kind: 'hidden' };
+  if (hit.category === 'color') return { kind: 'color', color: rule.color || '#e11d48', close: rule.close || '' };
+  if (hit.category === 'placeholder' || hit.category === 'variable') return { kind: 'placeholder', rule };
+  if (hit.category === 'sprite' || hit.category === 'item') return { kind: hit.category, icon: rule.icon || '', label: rule.label || '' };
+  return null;
+}
+
+async function refreshTagProfile(force) {
+  const host = window.serapiHost;
+  if (!host || !host.info || !window.SerapiTagProfile) return;
+  try {
+    const info = await host.info();
+    const key = window.SerapiTagProfile.projectKeyFromUrl((info && info.engineUrl) || '');
+    if (!force && key === tagProfileProjectKey && tagProfileResolved) return;
+    tagProfileProjectKey = key;
+    const profile = window.SerapiTagProfile.loadProjectProfile(localStorage, key);
+    tagProfileResolved = window.SerapiTagProfile.resolveProfile(profile);
+    if (segments.length) {
+      renderSegmentList();
+      renderContext();
+      renderEditor(segments[state.current]);
+      renderHits();
+    }
+  } catch (_) {}
+}
+
 function tagRuleFor(token) {
+  if (token && token.t === 'newline') return { kind: 'newline' };
+  const semantic = semanticRuleFor(token);
+  if (semantic) return semantic;
   const name = String((token && (token.name || (token.attrs && token.attrs.name))) || "");
   const display = String((token && (token.display && token.display.text || token.display || token.attrs && token.attrs.displayText)) || "");
   if (isNewlineTag(name, display)) return { kind: "newline" };
@@ -514,6 +553,8 @@ function tagPillClass(run, rule) {
   if (r.kind === "placeholder") return "tag-placeholder";
   if (r.kind === "hidden") return "tag-hidden";
   if (r.kind === "color") return "tag-color";
+  if (r.kind === "sprite") return "tag-sprite";
+  if (r.kind === "item") return "tag-item";
   if (r.kind === "bold") return "tag-bold";
   if (r.kind === "italic") return "tag-italic";
   if (r.kind === "underline") return "tag-underline";
@@ -558,14 +599,17 @@ function tagDisplayLabel(run, rule) {
   const output = tagOutputOf(token);
   const prefix = output ? "#" + output : "";
   const fallback = String(run.label || run.name || "tag").replace(/^mq:/, "");
-  if (r.kind === "placeholder") return (prefix + " ■").trim();
-  if (r.kind === "color") return (prefix + " C").trim();
-  if (r.kind === "bold") return (prefix + " B").trim();
-  if (r.kind === "italic") return (prefix + " I").trim();
-  if (r.kind === "underline") return (prefix + " U").trim();
+  const value = tagValueOf(token);
+  // No matching rule must never hide the tag: the translator has to confirm
+  // the value. Matched rules may style it, but keep the value visible too.
+  if (r.kind === "color") return [prefix, value || "C"].filter(Boolean).join(" ");
+  if (r.kind === "placeholder" || r.kind === "variable") return [prefix, value || "占位"].filter(Boolean).join(" ");
+  if (r.kind === "sprite" || r.kind === "item") return [prefix, value || r.label || fallback].filter(Boolean).join(" ");
+  if (r.kind === "bold") return [prefix, value || "B"].filter(Boolean).join(" ");
+  if (r.kind === "italic") return [prefix, value || "I"].filter(Boolean).join(" ");
+  if (r.kind === "underline") return [prefix, value || "U"].filter(Boolean).join(" ");
   if (r.kind === "hidden") return prefix || fallback.slice(0, 8);
-  if (uiConfig.tag_display === "short") return prefix || fallback.slice(0, 8);
-  const value = tagValueOf(token) || (fallback !== String(token.name || "") ? fallback : "");
+  if (uiConfig.tag_display === "short") return [prefix, value].filter(Boolean).join(" ") || fallback.slice(0, 8);
   return [prefix, value || fallback].filter(Boolean).join(" ") || "tag";
 }
 
@@ -2860,7 +2904,7 @@ function initEngineEvents() {
       return;
     }
     if (event.type === "bridge-ready" || event.type === "rows-updated" || event.type === "row-changed") {
-      if (event.type === "bridge-ready" || event.type === "rows-updated") refreshPageMeta();
+      if (event.type === "bridge-ready" || event.type === "rows-updated") { refreshPageMeta(); refreshTagProfile(false); }
       scheduleStatusSync(250);
       if (event.type === "rows-updated") scheduleLoadedStatusRefresh(300);
       scheduleDetailSync(750);
@@ -3931,6 +3975,7 @@ if (location.hash === "#dark") document.body.classList.add("dark");
 async function bootWorkspace() {
   document.body.classList.add("workspace-empty");
   await loadWorkspaceSnapshot();
+  await refreshTagProfile(true);
   if (!segments.length) {
     await initWelcome(true);
     initSettings();

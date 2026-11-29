@@ -63,6 +63,14 @@
 
 这样不同服务器上的同名 GUID 不会串配置；换文档但同项目会继承项目规则。
 
+## 已接线
+
+- 2026-11-29：workspace 启动/Engine bridge-ready 时按项目 key 加载 profile；
+- `tagRuleFor()` 先按项目语义规则分类，再回退旧 `serapi:tagRules`；
+- 未命中的 Tag 不隐藏，继续显示 `tagValueOf(token)` 的实际值供译员确认；
+- 命中 placeholder/color/sprite/item 的 Tag 也保留实际值；
+- sprite/item 已有独立胶囊样式，图标资源接线待做。
+
 ## 后续接线
 
 1. 设置浮层加入“Tag 方案”：默认规则只读、项目覆盖/新建/禁用、恢复默认；

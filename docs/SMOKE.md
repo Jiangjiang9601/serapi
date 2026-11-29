@@ -256,3 +256,11 @@ M4 的前置状态（贡献者 2026-11-29 实测）：bundle 未封装签名，�
 2. `vendor/serapi-sidecar/_internal` 不应出现 `app/`、PyQt6 或 Qt6 DLL；
 3. sidecar ping 返回 Python 版本，version 返回 `2.0.0`；
 4. `dictionary.query` 和 `write.decide` 正常工作，不依赖 PyQt6。
+
+
+## E32 项目 Tag Profile 基础（2026-11-29）
+
+1. 打开同一项目的两个文档：项目级 Tag 规则应同时生效；切换到另一个项目时不得串用。
+2. 项目规则命中时按 color/placeholder/sprite/item 分类渲染；未命中规则时必须显示 Tag 实际值，不允许隐藏。
+3. 规则同时保留原文/译文值，译员可据此确认；显式 hidden 规则除外。
+4. 项目 key 来自 Engine URL 的 project GUID；切换项目后刷新工作区应重新解析 profile。

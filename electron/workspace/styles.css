@@ -660,6 +660,7 @@ body.dark { --jade: #8fd4c0; --jade-soft: rgba(143, 212, 192, .12); }
 
 .tag-pill.tag-placeholder { color: #7c2d12; background: #fef3c7; border-color: #f59e0b; }
 .tag-pill.tag-hidden { color: #64748b; background: #e2e8f0; border-color: #cbd5e1; opacity: .72; }
+.tag-pill.tag-sprite, .tag-pill.tag-item { color: #0f766e; background: rgba(15, 118, 110, .09); border-color: rgba(15, 118, 110, .32); }
 .tag-pill.tag-color { color: var(--tag-accent, #e11d48); border-color: currentColor; background: color-mix(in srgb, var(--tag-accent, #e11d48) 11%, transparent); }
 
 
