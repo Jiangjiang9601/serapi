@@ -10,6 +10,7 @@ const css = fs.readFileSync(path.join(root, 'workspace', 'styles.css'), 'utf8');
 const tagProfile = fs.readFileSync(path.join(root, 'workspace', 'tag-profile.js'), 'utf8');
 const allow = JSON.parse(fs.readFileSync(path.join(root, 'engine-api-allowlist.json'), 'utf8'));
 const autoreplace = fs.readFileSync(path.join(root, 'workspace', 'autoreplace.js'), 'utf8');
+const termsAdd = fs.readFileSync(path.join(root, '..', 'bridge', 'terms_add.js'), 'utf8');
 
 assert.ok(app.includes('function insertHit('), 'hit insertion wired');
 assert.ok(app.includes('function openConcordance('), 'concordance overlay wired');
@@ -90,6 +91,10 @@ assert.ok(app.includes('concordanceHighlightHtml') && app.includes('ci-hit') && 
 assert.ok(html.includes('concordance-body') && html.includes('concordance-detail') && html.includes('concordanceDirection'), 'concordance uses the approved split results/detail layout');
 assert.ok(app.includes('concordanceTokenHtml') && app.includes('renderTagPill(run, tagRuleFor(run.token))'), 'concordance tags reuse the editor tag rendering');
 assert.ok(app.includes('openAssetCapture();') && !app.includes('else lookupCurrentWord();'), 'Ctrl+D captures a personal asset instead of dictionary lookup');
+assert.ok(!termsAdd.includes('newTermApi') && !termsAdd.includes('termContextReq = function'), 'terms_add must not shadow the working term context API');
+assert.ok(app.includes('function loadMoreSegments') && app.includes('initSegmentScrollLoader') && allowJson.includes('"prevRows"'), 'segment list loads adjacent windows near scroll edges');
+assert.ok(app.includes('paneSelectionRanges') && app.includes('CSS.highlights') && css.includes('::highlight(serapi-source-memory)'), 'source/target selections are retained visually');
+assert.ok(html.includes('id="bgEditorOpacity"') && app.includes('editorOpacity') && app.includes('--editor-alpha'), 'background controls expose panel/editor transparency');
 assert.ok(app.includes('loadAllFilteredRows') && app.includes('"startRows"'), 'filtered results can load beyond the first 100 rows');
 assert.ok(app.includes('段号超出范围') && app.includes('withTimeout') && app.includes('jumpBusy'), 'jump validates range, times out and cannot re-enter');
 assert.ok(allowJson.includes('jumpToRow'), 'jumpToRow is allowed by the Engine API allowlist');

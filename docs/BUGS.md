@@ -165,3 +165,8 @@
 
 | 编辑区分割条位置跑到左侧 | 行数据加载后没有重新计算 handle，absolute left 停留在初始值 | `renderEditor` 后和 `ResizeObserver` 中调用 `updateSplitHandle`；SMOKE E58 |
 | 原文/译文语言标签不随文档变化 | 列头写死“日本語/中文”，只更新 crumb | `refreshPageMeta` 解析 `pageMeta`/`projectInfo` 并同步列头；SMOKE E58 |
+
+| 写入术语提示找不到术语库 / `newTermApi is not defined` | `terms_add.js` 用未定义的单数函数覆盖了 bridge 的 `termContextReq` | 删除覆盖，复用 `newTermApi` 之外的 bridge 实现；术语按钮居中并移除左侧说明；SMOKE E59 |
+| 跳行后段列表滚动到底不加载 | 段列表没有滚动加载监听，只有过滤专用 `startRows` | 新增 `prevRows` allowlist/API 与上下滚动加载，保持滚动位置；SMOKE E60 |
+| 原文/译文不能同时保留选中 | 原生 selection 只能存在一个 contenteditable | 使用 CSS Custom Highlight 保留另一侧 range，Ctrl+E 仍同时读取两侧记忆；SMOKE E61 |
+| 背景面板不透明度范围太窄 | 设置只允许 55–100，编辑器不透明度固定由面板推导 | 面板/编辑器各 20–100，强度/模糊/暗化范围扩大；SMOKE E62 |

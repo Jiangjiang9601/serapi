@@ -271,8 +271,6 @@
     </div>
     <div class="term-status" id="termStatus"></div>
     <div class="overlay-foot term-foot">
-      <span>写入 memoQ 术语库；失败不会改动当前译文。</span>
-      <span class="spacer"></span>
       <button class="primary-btn" id="termSubmit">添加到术语库</button>
     </div>
   </div>
@@ -594,10 +592,11 @@
               <div class="setting-note" id="backgroundTuneState">仅影响工作区，不改变文字对比度</div>
             </div>
             <div class="background-controls">
-              <label>强度 <input id="bgIntensity" type="range" min="0" max="70" step="1" value="24"><output id="bgIntensityValue">24%</output></label>
-              <label>模糊 <input id="bgBlur" type="range" min="0" max="24" step="1" value="12"><output id="bgBlurValue">12px</output></label>
-              <label>暗化 <input id="bgDim" type="range" min="0" max="35" step="1" value="18"><output id="bgDimValue">18%</output></label>
-              <label>面板不透明度 <input id="bgPanelOpacity" type="range" min="55" max="100" step="1" value="86"><output id="bgPanelOpacityValue">86%</output></label>
+              <label>强度 <input id="bgIntensity" type="range" min="0" max="100" step="1" value="24"><output id="bgIntensityValue">24%</output></label>
+              <label>模糊 <input id="bgBlur" type="range" min="0" max="40" step="1" value="12"><output id="bgBlurValue">12px</output></label>
+              <label>暗化 <input id="bgDim" type="range" min="0" max="60" step="1" value="18"><output id="bgDimValue">18%</output></label>
+              <label>面板不透明度 <input id="bgPanelOpacity" type="range" min="20" max="100" step="1" value="86"><output id="bgPanelOpacityValue">86%</output></label>
+              <label>编辑器不透明度 <input id="bgEditorOpacity" type="range" min="20" max="100" step="1" value="96"><output id="bgEditorOpacityValue">96%</output></label>
               <label>填充<select id="bgFit"><option value="cover">覆盖</option><option value="contain">适应</option></select></label>
               <label class="settings-check"><input id="bgEdgeOnly" type="checkbox">仅显示在面板外（面板不透明）</label>
             </div>

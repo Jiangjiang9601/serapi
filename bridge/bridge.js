@@ -241,7 +241,7 @@
       }
       return __rowListOld;
     }
-    window.__md.api.listRows = function () { return newRowListOld().listRows(); };
+    window.__md.api.listRows = function () { return newRowListOld().listRows(); }; window.__md.api.startRows = function () { return newRowsApiStart.apply(null, arguments); }; window.__md.api.prevRows = function (count) { return window.__mdRowsApi.prev(newRowsDeps(), count || 100); };
     var __filterWorkflow = null;
     function newFilterWorkflow() {
       if (!__filterWorkflow) {

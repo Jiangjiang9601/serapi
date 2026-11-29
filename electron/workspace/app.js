@@ -679,6 +679,44 @@ function targetInlineHtml(seg, tagClass) {
 }
 
 let segListDelegationBound = false;
+let segLoadMoreInFlight = false;
+async function loadMoreSegments(direction = "down") {
+  if (segLoadMoreInFlight || workspaceSource !== "engine-listRows") return false;
+  const list = document.querySelector("#segList");
+  const host = window.serapiHost;
+  if (!list || !host || !host.invokeEngineApi) return false;
+  if (direction === "down" && documentRowTotal && segments.length >= documentRowTotal) return false;
+  if (direction === "up" && (!segments.length || Number(segments[0].no) <= 1)) return false;
+  segLoadMoreInFlight = true;
+  const beforeHeight = list.scrollHeight;
+  const beforeTop = list.scrollTop;
+  try {
+    const reply = await host.invokeEngineApi(direction === "up" ? "prevRows" : "startRows", [100]);
+    if (!reply || !reply.ok) return false;
+    await refreshWorkspaceFromEngine(true);
+    requestAnimationFrame(() => {
+      if (direction === "up") list.scrollTop = beforeTop + (list.scrollHeight - beforeHeight);
+      else list.scrollTop = beforeTop;
+    });
+    return true;
+  } catch (_) {
+    return false;
+  } finally {
+    segLoadMoreInFlight = false;
+  }
+}
+
+function initSegmentScrollLoader() {
+  const list = document.querySelector("#segList");
+  if (!list || list.dataset.loadMoreBound) return;
+  list.dataset.loadMoreBound = "1";
+  list.addEventListener("scroll", () => {
+    if (segLoadMoreInFlight) return;
+    if (list.scrollTop <= 70) loadMoreSegments("up");
+    else if (list.scrollTop + list.clientHeight >= list.scrollHeight - 90) loadMoreSegments("down");
+  }, { passive: true });
+}
+
 function renderSegmentList() {
   const rows = visibleSegments();
   $("#segList").innerHTML = rows.map((s) => {
@@ -1854,6 +1892,37 @@ function nextTermReq() {
 // non-empty selection from each pane independently; Ctrl+E can then fill both
 // term boxes even though the two selections cannot coexist visually.
 const paneSelectionMemory = { source: "", target: "" };
+const paneSelectionRanges = { source: null, target: null };
+const paneHighlightNames = { source: "serapi-source-memory", target: "serapi-target-memory" };
+
+function setPaneSelectionHighlight(kind, range) {
+  paneSelectionRanges[kind] = range ? range.cloneRange() : null;
+  try {
+    if (!window.CSS || !CSS.highlights || typeof Highlight !== "function") return;
+    if (!range) { CSS.highlights.delete(paneHighlightNames[kind]); return; }
+    CSS.highlights.set(paneHighlightNames[kind], new Highlight(range.cloneRange()));
+  } catch (_) {}
+}
+
+function clearPaneSelectionHighlights() {
+  paneSelectionRanges.source = null;
+  paneSelectionRanges.target = null;
+  try {
+    if (!window.CSS || !CSS.highlights) return;
+    CSS.highlights.delete(paneHighlightNames.source);
+    CSS.highlights.delete(paneHighlightNames.target);
+  } catch (_) {}
+}
+
+function capturePaneSelectionRange(selector) {
+  const selection = window.getSelection && window.getSelection();
+  if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
+  const range = selection.getRangeAt(0);
+  const node = range.commonAncestorContainer;
+  const el = node && (node.nodeType === 3 ? node.parentElement : node);
+  if (!el || !el.closest || !el.closest(selector)) return null;
+  return range.cloneRange();
+}
 
 function selectedTextIn(selector) {
   const selection = window.getSelection && window.getSelection();
@@ -1869,8 +1938,14 @@ function selectedTextIn(selector) {
 function rememberPaneSelections() {
   const source = selectedTextIn(".source-text");
   const target = selectedTextIn(".target-text");
-  if (source) paneSelectionMemory.source = source.slice(0, 240);
-  if (target) paneSelectionMemory.target = target.slice(0, 240);
+  if (source) {
+    paneSelectionMemory.source = source.slice(0, 240);
+    setPaneSelectionHighlight("source", capturePaneSelectionRange(".source-text"));
+  }
+  if (target) {
+    paneSelectionMemory.target = target.slice(0, 240);
+    setPaneSelectionHighlight("target", capturePaneSelectionRange(".target-text"));
+  }
 }
 document.addEventListener("selectionchange", rememberPaneSelections);
 
@@ -3927,6 +4002,7 @@ function selectSegment(no) {
   if (jumpLockTarget && Number(no) !== jumpLockTarget) { jumpLockTarget = 0; jumpLockUntil = 0; }
   paneSelectionMemory.source = "";
   paneSelectionMemory.target = "";
+  clearPaneSelectionHighlights();
   const previous = segments[state.current];
   if (previous && previous._dirty) saveDraft(previous, draftLinesFromDom(), buildTargetTokensFromDom());
   state.current = idx;
@@ -4768,7 +4844,7 @@ function maybeAutoUpdateCheck() {
 
 const WINDOW_BG_KEY = "serapi:windowBackground";
 const WINDOW_BG_CONFIG_KEY = "serapi:windowBackgroundConfig";
-const DEFAULT_WINDOW_BG_CONFIG = { intensity: 24, blur: 12, dim: 18, panelOpacity: 86, fit: "cover", edgeOnly: false };
+const DEFAULT_WINDOW_BG_CONFIG = { intensity: 24, blur: 12, dim: 18, panelOpacity: 86, editorOpacity: 96, fit: "cover", edgeOnly: false };
 let windowBackgroundConfig = { ...DEFAULT_WINDOW_BG_CONFIG };
 
 function normalizeWindowBgConfig(raw) {
@@ -4778,10 +4854,11 @@ function normalizeWindowBgConfig(raw) {
     return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : fallback;
   };
   return {
-    intensity: clamp(cfg.intensity, 0, 70, DEFAULT_WINDOW_BG_CONFIG.intensity),
-    blur: clamp(cfg.blur, 0, 24, DEFAULT_WINDOW_BG_CONFIG.blur),
-    dim: clamp(cfg.dim, 0, 35, DEFAULT_WINDOW_BG_CONFIG.dim),
-    panelOpacity: clamp(cfg.panelOpacity, 55, 100, DEFAULT_WINDOW_BG_CONFIG.panelOpacity),
+    intensity: clamp(cfg.intensity, 0, 100, DEFAULT_WINDOW_BG_CONFIG.intensity),
+    blur: clamp(cfg.blur, 0, 40, DEFAULT_WINDOW_BG_CONFIG.blur),
+    dim: clamp(cfg.dim, 0, 60, DEFAULT_WINDOW_BG_CONFIG.dim),
+    panelOpacity: clamp(cfg.panelOpacity, 20, 100, DEFAULT_WINDOW_BG_CONFIG.panelOpacity),
+    editorOpacity: clamp(cfg.editorOpacity, 20, 100, DEFAULT_WINDOW_BG_CONFIG.editorOpacity),
     fit: cfg.fit === "contain" ? "contain" : "cover",
     edgeOnly: !!cfg.edgeOnly,
   };
@@ -4804,7 +4881,7 @@ function updateBackgroundState() {
   const hasImage = !!backgroundImageValue();
   const cfg = windowBackgroundConfig;
   const text = hasImage
-    ? `已设置自定义背景 · ${cfg.intensity}% / ${cfg.blur}px / ${cfg.dim}%`
+    ? `已设置自定义背景 · ${cfg.intensity}% / ${cfg.blur}px / ${cfg.dim}% · 面板 ${cfg.panelOpacity}% / 编辑器 ${cfg.editorOpacity}%`
     : "未设置；建议浅色图片";
   ["#backgroundState", "#backgroundTuneState"].forEach((selector) => {
     const el = document.querySelector(selector);
@@ -4814,22 +4891,26 @@ function updateBackgroundState() {
   const blur = document.querySelector("#bgBlur");
   const dim = document.querySelector("#bgDim");
   const panelOpacity = document.querySelector("#bgPanelOpacity");
+  const editorOpacity = document.querySelector("#bgEditorOpacity");
   const fit = document.querySelector("#bgFit");
   const edge = document.querySelector("#bgEdgeOnly");
   if (intensity && Number(intensity.value) !== cfg.intensity) intensity.value = String(cfg.intensity);
   if (blur && Number(blur.value) !== cfg.blur) blur.value = String(cfg.blur);
   if (dim && Number(dim.value) !== cfg.dim) dim.value = String(cfg.dim);
   if (panelOpacity && Number(panelOpacity.value) !== cfg.panelOpacity) panelOpacity.value = String(cfg.panelOpacity);
+  if (editorOpacity && Number(editorOpacity.value) !== cfg.editorOpacity) editorOpacity.value = String(cfg.editorOpacity);
   if (fit && fit.value !== cfg.fit) fit.value = cfg.fit;
   if (edge) edge.checked = !!cfg.edgeOnly;
   const intensityOut = document.querySelector("#bgIntensityValue");
   const blurOut = document.querySelector("#bgBlurValue");
   const dimOut = document.querySelector("#bgDimValue");
   const panelOpacityOut = document.querySelector("#bgPanelOpacityValue");
+  const editorOpacityOut = document.querySelector("#bgEditorOpacityValue");
   if (intensityOut) intensityOut.textContent = cfg.intensity + "%";
   if (blurOut) blurOut.textContent = cfg.blur + "px";
   if (dimOut) dimOut.textContent = cfg.dim + "%";
   if (panelOpacityOut) panelOpacityOut.textContent = cfg.panelOpacity + "%";
+  if (editorOpacityOut) editorOpacityOut.textContent = cfg.editorOpacity + "%";
 }
 
 function applyWindowBackgroundConfig(config, persist) {
@@ -4841,7 +4922,7 @@ function applyWindowBackgroundConfig(config, persist) {
   style.setProperty("--window-bg-dim", String(cfg.dim / 100));
   style.setProperty("--window-bg-size", cfg.fit);
   style.setProperty("--panel-alpha", String(cfg.panelOpacity / 100));
-  style.setProperty("--editor-alpha", String(Math.min(98, Math.max(55, cfg.panelOpacity + 10)) / 100));
+  style.setProperty("--editor-alpha", String(cfg.editorOpacity / 100));
   document.body.classList.toggle("has-window-bg", !!backgroundImageValue());
   document.body.classList.toggle("bg-edge-only", !!cfg.edgeOnly);
   if (persist) {
@@ -4857,6 +4938,7 @@ function readWindowBackgroundConfigFromControls() {
     blur: value("#bgBlur") ? value("#bgBlur").value : windowBackgroundConfig.blur,
     dim: value("#bgDim") ? value("#bgDim").value : windowBackgroundConfig.dim,
     panelOpacity: value("#bgPanelOpacity") ? value("#bgPanelOpacity").value : windowBackgroundConfig.panelOpacity,
+    editorOpacity: value("#bgEditorOpacity") ? value("#bgEditorOpacity").value : windowBackgroundConfig.editorOpacity,
     fit: value("#bgFit") ? value("#bgFit").value : windowBackgroundConfig.fit,
     edgeOnly: value("#bgEdgeOnly") ? value("#bgEdgeOnly").checked : windowBackgroundConfig.edgeOnly,
   });
@@ -5092,7 +5174,7 @@ function initSettings() {
     applyWindowBackground("", true);
     toast("窗口背景已清除");
   });
-  ["#bgIntensity", "#bgBlur", "#bgDim", "#bgPanelOpacity"].forEach((selector) => {
+  ["#bgIntensity", "#bgBlur", "#bgDim", "#bgPanelOpacity", "#bgEditorOpacity"].forEach((selector) => {
     document.querySelector(selector)?.addEventListener("input", () => {
       applyWindowBackgroundConfig(readWindowBackgroundConfigFromControls(), true);
     });
@@ -5322,6 +5404,7 @@ async function bootWorkspace() {
   renderQA();
   renderHits();
   initSplitter();
+  initSegmentScrollLoader();
   loadBuildInfo();
   resetHeaderPlaceholder();
   scheduleStatusSync(900);

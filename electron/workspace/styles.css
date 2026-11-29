@@ -1509,3 +1509,14 @@ body.dark .concordance-detail, body.theme-graphite .concordance-detail { backgro
 body.dark .concordance-result.active, body.theme-graphite .concordance-result.active { background: rgba(143,212,192,.12); border-color: rgba(143,212,192,.33); box-shadow: inset 0 1px 0 rgba(255,255,255,.06); }
 body.dark .cd-copy, body.theme-graphite .cd-copy { background: rgba(255,255,255,.045); border-color: rgba(255,255,255,.12); box-shadow: inset 0 1px 0 rgba(255,255,255,.06); }
 body.dark .cd-kind, body.theme-graphite .cd-kind { background: rgba(255,255,255,.06); }
+
+.term-foot { display: flex; justify-content: center; align-items: center; }
+.term-foot #termSubmit { min-width: 148px; }
+
+
+/* Retained dual-pane selection: the native selection can only live in one
+   contenteditable, so the other pane's last range is painted via CSS Highlights. */
+::highlight(serapi-source-memory) { background-color: rgba(31, 111, 92, .20); color: inherit; }
+::highlight(serapi-target-memory) { background-color: rgba(180, 83, 9, .18); color: inherit; }
+body.dark ::highlight(serapi-source-memory) { background-color: rgba(143, 212, 192, .20); }
+body.dark ::highlight(serapi-target-memory) { background-color: rgba(224, 161, 121, .20); }

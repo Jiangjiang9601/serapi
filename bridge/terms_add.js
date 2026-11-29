@@ -24,9 +24,6 @@
         return value.Entry;
       });
     }
-    window.__md.api.termContextReq = function (req) {
-      return newTermsApi().termContext(req);
-    }
     function termAddReq(req, params) {
       params = params || {};
       var source = String(params.source || '').trim();

@@ -319,3 +319,11 @@ memoQ WebTrans 新版术语 API 的 DELETE 端点返回 HTTP 405；Serapi UI 已
 - `loadSegmentDetail` 改为先 `readSegment(rowId)` 并校验 no/key，再决定是否 `activateRow`；
 - 目标是普通点选/自动跳转不激活 Engine 行，避免已确认行被 memoQ 标成 edited；
 - 待真实已确认下一行复测。
+
+
+### 2026-11-29 E59–E62 交互验证（隔离窗口/合成数据）
+
+- 背景范围：强度 max100、编辑器不透明度 max100；`--panel-alpha/--editor-alpha` 实际变为 0.2；
+- 分割条：pointerdown/move/up 后 split 40→58，handle 可见且重算；
+- 双选区：CSS Highlights supported，source/target 两个 range 同时保留；
+- 术语库 `newTermApi` 覆盖已删除；段列表上下滚动加载与真机术语库待真实文档验证。
