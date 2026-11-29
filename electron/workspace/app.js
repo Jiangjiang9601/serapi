@@ -9,6 +9,8 @@ let hitsLoading = false;
 let hitsLoadingKey = '';
 const hitsCache = new Map();
 const HITS_CACHE_LIMIT = 24;
+const HITS_CACHE_TTL_MS = 60000;
+const HITS_REVALIDATE_AFTER_MS = 5000;
 let termHighlightTimer = null;
 let projectInfo = {};
 let workspaceSource = "empty";
@@ -2103,33 +2105,49 @@ function buildAutoreplaceHit(seg, hitList) {
   return null;
 }
 
-async function loadHitsForSegment(seg, index) {
+async function loadHitsForSegment(seg, index, options) {
   if (workspaceSource !== "engine-listRows") return;
   const host = window.serapiHost;
   if (!host || !host.invokeEngineApi || !host.sidecar) return;
+  const background = !!(options && options.background);
   const cacheKey = String(seg.key || seg.no) + ":" + String(seg.src || "").length;
   const cached = hitsCache.get(cacheKey);
-  if (cached && Date.now() - cached.at < 60000) {
+  if (cached && Date.now() - cached.at < HITS_CACHE_TTL_MS && !background) {
     hits = cached.hits;
     hitsLoading = false;
     if (hitsLoadingKey === cacheKey) hitsLoadingKey = "";
     state.selectedHit = 0;
     renderHits();
     scheduleTermHighlights();
+    // Show cached TM/TB immediately, then quietly revalidate so a teammate's
+    // term/TM update is picked up without blocking the translator.
+    if (!cached.refreshing && Date.now() - cached.at > HITS_REVALIDATE_AFTER_MS) {
+      cached.refreshing = true;
+      setTimeout(() => {
+        if (segments[index] === seg && state.current === index) {
+          loadHitsForSegment(seg, index, { background: true }).catch(() => {});
+        } else {
+          const entry = hitsCache.get(cacheKey);
+          if (entry) entry.refreshing = false;
+        }
+      }, 1200);
+    }
     return;
   }
   if (hitsLoadingKey === cacheKey) return;
   const seq = ++hitsLoadSeq;
   hitsLoadingKey = cacheKey;
-  hits = [];
-  hitsLoading = true;
-  state.selectedHit = 0;
-  renderHits();
+  if (!background) {
+    hits = [];
+    hitsLoading = true;
+    state.selectedHit = 0;
+    renderHits();
+  }
   try {
     // memoQ's new hits endpoint is bound to the active editor row. Selecting a
     // row only in the workspace is not enough; activate it in memoQ first.
     await host.invokeEngineApi("activateRow", [seg.no]).catch(() => {});
-    await new Promise((resolve) => setTimeout(resolve, 120));
+    await new Promise((resolve) => setTimeout(resolve, 40));
     const started = await host.invokeEngineApi("tmHitsReq", [seg.no]);
     if (!started || !started.ok) return;
     let raw = null;
@@ -2141,8 +2159,8 @@ async function loadHitsForSegment(seg, index) {
         const retried = await host.invokeEngineApi("tmHitsReq", [seg.no]);
         if (!retried || !retried.ok) return;
       }
-      for (let attempt = 0; attempt < 20; attempt += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 180));
+      for (let attempt = 0; attempt < 24; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, attempt < 3 ? 80 : 180));
         const polled = await host.invokeEngineApi("tmHitsPoll", []);
         if (!polled || !polled.ok || !polled.value) continue;
         const candidate = polled.value;
@@ -2155,20 +2173,30 @@ async function loadHitsForSegment(seg, index) {
     const normalized = await host.sidecar.call("workspace.normalize_hits", { raw });
     if (!normalized || !normalized.ok || !normalized.result || !normalized.result.ok) return;
     if (seq !== hitsLoadSeq || segments[index] !== seg || state.current !== index) return;
-    hits = normalized.result.hits || [];
-    const arHit = buildAutoreplaceHit(seg, hits);
-    if (arHit) hits = [arHit, ...hits];
+    const nextHits = normalized.result.hits || [];
+    const arHit = buildAutoreplaceHit(seg, nextHits);
+    if (arHit) nextHits.unshift(arHit);
     while (hitsCache.size >= HITS_CACHE_LIMIT) hitsCache.delete(hitsCache.keys().next().value);
-    hitsCache.set(cacheKey, { hits, at: Date.now() });
-    state.selectedHit = 0;
-    renderHits();
-    scheduleTermHighlights();
+    hitsCache.set(cacheKey, { hits: nextHits, at: Date.now(), refreshing: false });
+    if (!background) {
+      hits = nextHits;
+      state.selectedHit = 0;
+      renderHits();
+      scheduleTermHighlights();
+    } else if (segments[index] === seg && state.current === index) {
+      hits = nextHits;
+      state.selectedHit = 0;
+      renderHits();
+      scheduleTermHighlights();
+    }
   } catch (_) {
+    const entry = hitsCache.get(cacheKey);
+    if (entry) entry.refreshing = false;
   } finally {
     if (hitsLoadingKey === cacheKey) hitsLoadingKey = "";
     if (seq === hitsLoadSeq) {
       hitsLoading = false;
-      if (segments[index] === seg && state.current === index) renderHits();
+      if (!background && segments[index] === seg && state.current === index) renderHits();
     }
   }
 }
@@ -3379,6 +3407,9 @@ async function loadSegmentDetail(index) {
     const restoredDraft = restoreDraft(seg);
     seg._hasTags = Array.isArray(raw.value.tokens) && raw.value.tokens.some((t) => t && t.t === "tag");
     if (segments[state.current] !== seg) return;
+    // Start the slow TM/TB request alongside segmentInfo/QA instead of after
+    // all detail work finishes. The hits pane owns its own loading state.
+    loadHitsForSegment(seg, index).catch(() => {});
     try {
       const info = await host.invokeEngineApi("segmentInfo", [seg.no]);
       if (info && info.ok && info.value && info.value.ok) {
