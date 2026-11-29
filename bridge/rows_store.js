@@ -62,7 +62,12 @@
         var label = typeof display === 'object'
           ? String(display.text == null ? '' : display.text)
           : String(display == null ? '' : display);
-        if (name === 'mq:ch' || label.toLowerCase() === 'br') continue;
+        if (name === 'mq:ch' || label.toLowerCase() === 'br') {
+          // Keep newline tags in the run stream so the editor can show source
+          // and target line structure instead of silently dropping them.
+          out.push({ t: 'newline' });
+          continue;
+        }
         out.push({ t: 'tag', name: name, label: label || name });
       } else {
         buf += symbolText(sym.value);

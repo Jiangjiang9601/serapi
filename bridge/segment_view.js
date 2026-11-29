@@ -103,6 +103,15 @@
     function newTokenSymbols(tokens, newlineSymbol, sourceTags) {
       var out = [];
       var sourceUsed = {};
+      var newlineSymbols = [];
+      for (var ni = 0; ni < (sourceTags || []).length; ni++) {
+        var ns = sourceTags[ni] || {};
+        if (String(ns.name || '') === 'mq:ch' ||
+            String((ns.display && ns.display.text) || '') === 'br') {
+          newlineSymbols.push(JSON.parse(JSON.stringify(ns)));
+        }
+      }
+      var newlineCursor = 0;
       function sourceTagFor(name) {
         for (var si = 0; si < (sourceTags || []).length; si++) {
           if (sourceUsed[si]) continue;
@@ -123,10 +132,12 @@
             out.push({ type: 1, value: chars[c].codePointAt(0) });
           }
         } else if (tk.t === 'newline') {
-          // 换行 tag 的 name/attributes 必须与原文 tag 值一致；数字编号由 memoQ
-          // 按段分配，不强行写死。没有源 tag 时才用默认 mq:ch。
-          if (newlineSymbol && typeof newlineSymbol === 'object') {
-            out.push(JSON.parse(JSON.stringify(newlineSymbol)));
+          // 按顺序复用原文的换行 symbol，而不是把第一个 symbol 重复用于
+          // 所有换行；否则 memoQ 会把重复编号的 tag 当成异常并在末尾补 tag。
+          var orderedNewline = newlineSymbols[newlineCursor] || newlineSymbol;
+          newlineCursor += 1;
+          if (orderedNewline && typeof orderedNewline === 'object') {
+            out.push(JSON.parse(JSON.stringify(orderedNewline)));
           } else {
             out.push({ type: 2, tagType: 2, inlineTagType: 2, name: 'mq:ch',
                        display: { isSpecial: true, text: 'br' },

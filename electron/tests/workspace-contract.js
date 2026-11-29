@@ -80,6 +80,12 @@ assert.ok(html.includes('hitOrder') && app.includes('hit_order'), 'TM/TB order i
 assert.ok(app.includes('updateEditorLimitHint') && app.includes('over-limit'), 'over-limit lines get inline feedback');
 assert.ok(app.includes('paneSelectionMemory') && app.includes('selectionchange'), 'Ctrl+E remembers selections from both panes');
 assert.ok(app.includes('function insertTargetLineBreak') && app.includes('lineRuns.splice') && app.includes('focusTargetLine'), 'Enter splits a target line into a new editor row');
+assert.ok(app.includes('function mergeTargetLineIntoPrevious') && app.includes('event.key !== "Backspace"'), 'Backspace at a line start merges into the previous line');
+assert.ok(app.includes('const rows = Array.from(document.querySelectorAll("#codePane .code-row"))') && app.includes('moveTargetCaret'), 'Arrow keys move between paired code rows');
+assert.ok(app.includes('concordanceHighlightHtml') && app.includes('ci-hit') && app.includes('ci-author'), 'concordance highlights the query and shows the TM author');
+assert.ok(app.includes('concordanceTokenHtml') && app.includes('renderTagPill(run, tagRuleFor(run.token))'), 'concordance tags reuse the editor tag rendering');
+assert.ok(app.includes('openAssetCapture();') && !app.includes('else lookupCurrentWord();'), 'Ctrl+D captures a personal asset instead of dictionary lookup');
+assert.ok(app.includes('loadAllFilteredRows') && app.includes('"startRows"'), 'filtered results can load beyond the first 100 rows');
 assert.ok(app.includes('段号超出范围') && app.includes('withTimeout') && app.includes('jumpBusy'), 'jump validates range, times out and cannot re-enter');
 assert.ok(allowJson.includes('jumpToRow'), 'jumpToRow is allowed by the Engine API allowlist');
 assert.ok(app.includes('invokeEngineApi("activateRow", [seg.no])') && app.includes('jumpToRow'), 'loadSegmentDetail activates the Engine row before reading');

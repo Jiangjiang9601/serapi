@@ -285,3 +285,12 @@ memoQ WebTrans 新版术语 API 的 DELETE 端点返回 HTTP 405；Serapi UI 已
 - 合成段 target=`ABCDEF`，在光标 3 处按 Enter；
 - 结果：`rows=2`，行号 `01/02`，target 行内容 `ABC` / `DEF`，`tgtLines=["ABC","DEF"]`，`tgtRuns` 两行；光标进入 `data-line=1`（02 行）；
 - 未出现 01 行内 `<br>`，无多余空行。
+
+
+### 2026-11-29 E55 编辑行/换行 Tag/词典/检索/过滤（离线/合成）
+
+- Enter 拆分：target `ABCDEF` 光标 3 -> 两行 `ABC` / `DEF`，行号 01/02，`tgtLines` 两行，光标 02；
+- 上键从 02 到 01 成功；02 行首 Backspace 后合并为 `ABCDEF`，行数回到 1；
+- 新语词检索渲染：触发词 `<mark>` 2 处、Tag pill 1 个、作者 `Alice` 显示；Ctrl+D 打开个人资产浮层；
+- 新换行守卫：`rows_store.entry` 保留 `{t:newline}`；sidecar normalize 保留 newline run 且不把 mq:ch 当普通 Tag；
+- 语词检索宽面板方案已生成预览，待确认后实现；过滤全量加载和 10 个换行 Tag 写入仍需真实长文档验证。

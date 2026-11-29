@@ -264,7 +264,9 @@ def _workspace_normalize(params):
             for run in raw_runs or []:
                 if not isinstance(run, dict):
                     continue
-                if run.get("t") == "text":
+                if run.get("t") == "newline":
+                    runs_out.append({"t": "newline"})
+                elif run.get("t") == "text":
                     value = str(run.get("v") or "")
                     if value:
                         runs_out.append({"t": "text", "v": value})

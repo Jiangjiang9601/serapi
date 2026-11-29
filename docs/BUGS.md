@@ -151,3 +151,10 @@
 | TM/TB 显示顺序不可选 | 前端固定原始顺序 | `hit_order` uiConfig + 设置分段控件；SMOKE E53 |
 
 | 编辑框 Enter 只在 01 行内换行，内容不进入 02 行 | 编辑模型错误：Enter 只插入 `<br>`，未拆成新的 target line/row | `insertTargetLineBreak` 按 caret 拆行并同步 `tgtLines/tgtRuns`；`workspace-contract` 守卫；SMOKE E54 |
+
+| 上下键不能切行 | `moveTargetCaret` 仍在同一 `.code-row` 内找多个 `.target-text`，但实际一行一个 target cell | 改为在相邻 `.code-row` 间移动；SMOKE E55 |
+| 行首退格不能删除换行并合并 | 缺少行首 Backspace 处理 | `mergeTargetLineIntoPrevious`；SMOKE E55 |
+| 原文换行 Tag 在编辑器中被丢弃，写回/确认后末尾多 Tag | `rows_store.sourceRuns` 和 sidecar `tag_views` 丢弃 mq:ch，编辑模型不知道原文行结构；写回重复使用首个 newline symbol | 保留 `{t:newline}` run + 写回按顺序消费原文 newline symbols；`test_newline_runs.js`/`test_newline_tags.py`；SMOKE E55 |
+| Ctrl+D 被词典占用 | 词典快捷键和资产捕获混用 | 选中自动查词，Ctrl+D 仅打开个人资产；SMOKE E55 |
+| 语词检索不显示触发词/作者，Tag 样式不一致 | 结果渲染只做纯文本转义 | 高亮 `.ci-hit`、复用 `renderTagPill`、显示 `item.user`；SMOKE E55 |
+| 过滤结果只有前 100 行 | 过滤后仍只读取首个缓存窗 | `startRows` allowlist + `loadAllFilteredRows` 自动加载全部命中行；SMOKE E55（待真机验证） |

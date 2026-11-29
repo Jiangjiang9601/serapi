@@ -2717,6 +2717,7 @@ async function runConcordance() {
   const status = document.querySelector("#concordanceStatus");
   const text = String(input && input.value || "").trim();
   if (!text) { if (input) input.focus(); return; }
+  concordanceState.query = text;
   if (!host || !host.invokeEngineApi) { if (status) status.textContent = "Engine 未就绪"; return; }
   const req = ++concordanceState.req;
   concordanceState.items = [];
@@ -2747,6 +2748,42 @@ function selectConcordance(index) {
   });
 }
 
+function concordanceHighlightHtml(text, query) {
+  const raw = String(text == null ? "" : text);
+  const needle = String(query || "");
+  if (!needle) return esc(raw);
+  const lower = raw.toLowerCase();
+  const target = needle.toLowerCase();
+  let out = "";
+  let from = 0;
+  let at = lower.indexOf(target, from);
+  while (at >= 0) {
+    out += esc(raw.slice(from, at));
+    out += `<mark class="ci-hit">${esc(raw.slice(at, at + needle.length))}</mark>`;
+    from = at + needle.length;
+    at = lower.indexOf(target, from);
+  }
+  return out + esc(raw.slice(from));
+}
+
+function concordanceTokenHtml(tokens, query) {
+  if (!Array.isArray(tokens) || !tokens.length) return "";
+  let out = "";
+  for (const tk of tokens) {
+    if (!tk || tk.t === "newline") continue;
+    if (tk.t === "text") { out += concordanceHighlightHtml(tk.v || "", query); continue; }
+    if (tk.t !== "tag") continue;
+    const run = {
+      t: "tag",
+      name: String(tk.name || (tk.attrs && tk.attrs.name) || ""),
+      label: String((tk.display && tk.display.text) || tk.display || tk.name || ""),
+      token: Object.assign({ t: "tag" }, tk, { t: "tag" }),
+    };
+    out += renderTagPill(run, tagRuleFor(run.token));
+  }
+  return out;
+}
+
 function renderConcordanceResults(data) {
   clearTimeout(concordanceState.timer);
   const list = document.querySelector("#concordanceList");
@@ -2754,23 +2791,31 @@ function renderConcordanceResults(data) {
   const items = Array.isArray(data && data.items) ? data.items : [];
   concordanceState.items = items;
   concordanceState.selected = 0;
-  if (!list) return;
+  if (typeof data.text === "string" && data.text.trim()) concordanceState.query = data.text.trim();
   if (status) status.textContent = `共 ${Number(data && data.total || items.length)} 条语词检索结果`;
+  if (!list) return;
   if (!items.length) {
     list.innerHTML = '<div class="rail-empty">没有匹配的翻译记忆片段</div>';
     return;
   }
-  list.innerHTML = items.map((item, i) => `<div class="concordance-item${i === 0 ? " selected" : ""}" data-index="${i}" role="option" tabindex="0">
-    <div class="ci-src">${esc(item.src || "")}</div>
-    <div class="ci-tgt">${esc(item.tgt || "")}</div>
-    <div class="ci-meta"><span>${esc(item.res || item.doc || "TM")}</span><span>${esc(item.time || "")}</span><span>${esc(item.project || "")}</span></div>
-  </div>`).join("");
+  const query = concordanceState.query || "";
+  list.innerHTML = items.map((item, i) => {
+    const src = concordanceTokenHtml(item.srcTokens, query)
+      || concordanceHighlightHtml(item.src || "", query);
+    const tgt = concordanceTokenHtml(item.tgtTokens, query)
+      || concordanceHighlightHtml(item.tgt || "", query);
+    const author = String(item.user || "").trim() || "未知作者";
+    return `<div class="concordance-item${i === 0 ? " selected" : ""}" data-index="${i}" role="option" tabindex="0">
+      <div class="ci-source-row"><span class="ci-side">原文</span><div class="ci-src">${src}</div></div>
+      <div class="ci-target-row"><span class="ci-side">译文</span><div class="ci-tgt">${tgt}</div></div>
+      <div class="ci-meta"><span class="ci-author" title="TM 记录作者">${esc(author)}</span><span>${esc(item.time || "")}</span><span>${esc(item.project || "")}</span></div>
+    </div>`;
+  }).join("");
   list.querySelectorAll(".concordance-item").forEach((el) => {
     el.addEventListener("click", () => selectConcordance(Number(el.dataset.index)));
     el.addEventListener("dblclick", () => { selectConcordance(Number(el.dataset.index)); insertConcordance(false); });
   });
 }
-
 function concordanceFragment() {
   const sel = window.getSelection();
   if (!sel || sel.isCollapsed) return "";
@@ -3818,6 +3863,23 @@ async function refreshAfterNativeFilter() {
 // filterReq/clearFilterReq are asynchronous and return {pending:true} before
 // memoQ's grid has settled. Poll listRows until the native filtered flag flips,
 // then refresh the workspace, instead of racing a fixed timer.
+async function loadAllFilteredRows() {
+  const host = window.serapiHost;
+  if (!host || !host.invokeEngineApi) return 0;
+  const target = Number(documentRowTotal) || 0;
+  if (!target) return segments.length;
+  let guard = 0;
+  while (segments.length < target && guard < 80) {
+    guard += 1;
+    const before = segments.length;
+    const next = await host.invokeEngineApi("startRows", [100]).catch(() => null);
+    if (!next || !next.ok) break;
+    await refreshWorkspaceFromEngine(true);
+    if (segments.length <= before) break;
+  }
+  return segments.length;
+}
+
 async function waitNativeFilterState(expectFiltered, seq) {
   const host = window.serapiHost;
   if (!host || !host.invokeEngineApi) return false;
@@ -3837,6 +3899,7 @@ async function waitNativeFilterState(expectFiltered, seq) {
         }
         await refreshWorkspaceFromEngine();
         if (expectFiltered) {
+          await loadAllFilteredRows();
           const refreshed = await host.invokeEngineApi("listRows", []);
           const rv = (refreshed && refreshed.value) || {};
           const finalTotal = Number(rv.total);
@@ -4370,18 +4433,61 @@ function moveTargetCaret(delta) {
   const active = targetElementOf(document.activeElement) || targetElementOf((window.getSelection() && window.getSelection().anchorNode));
   if (!active) return false;
   const row = active.closest(".code-row");
-  const lines = row ? Array.from(row.querySelectorAll(".target-text")) : [];
-  const index = lines.indexOf(active);
-  const offset = caretTextOffset(active);
-  const nextIndex = index + delta;
-  if (nextIndex >= 0 && nextIndex < lines.length) {
-    placeCaretInTarget(lines[nextIndex], offset);
-    return true;
-  }
-  // Only move between lines inside the current editor row. Never switch
-  // segments from arrow keys; segment changes remain explicit (click/list).
-  return false;
+  if (!row) return false;
+  // Paired layout: one .target-text per .code-row. Arrow keys move between
+  // adjacent visual lines/rows, not inside a single contenteditable cell.
+  const rows = Array.from(document.querySelectorAll("#codePane .code-row"));
+  const index = rows.indexOf(row);
+  const next = rows[index + delta];
+  if (!next) return false;
+  const target = next.querySelector(".target-text");
+  if (!target) return false;
+  placeCaretInTarget(target, caretTextOffset(active));
+  return true;
 }
+
+function mergeTargetLineIntoPrevious(target) {
+  const seg = segments[state.current];
+  const row = target && target.closest("#codePane .code-row");
+  const rowIndex = row ? Number(row.dataset.line) : -1;
+  if (!seg || rowIndex <= 0) return false;
+  let lineRuns = runsFor(seg, "tgt");
+  if (!Array.isArray(lineRuns) || !lineRuns.length) lineRuns = [[]];
+  lineRuns = lineRuns.slice();
+  let textLines = Array.isArray(seg.tgtLines) ? seg.tgtLines.slice() : [];
+  while (lineRuns.length <= rowIndex) lineRuns.push([]);
+  while (textLines.length <= rowIndex) textLines.push("");
+  const prevText = String(textLines[rowIndex - 1] || "");
+  const mergedRuns = (lineRuns[rowIndex - 1] || []).concat(lineRuns[rowIndex] || []);
+  const mergedText = prevText + String(textLines[rowIndex] || "");
+  lineRuns.splice(rowIndex - 1, 2, mergedRuns);
+  textLines.splice(rowIndex - 1, 2, mergedText);
+  seg.tgtRuns = lineRuns;
+  seg.tgtLines = textLines;
+  seg.tgt = textLines.join(" ");
+  seg._dirty = true;
+  state.currentLine = rowIndex - 1;
+  renderEditor(seg);
+  renderSegmentList();
+  saveDraftSoon(seg);
+  $("#statusNote").textContent = `第 ${seg.no} 段 · 已删除第 ${rowIndex + 1} 行换行`;
+  requestAnimationFrame(() => focusTargetLine(rowIndex - 1, false));
+  return true;
+}
+
+document.addEventListener("keydown", (event) => {
+  if (event.defaultPrevented || event.isComposing) return;
+  if (event.key !== "Backspace") return;
+  const target = targetElementOf(event.target);
+  if (!target) return;
+  const sel = window.getSelection && window.getSelection();
+  if (!sel || !sel.rangeCount || !sel.isCollapsed) return;
+  if (caretTextOffset(target) !== 0) return;
+  const row = target.closest("#codePane .code-row");
+  if (!row || Number(row.dataset.line) <= 0) return;
+  event.preventDefault();
+  mergeTargetLineIntoPrevious(target);
+}, true);
 
 document.addEventListener("keydown", (event) => {
   if (event.defaultPrevented || event.isComposing) return;
@@ -5042,8 +5148,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key.toLowerCase() === "d") {
     e.preventDefault();
-    if (e.shiftKey) openAssetCapture();
-    else lookupCurrentWord();
+    openAssetCapture();
     return;
   }
   if (e.key.toLowerCase() === "g") {
