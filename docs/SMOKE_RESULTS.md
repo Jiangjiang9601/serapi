@@ -186,5 +186,5 @@
 - sidecar：PyInstaller 重建通过；dictionary/version/ping 正常。
 - 打包：`npm run dist` 生成 `electron/dist/Serapi 2.0.0.exe`（126,028,157 bytes，SHA256 `2DDB6...A848`）。
 - 源实例：段列表、Tag 渲染、Tag 编辑器、叠加筛选、主题/配色、QA 行限、TM/TB 缓存、Enter 写回、确认/拒绝恢复均做过真机检查。
-- 打包实例：已启动并验证工作区静态 UI/背景/筛选控件存在；登录态因服务端会话失效停在登录页，**打包版完整登录冒烟待一次人工登录后补跑**。
+- 打包实例：人工登录后重新打开测试文档，工作区 5 段、第 4 段 2 个 Tag、TM/TB 3 条命中、Tag 条件叠加筛选返回 1 段；主题/背景/筛选控件通过。
 - 未覆盖：TB 条目删除（API 405）、memoQ N1–N29 全量脚本、真实 SSO。
