@@ -2776,33 +2776,7 @@ async function saveCurrentSegment(confirm) {
       toast((decision && (decision.reason || decision.error)) || "写入被策略阻止");
       return;
     }
-    const activateForWrite = async () => {
-      // The virtual grid may need a moment to mount the row. readSegment retries
-      // the pending focus; poll until the active view reports this row.
-      const deadline = Date.now() + 7000;
-      while (Date.now() < deadline) {
-        try {
-          await host.invokeEngineApi("activateRow", [seg.no]);
-          await new Promise((resolve) => setTimeout(resolve, 80));
-          const probe = await host.invokeEngineApi("readSegment", [seg.key]);
-          const row = probe && probe.ok && probe.value;
-          if (row && (Number(row.rowNo) === Number(seg.no)
-            || String(row.rowId) === String(seg.key))) return true;
-        } catch (_) {}
-        await new Promise((resolve) => setTimeout(resolve, 220));
-      }
-      return false;
-    };
-    const rowReady = await activateForWrite();
-    let write = await host.invokeEngineApi("writeSegment", [tokens, seg.key]);
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const err = write && write.value && write.value.err || write && write.error || "";
-      if (write && write.ok && write.value && write.value.ok) break;
-      if (!String(err).includes("不一致")) break;
-      if (!rowReady && attempt === 0) await activateForWrite();
-      await new Promise((resolve) => setTimeout(resolve, 180));
-      write = await host.invokeEngineApi("writeSegment", [tokens, seg.key]);
-    }
+    const write = await host.invokeEngineApi("writeSegment", [tokens, seg.key]);
     if (!write || !write.ok || !write.value || !write.value.ok) {
       toast("写回失败：" + ((write && (write.value && write.value.err || write.error)) || "unknown"));
       return;

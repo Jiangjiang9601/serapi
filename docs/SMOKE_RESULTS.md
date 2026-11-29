@@ -354,3 +354,10 @@ memoQ WebTrans 新版术语 API 的 DELETE 端点返回 HTTP 405；Serapi UI 已
 - 段列表分页改为 200，新增 420ms 加载冷却；
 - 写回激活改为 `activateRow + readSegment` 轮询，直到 rowNo/rowId 匹配；
 - 真机滚动连续性和写回待复测。
+
+
+### 2026-11-29 E68 直接 rowId 写回
+
+- 目标 view 缺失/不一致时改为按缓存 rowId 直接 PUT；
+- confirm 在 Engine 行未渲染时按缓存 rowId 兜底；
+- 离线单测 `test_direct_write.js` 验证不依赖 view 的 PUT；真实长文档写回待登录环境复测。

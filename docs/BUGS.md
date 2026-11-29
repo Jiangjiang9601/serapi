@@ -180,3 +180,5 @@
 
 | 滚动加载后写回仍报“写入行与当前活动行不一致” | 仅 activate + 短重试不够；虚拟网格可能尚未挂载目标 view | 写回前轮询 `activateRow` + `readSegment` 直到 rowNo/rowId 匹配（上限 7s），再写；SMOKE E65 |
 | 段列表一次加载 100+100 导致滚动条跳动 | 滚动事件在一次页面加载后又触发第二页 | 每页改为 200 行，加载后 420ms 冷却，保持滚动位置；SMOKE E67 |
+
+| 滚动加载后始终无法写回（即使轮询激活） | 目标行在 Engine 虚拟网格中始终没有挂载 view；仅靠 activate/read 轮询无法保证挂载 | 目标 view 缺失/不一致时，用 rows 缓存中的 rowId 走 `/rows/<id>` 直接 PUT；confirm 也按缓存 rowId 兜底；`test_direct_write.js` 守卫；SMOKE E68 |

@@ -25,9 +25,76 @@
       var kind = deps.detect();
       try {
         if (kind === 'new') {
-          var view = (rowId !== undefined && rowId !== null && deps.findViewByRow(rowId))
+          var requestedRid = (rowId !== undefined && rowId !== null) ? String(rowId) : null;
+          var cached = null;
+          try {
+            var stCache = deps.rowsState();
+            for (var ck in stCache.rows) {
+              if (Object.prototype.hasOwnProperty.call(stCache.rows, ck)
+                  && String(stCache.rows[ck].rowId) === requestedRid) {
+                cached = stCache.rows[ck];
+                break;
+              }
+            }
+          } catch (eCache) {}
+          function directWrite() {
+            if (!cached) return null;
+            if (cached.locked) return { ok: false, err: '该段已锁定' };
+            var flagsView = deps.activeView() || deps.anyView();
+            var flags = flagsView ? deps.editFlags(flagsView) : {};
+            if (flags.tracking) {
+              return { ok: false, err: '文档已开启跟踪修改，禁止整段写回（会制造假修订）' };
+            }
+            if (flags.readOnly) {
+              return { ok: false, err: '当前文档为只读，禁止写回' };
+            }
+            var srcTags = cached.srcTags || [];
+            var nl = null;
+            for (var ni = 0; ni < srcTags.length; ni++) {
+              var ns = srcTags[ni] || {};
+              if (String(ns.name || '') === 'mq:ch'
+                  || String((ns.display && ns.display.text) || '') === 'br') {
+                nl = JSON.parse(JSON.stringify(ns));
+                break;
+              }
+            }
+            var writtenRow = deps.putRow(requestedRid, {
+              side: 'target',
+              symbols: deps.tokenSymbols(tokens || [], nl, srcTags),
+            });
+            var st = (writtenRow && writtenRow.meta && writtenRow.meta.status)
+              ? String(writtenRow.meta.status) : '';
+            var rowNo = cached.rowNo;
+            var mapped = '';
+            try { mapped = deps.rowStatus({ status: st }, true); } catch (eMap) {}
+            var fullTgt = deps.symbolsText(writtenRow.target || {});
+            try {
+              var rows = deps.rowsState().rows;
+              var cur = rows && rows[rowNo];
+              if (cur) {
+                cur.tgt = fullTgt;
+                if (writtenRow.source) cur.src = deps.symbolsPlain(writtenRow.source);
+                if (writtenRow.meta && writtenRow.meta.matchRate != null) {
+                  cur.tmRate = Number(writtenRow.meta.matchRate) || 0;
+                }
+                if (mapped) cur.status = mapped;
+              }
+            } catch (ePatch) {}
+            try {
+              deps.push('row-write-result', {
+                ok: true, rowNo: rowNo, rowId: requestedRid, status: st,
+                mappedStatus: mapped, tgt: fullTgt.slice(0, 60), tgtFull: fullTgt,
+                direct: true,
+              });
+            } catch (ePush) {}
+            return { ok: true, status: st, rowNo: rowNo, rowId: requestedRid, direct: true };
+          }
+          var view = (requestedRid && deps.findViewByRow(requestedRid))
             || deps.activeView() || deps.anyView();
-          if (!view) return { ok: false, err: '新版编辑器 view 未找到' };
+          if (!view) {
+            var direct = directWrite();
+            return direct || { ok: false, err: '新版编辑器 view 未找到' };
+          }
           if (view.state.doc.attrs.locked) return { ok: false, err: '该段已锁定' };
           var editFlags = deps.editFlags(view);
           if (editFlags.tracking) {
@@ -38,10 +105,12 @@
           }
           var rid = view.state.doc.attrs.rowId;
           if (rid === undefined || rid === null) {
-            return { ok: false, err: '新版行 ID 未找到' };
+            var directNoView = directWrite();
+            return directNoView || { ok: false, err: '新版行 ID 未找到' };
           }
-          if (rowId !== undefined && rowId !== null && String(rowId) !== String(rid)) {
-            return { ok: false, err: '写入行与当前活动行不一致，已拒绝' };
+          if (requestedRid && String(requestedRid) !== String(rid)) {
+            var directMismatch = directWrite();
+            return directMismatch || { ok: false, err: '写入行与当前活动行不一致，已拒绝' };
           }
           var written = deps.writeView(view, tokens || []);
           if (!written || !written.ok) return written;

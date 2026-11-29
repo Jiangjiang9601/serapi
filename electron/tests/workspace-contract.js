@@ -150,3 +150,5 @@ assert.ok(app.includes('function runUpdateCheck('), 'workspace update check wire
 assert.ok(app.includes('function engineAutoCloseEnabled('), 'engine auto-close setting wired');
 
 console.log('WORKSPACE_CONTRACT: PASS');
+
+assert.ok(fs.readFileSync(path.join(root, '..', 'bridge', 'segment_api.js'), 'utf8').includes('directWrite') && fs.readFileSync(path.join(root, '..', 'bridge', 'segment_api.js'), 'utf8').includes('direct: true'), 'direct row PUT fallback exists');

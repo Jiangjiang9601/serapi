@@ -10,6 +10,14 @@
       if (!isFinite(target) || target < 1) return { ok: false, err: '行号无效' };
       var rowId = deps.rowIdWrite(target);
       if (rowId === null) {
+        try {
+          var cached = deps.rowsState().rows[target];
+          if (cached && cached.rowId !== undefined && cached.rowId !== null) {
+            rowId = String(cached.rowId);
+          }
+        } catch (eCached) {}
+      }
+      if (rowId === null) {
         return { ok: false, err: '目标行未渲染，缺少 rowId，已拒绝按行号写入' };
       }
       var headers = deps.headers();
