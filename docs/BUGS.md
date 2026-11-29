@@ -170,3 +170,7 @@
 | 跳行后段列表滚动到底不加载 | 段列表没有滚动加载监听，只有过滤专用 `startRows` | 新增 `prevRows` allowlist/API 与上下滚动加载，保持滚动位置；SMOKE E60 |
 | 原文/译文不能同时保留选中 | 原生 selection 只能存在一个 contenteditable | 使用 CSS Custom Highlight 保留另一侧 range，Ctrl+E 仍同时读取两侧记忆；SMOKE E61 |
 | 背景面板不透明度范围太窄 | 设置只允许 55–100，编辑器不透明度固定由面板推导 | 面板/编辑器各 20–100，强度/模糊/暗化范围扩大；SMOKE E62 |
+
+| 升级后背景图案/透明度设置丢失 | 背景图片和配置只存在 renderer 的 localStorage，升级/存储清理后直接丢失 | 图片与配置写入稳定 userData 的 `background-image`/`background-meta.json`；首次启动迁移 localStorage 与旧 `bg.png/bg.jpg`；SMOKE E63 |
+
+| 最新源码仍无法滚动加载/拖分割条 | `bootWorkspace` 在无段时提前 return，跳过了 `initSplitter` 与 `initSegmentScrollLoader` 的绑定；之后 Engine 行加载出来也没有监听 | 两个 listener 在 `loadWorkspaceSnapshot` 前绑定；SMOKE E64 |

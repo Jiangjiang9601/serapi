@@ -1573,6 +1573,65 @@ async function checkForUpdates(showDialog) {
 }
 
 ipcMain.handle('host:check-update', () => checkForUpdates(false));
+const BACKGROUND_IMAGE_PATH = path.join(USER_DATA_DIR, 'background-image');
+const BACKGROUND_META_PATH = path.join(USER_DATA_DIR, 'background-meta.json');
+
+function readPersistedBackground() {
+  try {
+    if (!fs.existsSync(BACKGROUND_IMAGE_PATH)) {
+      // Older builds stored the image as bg.png/bg.jpg in the same user-data
+      // dir. Import it once so upgrades from those builds keep their background.
+      for (const [name, mime] of [['bg.png', 'image/png'], ['bg.jpg', 'image/jpeg'], ['bg.jpeg', 'image/jpeg']]) {
+        const legacy = path.join(USER_DATA_DIR, name);
+        if (fs.existsSync(legacy) && fs.statSync(legacy).isFile()) {
+          return { ok: true, dataUrl: `data:${mime};base64,${fs.readFileSync(legacy).toString('base64')}`, config: {} };
+        }
+      }
+      return { ok: true, dataUrl: '', config: {} };
+    }
+    const meta = JSON.parse(fs.readFileSync(BACKGROUND_META_PATH, 'utf8') || '{}');
+    const image = fs.readFileSync(BACKGROUND_IMAGE_PATH);
+    const mime = /^image\/(png|jpeg|webp)$/.test(String(meta.mime || '')) ? meta.mime : 'image/png';
+    return {
+      ok: true,
+      dataUrl: `data:${mime};base64,${image.toString('base64')}`,
+      config: meta.config && typeof meta.config === 'object' ? meta.config : {},
+    };
+  } catch (_) {
+    return { ok: true, dataUrl: '', config: {} };
+  }
+}
+
+function writePersistedBackground(dataUrl, config) {
+  const text = String(dataUrl || '');
+  if (!text) {
+    try { fs.unlinkSync(BACKGROUND_IMAGE_PATH); } catch (_) {}
+    try { fs.unlinkSync(BACKGROUND_META_PATH); } catch (_) {}
+    return { ok: true };
+  }
+  const match = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=\r\n]+)$/.exec(text);
+  if (!match) return { ok: false, error: 'bad-background-data' };
+  const bytes = Buffer.from(match[2], 'base64');
+  if (!bytes.length || bytes.length > 8 * 1024 * 1024) return { ok: false, error: 'background-too-large' };
+  try {
+    fs.mkdirSync(USER_DATA_DIR, { recursive: true });
+    fs.writeFileSync(BACKGROUND_IMAGE_PATH, bytes);
+    fs.writeFileSync(BACKGROUND_META_PATH, JSON.stringify({
+      mime: match[1],
+      config: config && typeof config === 'object' ? config : {},
+      updatedAt: new Date().toISOString(),
+    }, null, 1), 'utf8');
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: String(err && err.message || err) };
+  }
+}
+
+ipcMain.handle('host:load-background', () => readPersistedBackground());
+ipcMain.handle('host:save-background', (_event, payload) => {
+  const data = payload && typeof payload === 'object' ? payload : {};
+  return writePersistedBackground(data.dataUrl, data.config);
+});
 ipcMain.handle('host:pick-background', async () => {
   try {
     const result = await dialog.showOpenDialog(win, {

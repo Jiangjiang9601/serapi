@@ -327,3 +327,16 @@ memoQ WebTrans 新版术语 API 的 DELETE 端点返回 HTTP 405；Serapi UI 已
 - 分割条：pointerdown/move/up 后 split 40→58，handle 可见且重算；
 - 双选区：CSS Highlights supported，source/target 两个 range 同时保留；
 - 术语库 `newTermApi` 覆盖已删除；段列表上下滚动加载与真机术语库待真实文档验证。
+
+
+### 2026-11-29 E63 背景持久化
+
+- 隔离环境调用 `saveBackground` 后生成 `background-image` 与 `background-meta.json`；
+- 重新加载 workspace 后 `has-window-bg`、`--window-bg-image`、面板 0.42、编辑器 0.30 均从 host 恢复；
+- 旧 `bg.png/bg.jpg` 自动导入路径已加；升级安装需真机复测。
+
+
+### 2026-11-29 E64 空启动 listener 绑定
+
+- 真实源码窗口启动于在线任务页（`segments=0`）时，`#segList.dataset.loadMoreBound` 已为 `1`；
+- 根因是 `bootWorkspace` 空分支提前 return，已把 `initSplitter()`/`initSegmentScrollLoader()` 提前到 snapshot 加载前；行加载后分割条、滚动加载无需重启。

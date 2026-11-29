@@ -23,5 +23,7 @@ contextBridge.exposeInMainWorld('serapiHost', {
   projectInfo: () => ipcRenderer.invoke('host:project-info'),
   openExternal: (url) => ipcRenderer.invoke('host:open-external', String(url)),
   pickBackground: () => ipcRenderer.invoke('host:pick-background'),
+  loadBackground: () => ipcRenderer.invoke('host:load-background'),
+  saveBackground: (payload) => ipcRenderer.invoke('host:save-background', payload || {}),
   setEngineAutoClose: (enabled) => ipcRenderer.invoke('engine:auto-close', enabled !== false),
 });

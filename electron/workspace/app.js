@@ -4374,6 +4374,8 @@ function initSplitter() {
   const handle = document.querySelector("#colResizer");
   const body = document.querySelector(".editor-body");
   if (!handle || !body) return;
+  if (handle.dataset.splitterBound) { applySplit(split.value); return; }
+  handle.dataset.splitterBound = "1";
   applySplit(split.value);
 
   let dragging = false;
@@ -4846,6 +4848,8 @@ const WINDOW_BG_KEY = "serapi:windowBackground";
 const WINDOW_BG_CONFIG_KEY = "serapi:windowBackgroundConfig";
 const DEFAULT_WINDOW_BG_CONFIG = { intensity: 24, blur: 12, dim: 18, panelOpacity: 86, editorOpacity: 96, fit: "cover", edgeOnly: false };
 let windowBackgroundConfig = { ...DEFAULT_WINDOW_BG_CONFIG };
+let windowBackgroundDataUrl = "";
+let backgroundPersistTimer = null;
 
 function normalizeWindowBgConfig(raw) {
   const cfg = raw && typeof raw === "object" ? raw : {};
@@ -4874,7 +4878,18 @@ function loadWindowBackgroundConfig() {
 }
 
 function backgroundImageValue() {
-  return String(document.documentElement.style.getPropertyValue("--window-bg-image") || "").trim();
+  return String(windowBackgroundDataUrl || "").trim();
+}
+
+function persistBackgroundToHost() {
+  clearTimeout(backgroundPersistTimer);
+  backgroundPersistTimer = setTimeout(async () => {
+    const host = window.serapiHost;
+    if (!host || !host.saveBackground) return;
+    try {
+      await host.saveBackground({ dataUrl: windowBackgroundDataUrl, config: windowBackgroundConfig });
+    } catch (_) {}
+  }, 220);
 }
 
 function updateBackgroundState() {
@@ -4927,6 +4942,7 @@ function applyWindowBackgroundConfig(config, persist) {
   document.body.classList.toggle("bg-edge-only", !!cfg.edgeOnly);
   if (persist) {
     try { localStorage.setItem(WINDOW_BG_CONFIG_KEY, JSON.stringify(cfg)); } catch (_) {}
+    persistBackgroundToHost();
   }
   updateBackgroundState();
 }
@@ -4946,6 +4962,7 @@ function readWindowBackgroundConfigFromControls() {
 
 function applyWindowBackground(dataUrl, persist) {
   const value = String(dataUrl || "");
+  windowBackgroundDataUrl = value;
   document.documentElement.style.setProperty("--window-bg-image", value ? `url("${value}")` : "none");
   document.body.classList.toggle("has-window-bg", !!value);
   if (persist) {
@@ -4953,14 +4970,34 @@ function applyWindowBackground(dataUrl, persist) {
       if (value) localStorage.setItem(WINDOW_BG_KEY, value);
       else localStorage.removeItem(WINDOW_BG_KEY);
     } catch (_) { toast("背景图过大，未能持久保存"); }
+    persistBackgroundToHost();
   }
   applyWindowBackgroundConfig(windowBackgroundConfig, false);
 }
 
-function restoreWindowBackground() {
+async function restoreWindowBackground() {
   loadWindowBackgroundConfig();
-  try { applyWindowBackground(localStorage.getItem(WINDOW_BG_KEY) || "", false); } catch (_) {}
+  let localImage = "";
+  try { localImage = localStorage.getItem(WINDOW_BG_KEY) || ""; } catch (_) {}
+  let hostImage = "";
+  let hostConfig = null;
+  const host = window.serapiHost;
+  if (host && host.loadBackground) {
+    try {
+      const stored = await host.loadBackground();
+      if (stored && stored.ok) {
+        hostImage = String(stored.dataUrl || "");
+        if (stored.config && typeof stored.config === "object") hostConfig = stored.config;
+      }
+    } catch (_) {}
+  }
+  if (hostConfig) windowBackgroundConfig = normalizeWindowBgConfig(hostConfig);
+  const image = hostImage || localImage;
+  applyWindowBackground(image, false);
   applyWindowBackgroundConfig(windowBackgroundConfig, false);
+  // The first run after an upgrade may only have localStorage (or neither);
+  // copy it into the stable user-data file so the next upgrade keeps it.
+  if (image && !hostImage) persistBackgroundToHost();
 }
 
 const SETTINGS_SECTION_FOR_ID = {
@@ -5385,6 +5422,8 @@ document.addEventListener("keydown", (e) => {
 if (location.hash === "#dark") document.body.classList.add("dark");
 
 async function bootWorkspace() {
+  initSplitter();
+  initSegmentScrollLoader();
   document.body.classList.add("workspace-empty");
   await loadWorkspaceSnapshot();
   await refreshTagProfile(true);

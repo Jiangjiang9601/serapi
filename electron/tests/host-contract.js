@@ -144,6 +144,14 @@ assert.ok(!/engine\.webContents\.loadURL\(tab\.url\)/.test(main), 'switching tab
 assert.match(main, /host:project-info/, 'main exposes real project info to the workspace');
 assert.match(main, /api\/translation.*\/info/, 'project info uses the editor translation info endpoint');
 assert.match(preload, /projectInfo:/, 'preload exposes projectInfo to the workspace');
+assert.match(main, /host:load-background/, 'main loads the persisted background from user data');
+assert.match(main, /host:save-background/, 'main saves the background and its settings to user data');
+assert.match(main, /background-meta\.json/, 'background settings live beside the persisted image');
+assert.match(preload, /loadBackground:/, 'preload exposes loadBackground');
+assert.match(preload, /saveBackground:/, 'preload exposes saveBackground');
+assert.match(workspaceJs, /persistBackgroundToHost/, 'workspace writes background changes to the host');
+assert.match(workspaceJs, /restoreWindowBackground/, 'workspace restores the host background on launch');
+assert.match(workspaceJs, /editorOpacity/, 'editor opacity is a first-class background setting');
 assert.match(workspaceJs, /engine-nav-failed/, 'workspace renders the navigation failure reason');
 assert.match(workspaceJs, /showConnectError/, 'workspace has one error surface for connection failures');
 
