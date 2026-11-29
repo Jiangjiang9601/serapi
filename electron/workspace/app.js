@@ -830,11 +830,24 @@ function tagDisplayLabel(run, rule) {
   return [prefix, value || fallback].filter(Boolean).join(" ") || "tag";
 }
 
+function tagIconSrc(rule) {
+  const r = rule || {};
+  if (r.kind !== "sprite" && r.kind !== "item") return "";
+  const custom = String(r.icon || "").trim();
+  if (custom) return custom;
+  return r.kind === "item" ? "icons/item.svg" : "icons/sprite.svg";
+}
+
 function renderTagPill(run, rule) {
   const r = rule || tagRuleFor(run.token || {});
   const token = JSON.stringify(run.token || { t: "tag", name: run.name || "", display: { text: run.label || "" } });
   const style = r.kind === "color" && r.color ? ` style="--tag-accent:${esc(r.color)}"` : "";
-  return `<span class="tag-pill ${tagPillClass(run, r)}"${style} contenteditable="false" title="${esc(tagDisplayLabel(run, r))}" data-token="${esc(token)}">${esc(tagDisplayLabel(run, r))}</span>`;
+  const icon = tagIconSrc(r);
+  const label = esc(tagDisplayLabel(run, r));
+  const content = icon
+    ? `<img class="tag-icon" src="${esc(icon)}" alt="" draggable="false"><span>${label}</span>`
+    : label;
+  return `<span class="tag-pill ${tagPillClass(run, r)}"${style} contenteditable="false" title="${esc(tagDisplayLabel(run, r))}" data-token="${esc(token)}">${content}</span>`;
 }
 
 function tagCloseMatches(rule, token) {
@@ -1046,6 +1059,46 @@ document.addEventListener("click", (event) => {
   const chip = event.target && event.target.closest ? event.target.closest("#ctxTmList .ctx-tm") : null;
   if (!chip) return;
   selectSegment(Number(chip.dataset.no));
+});
+
+function openTagProfileFromPill(pill) {
+  if (!pill || !window.SerapiTagProfile) return;
+  let token = null;
+  try { token = JSON.parse(pill.dataset.token || "null"); } catch (_) { return; }
+  if (!token) return;
+  const name = String(token.name || (token.attrs && token.attrs.name) || "");
+  const display = String(token.display && (token.display.text || token.display) || "");
+  if (!name && !display) return;
+  const hit = tagProfileResolved
+    ? window.SerapiTagProfile.classifyToken(token, tagProfileResolved)
+    : null;
+  let rule = hit && hit.rule ? { ...hit.rule } : null;
+  if (!rule) {
+    rule = {
+      id: "",
+      category: "variable",
+      pattern: name || display,
+      label: tagValueOf(token) || display,
+      icon: "",
+      color: "",
+      close: "",
+      qaExempt: true,
+      countForLimit: false,
+      limits: { maxChars: null, maxLines: null },
+    };
+  }
+  openTagProfile();
+  openTagProfileEditor(rule);
+  setTagProfileStatus(rule.id ? "从原文 Tag 编辑对应规则" : "新的项目 Tag 规则：选择分类后保存");
+}
+
+document.addEventListener("click", (event) => {
+  const pill = event.target && event.target.closest
+    ? event.target.closest("#codePane .source-text .tag-pill") : null;
+  if (!pill) return;
+  event.preventDefault();
+  event.stopPropagation();
+  openTagProfileFromPill(pill);
 });
 
 function renderEditor(seg) {
