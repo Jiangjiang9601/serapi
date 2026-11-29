@@ -304,3 +304,18 @@ memoQ WebTrans 新版术语 API 的 DELETE 端点返回 HTTP 405；Serapi UI 已
 - 窄窗口布局待真实桌面尺寸冒烟。
 
 - 语词检索已完成液态玻璃主题样式：纸白/石墨下使用半透明层、模糊、内高光和细边框；深色截图验证可读性与层次。
+
+
+### 2026-11-29 E56 source-only 对齐行修复
+
+- 合成段：source `A / B` 两行，target 仅 `T` 一行；
+- 渲染为两行，02 行带 `.source-only`；
+- `buildTargetTokensFromDom` 结果仅 `[{t:text,v:T}]`，不再自动追加 newline；
+- 在 02 行输入 `U` 后，行提升为真实目标行，tokens 变为 `T / newline / U`，符合“用户实际添加换行才写 Tag”。
+
+
+### 2026-11-29 E57 确认自动跳转状态保护
+
+- `loadSegmentDetail` 改为先 `readSegment(rowId)` 并校验 no/key，再决定是否 `activateRow`；
+- 目标是普通点选/自动跳转不激活 Engine 行，避免已确认行被 memoQ 标成 edited；
+- 待真实已确认下一行复测。

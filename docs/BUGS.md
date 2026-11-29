@@ -158,3 +158,7 @@
 | Ctrl+D 被词典占用 | 词典快捷键和资产捕获混用 | 选中自动查词，Ctrl+D 仅打开个人资产；SMOKE E55 |
 | 语词检索不显示触发词/作者，Tag 样式不一致 | 结果渲染只做纯文本转义 | 高亮 `.ci-hit`、复用 `renderTagPill`、显示 `item.user`；SMOKE E55 |
 | 过滤结果只有前 100 行 | 过滤后仍只读取首个缓存窗 | `startRows` allowlist + `loadAllFilteredRows` 自动加载全部命中行；SMOKE E55（待真机验证） |
+
+| 确认后末尾多出换行 Tag | 目标行模型把“仅用于对齐原文的空 target 行”也当成了真实目标行，`buildTargetTokensFromDom` 在每个 target cell 之间插 newline | 行标记 `source-only`，draft/tokens 忽略这些占位行；只有用户按 Enter 或实际输入才提升为真实目标行；`workspace-contract` 守卫；SMOKE E56 |
+
+| 确认后自动跳下一行，已确认行被改成“已编辑” | 详情加载无差别先 `activateRow`，聚焦/激活 Engine 行会触发 memoQ 编辑态 | `loadSegmentDetail` 先按 rowId 读取并校验；只有虚拟网格未渲染时才 activate；SMOKE E57 |

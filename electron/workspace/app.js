@@ -513,7 +513,7 @@ function draftKey(seg) {
 }
 
 function draftLinesFromDom() {
-  return Array.from(document.querySelectorAll("#codePane .target-text"))
+  return Array.from(document.querySelectorAll("#codePane .code-row:not(.source-only) .target-text"))
     .map((el) => String(el.textContent || ""));
 }
 
@@ -1016,7 +1016,7 @@ function targetLineTokens(lineEl) {
 }
 
 function buildTargetTokensFromDom() {
-  const lines = Array.from(document.querySelectorAll("#codePane .target-text"));
+  const lines = Array.from(document.querySelectorAll("#codePane .code-row:not(.source-only) .target-text"));
   const tokens = [];
   lines.forEach((line, i) => {
     if (i) tokens.push({ t: "newline" });
@@ -1095,14 +1095,16 @@ async function insertNextTag() {
   if (autosaveNote()) autosaveNote().textContent = "草稿保存中…";
 }
 function codeRows(seg, qaLine = -1) {
-  const count = Math.max(seg.srcLines.length, seg.tgtLines.length, runsFor(seg, "src").length, runsFor(seg, "tgt").length);
+  const tgtLineCount = Math.max(1, (seg.tgtLines || []).length, runsFor(seg, "tgt").length);
+  const count = Math.max(seg.srcLines.length, tgtLineCount, runsFor(seg, "src").length);
   const rows = [];
   for (let i = 0; i < count; i++) {
     const classes = ["code-row"];
     if (i === state.currentLine) classes.push("current");
     if (i === qaLine) classes.push("qa-row");
+    if (i >= tgtLineCount) classes.push("source-only");
     const srcRuns = runsFor(seg, "src")[i] || [];
-    const tgtRuns = runsFor(seg, "tgt")[i] || [];
+    const tgtRuns = i < tgtLineCount ? (runsFor(seg, "tgt")[i] || []) : [];
     rows.push(`<div class="${classes.join(" ")}" data-line="${i}">
       <div class="line-no">${String(i + 1).padStart(2, "0")}</div>
       <div class="line-text source-text">${renderRuns(srcRuns)}</div>
@@ -1177,6 +1179,11 @@ function updateEditorLimitHint(seg, overLines) {
   el.classList.toggle("over", !!over);
 }
 
+function selRowsUpTo(index) {
+  return Array.from(document.querySelectorAll("#codePane .code-row"))
+    .filter((row) => Number(row.dataset.line) <= Number(index));
+}
+
 function renderEditor(seg) {
   $("#editorRow").textContent = "第 " + seg.no + " 段";
   $("#editorKey").textContent = seg.key;
@@ -1204,6 +1211,23 @@ function renderEditor(seg) {
     $("#targetState").textContent = "草稿";
     pendingRowStatus.delete(String(seg.key));
     seg._dirty = true;
+    const row = el.closest(".code-row");
+    const rowIndex = row ? Number(row.dataset.line) : 0;
+    if (row && row.classList.contains("source-only")) {
+      let lineRuns = runsFor(seg, "tgt");
+      if (!Array.isArray(lineRuns) || !lineRuns.length) lineRuns = [[]];
+      lineRuns = lineRuns.slice();
+      let textLines = Array.isArray(seg.tgtLines) ? seg.tgtLines.slice() : [];
+      while (lineRuns.length <= rowIndex) lineRuns.push([]);
+      while (textLines.length <= rowIndex) textLines.push("");
+      selRowsUpTo(rowIndex).forEach((r) => r.classList.remove("source-only"));
+      lineRuns[rowIndex] = targetLineTokens(el);
+      seg.tgtRuns = lineRuns;
+      seg.tgtLines = textLines;
+    }
+    // Keep the model in sync with all target cells, not only the edited one.
+    const targetRows = Array.from(document.querySelectorAll("#codePane .code-row:not(.source-only)"));
+    seg.tgtRuns = targetRows.map((r) => targetLineTokens(r.querySelector(".target-text")));
     seg.tgtLines = draftLinesFromDom();
     seg.tgt = seg.tgtLines.join(" ");
     saveDraftSoon(seg);
@@ -3770,29 +3794,35 @@ async function loadSegmentDetail(index) {
     renderHits();
   }
   try {
-    // The new-editor read API resolves a rendered row by id, then falls back to
-    // the active view. Without activating the Engine row first, a fast segment
-    // click can read the previously fixed row and overwrite the selected one.
-    try {
-      const activated = await host.invokeEngineApi("activateRow", [seg.no]);
-      if (activated && activated.ok === false) {
-        // Keep going: the row may already be rendered from the list snapshot.
-      }
-      if (segments[state.current] !== seg) return;
-      await new Promise((resolve) => setTimeout(resolve, 80));
-      if (segments[state.current] !== seg) return;
-    } catch (_) {}
-    const raw = await host.invokeEngineApi("readSegment", [seg.key]);
-    if (!raw || !raw.ok || !raw.value) { seg._detailLoaded = false; return; }
-    const normalized = await host.sidecar.call("workspace.normalize_segment", { segment: raw.value });
-    if (!normalized || !normalized.ok || !normalized.result || !normalized.result.ok) return;
-    const detail = normalized.result.segment || {};
-    // Engine readSegment falls back to the active view. If activation did not
-    // land on time, a detail for another row must never overwrite this row's
-    // identity (no/key/rowId); doing so changed row 1500 into 1765 and made the
-    // list jump appear to snap back to the previous row.
-    if (Number(detail.no) !== Number(seg.no)) { seg._detailLoaded = false; return; }
-    if (detail.key !== undefined && String(detail.key) !== String(seg.key)) { seg._detailLoaded = false; return; }
+    let raw = null;
+    let detail = null;
+    const readDetail = async () => {
+      const reply = await host.invokeEngineApi("readSegment", [seg.key]);
+      if (!reply || !reply.ok || !reply.value) return null;
+      const normalized = await host.sidecar.call("workspace.normalize_segment", { segment: reply.value });
+      if (!normalized || !normalized.ok || !normalized.result || !normalized.result.ok) return null;
+      const candidate = normalized.result.segment || {};
+      // readSegment can fall back to the active view. A detail for another row
+      // must never overwrite this row's identity (no/key/rowId).
+      if (Number(candidate.no) !== Number(seg.no)) return null;
+      if (candidate.key !== undefined && String(candidate.key) !== String(seg.key)) return null;
+      raw = reply;
+      return candidate;
+    };
+    // Plain selection/auto-advance must not focus the Engine row: memoQ can mark
+    // a confirmed row as edited just from being activated. Read the row by its
+    // key first; only activate when the virtual grid has not rendered it yet.
+    detail = await readDetail();
+    if (!detail) {
+      try {
+        await host.invokeEngineApi("activateRow", [seg.no]);
+        if (segments[state.current] !== seg) return;
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        if (segments[state.current] !== seg) return;
+      } catch (_) {}
+      detail = await readDetail();
+    }
+    if (!detail) { seg._detailLoaded = false; return; }
     const safeDetail = Object.assign({}, detail);
     delete safeDetail.no; delete safeDetail.key; delete safeDetail.rowId;
     Object.assign(seg, safeDetail);

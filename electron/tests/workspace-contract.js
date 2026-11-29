@@ -72,7 +72,7 @@ assert.ok(tagProfile.includes('resolveProfile'), 'tag profile remains available'
 assert.ok(html.includes('filter-query.js') && html.includes('filterConditionList'), 'stacked filter UI and pure matcher are wired');
 assert.ok(html.includes('jumpPopover') && html.includes('jumpInput') && html.includes('jumpBtn'), 'Ctrl+G uses an in-app jump popover and visible entry');
 assert.ok(app.includes('jumpToRows') && allowJson.includes('jumpToRows'), 'long-document jump uses the atomic jumpToRows API');
-assert.ok(app.includes('Number(detail.no) !== Number(seg.no)'), 'detail reads cannot overwrite the selected row identity');
+assert.ok(app.includes('Number(candidate.no) !== Number(seg.no)'), 'detail reads cannot overwrite the selected row identity');
 assert.ok(app.includes('documentRowTotal = Number(listed.value.total)'), 'workspace tracks the real document row total');
 assert.ok(!app.includes('if (info && info.engineVisible) await refreshWorkspaceFromEngine()'), 'hidden Engine still polls for real rows');
 assert.ok(html.includes('data-settings-section') && html.includes('settingsLineLimit') && html.includes('settingsCompareMode'), 'settings uses grouped sections and word-limit controls');
@@ -81,6 +81,8 @@ assert.ok(app.includes('updateEditorLimitHint') && app.includes('over-limit'), '
 assert.ok(app.includes('paneSelectionMemory') && app.includes('selectionchange'), 'Ctrl+E remembers selections from both panes');
 assert.ok(app.includes('function insertTargetLineBreak') && app.includes('lineRuns.splice') && app.includes('focusTargetLine'), 'Enter splits a target line into a new editor row');
 assert.ok(app.includes('function mergeTargetLineIntoPrevious') && app.includes('event.key !== "Backspace"'), 'Backspace at a line start merges into the previous line');
+assert.ok(app.includes('source-only') && app.includes('code-row:not(.source-only)'), 'source-only alignment rows never create trailing target newline tags');
+assert.ok(app.includes('Plain selection/auto-advance must not focus') && app.includes('detail = await readDetail();'), 'selecting/auto-advancing reads rows before activating Engine');
 assert.ok(app.includes('const rows = Array.from(document.querySelectorAll("#codePane .code-row"))') && app.includes('moveTargetCaret'), 'Arrow keys move between paired code rows');
 assert.ok(app.includes('concordanceHighlightHtml') && app.includes('ci-hit') && app.includes('cd-author'), 'concordance highlights the query and shows the TM author');
 assert.ok(html.includes('concordance-body') && html.includes('concordance-detail') && html.includes('concordanceDirection'), 'concordance uses the approved split results/detail layout');
