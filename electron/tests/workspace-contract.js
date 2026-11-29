@@ -67,6 +67,9 @@ assert.ok(tagProfile.includes('resolveProfile') && tagProfile.includes('projectK
 assert.ok(app.includes('function insertTargetLineBreak'), 'Enter inserts a visual/token line break in the target editor');
 assert.ok(app.includes('node.tagName === "BR"'), 'target serialization preserves <br> as newline tokens');
 assert.ok(app.includes('hitsCache'), 'TM/TB hits are reused briefly instead of refetched on every focus');
+assert.ok(app.includes('hitsLoading') && app.includes('正在读取记忆与术语'), 'TM/TB pane shows a loading state instead of the empty message');
+assert.ok(app.includes('hitsLoadingKey'), 'an in-flight TM/TB request is not restarted by the 3s workspace refresh');
+assert.ok(app.includes('TM/TB must still refresh'), 'refocusing a cached segment still triggers the TM/TB pane');
 assert.ok(app.includes('function openTagProfileFromPill'), 'clicking a source tag opens the project rule editor');
 assert.ok(app.includes('#codePane .source-text .tag-pill'), 'tag quick-classify click is limited to source tags');
 assert.ok(app.includes('function semanticRuleFor'), 'workspace applies project tag semantics before legacy rules');

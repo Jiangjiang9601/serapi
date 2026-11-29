@@ -5,6 +5,8 @@ let previewRows = {};
 let qaIssues = [];
 let hits = [];
 let hitsLoadSeq = 0;
+let hitsLoading = false;
+let hitsLoadingKey = '';
 const hitsCache = new Map();
 let termHighlightTimer = null;
 let projectInfo = {};
@@ -1273,6 +1275,11 @@ function renderHits() {
     const label = type === "all" ? "全部" : type;
     btn.innerHTML = `${label}<span class="hit-filter-count">${counts[type] || 0}</span>`;
   });
+  if (!list.length && hitsLoading) {
+    $("#hitList").innerHTML = '<div class="rail-empty">正在读取记忆与术语…</div>';
+    renderHitDetail();
+    return;
+  }
   $("#hitList").innerHTML = list.length ? list.map((h, i) => {
     const idx = hits.indexOf(h);
     const typeClass = `hit-type-${String(h.type || "").toLowerCase()}`;
@@ -2093,13 +2100,18 @@ async function loadHitsForSegment(seg, index) {
   const cached = hitsCache.get(cacheKey);
   if (cached && Date.now() - cached.at < 60000) {
     hits = cached.hits;
+    hitsLoading = false;
+    if (hitsLoadingKey === cacheKey) hitsLoadingKey = "";
     state.selectedHit = 0;
     renderHits();
     scheduleTermHighlights();
     return;
   }
+  if (hitsLoadingKey === cacheKey) return;
   const seq = ++hitsLoadSeq;
+  hitsLoadingKey = cacheKey;
   hits = [];
+  hitsLoading = true;
   state.selectedHit = 0;
   renderHits();
   try {
@@ -2139,7 +2151,14 @@ async function loadHitsForSegment(seg, index) {
     state.selectedHit = 0;
     renderHits();
     scheduleTermHighlights();
-  } catch (_) {}
+  } catch (_) {
+  } finally {
+    if (hitsLoadingKey === cacheKey) hitsLoadingKey = "";
+    if (seq === hitsLoadSeq) {
+      hitsLoading = false;
+      if (segments[index] === seg && state.current === index) renderHits();
+    }
+  }
 }
 
 function applyPreviewContext(rows) {
@@ -3303,7 +3322,13 @@ async function loadSegmentDetail(index) {
   if (workspaceSource !== "engine-listRows") return;
   const host = window.serapiHost;
   const seg = segments[index];
-  if (!host || !host.invokeEngineApi || !host.sidecar || !seg || seg._detailLoaded) return;
+  if (!host || !host.invokeEngineApi || !host.sidecar || !seg) return;
+  if (seg._detailLoaded) {
+    // The detail endpoint only runs once per segment. TM/TB must still refresh
+    // when the translator comes back to this row; the hits cache makes it instant.
+    if (segments[state.current] === seg) loadHitsForSegment(seg, index);
+    return;
+  }
   seg._detailLoaded = true;
   if (workspaceSource === "engine-listRows") {
     qaIssues = [];
@@ -3379,6 +3404,10 @@ function selectSegment(no) {
   const previous = segments[state.current];
   if (previous && previous._dirty) saveDraft(previous, draftLinesFromDom(), buildTargetTokensFromDom());
   state.current = idx;
+  hits = [];
+  hitsLoading = true;
+  state.selectedHit = 0;
+  renderHits();
   renderSegmentList(); renderContext(); renderEditor(segments[idx]);
   $("#statusNote").textContent = `第 ${segments[idx].no} 段 · ${statusLabels[segments[idx].status]}`;
   document.querySelector(`#segList .seg[data-no="${no}"]`)?.scrollIntoView({ block: "nearest" });
