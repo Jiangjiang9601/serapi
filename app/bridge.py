@@ -10,7 +10,7 @@ from PyQt6.QtWebChannel import QWebChannel
 
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 PAGE_DIR = BASE / "bridge"
-# 默认不写死服务器：由用户在首次启动的「账号」浮层填写，保存于 ~/.memodesk/app.json
+# 默认不写死服务器：由用户在首次启动的「账号」浮层填写，保存于 ~/.serapi/app.json
 MEMOQ_URL = ""
 
 

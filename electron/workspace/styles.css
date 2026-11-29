@@ -350,19 +350,24 @@ body.dark .line-text:focus { background: rgba(255,255,255,.06); }
 .mini-filter { border: 0; border-radius: 6px; background: transparent; color: var(--faint); font-size: 8px; padding: 1px 5px; cursor: pointer; }
 .mini-filter:hover { background: var(--row-hover); }
 .mini-filter.active { background: var(--jade-soft); color: var(--jade); font-weight: 700; }
-.hits-scroll { min-height: 0; overflow: auto; scrollbar-width: thin; padding-right: 2px; }
+.hits-scroll { min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--line) 75%, transparent) transparent; padding-right: 2px; }
+.hits-scroll::-webkit-scrollbar { width: 7px; height: 7px; }
+.hits-scroll::-webkit-scrollbar-track { background: transparent; }
+.hits-scroll::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--line) 75%, transparent); border-radius: 999px; }
+.hits-scroll::-webkit-scrollbar-thumb:hover { background: var(--line); }
 .hit {
-  display: flex; align-items: flex-start; gap: 6px; padding: 7px 6px;
-  border: 0; border-radius: 8px; cursor: pointer;
+  display: flex; width: 100%; min-width: 0; align-items: flex-start; gap: 6px; padding: 7px 6px;
+  border: 0; border-radius: 8px; cursor: pointer; box-sizing: border-box;
 }
+.hit-text { flex: 1 1 auto; min-width: 0; width: 100%; }
 .hit + .hit { border-top: 1px solid var(--line-soft); border-radius: 0; }
 .hit:hover { background: var(--row-hover); }
 .hit.selected { background: var(--jade-soft); border-radius: 8px; }
 .hit.selected + .hit { border-top-color: transparent; }
 .hit-rate { flex: 0 0 44px; min-width: 44px; font-family: var(--font-mono); color: #a43731; font-size: 9px; font-weight: 700; text-align: left; padding: 2px 0; background: transparent; }
 .hit-rate.tb { color: #2457b8; background: transparent; }
-.hit-src { color: var(--faint); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hit-tgt { color: var(--body); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hit-src { color: var(--faint); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.hit-tgt { color: var(--body); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .hit-detail { border-top: 1px solid var(--line-soft); padding: 7px 5px 2px; min-height: 112px; color: var(--muted); font-size: 10px; line-height: 1.45; overflow-wrap: anywhere; }
 .hit-detail .detail-title { display: flex; align-items: center; gap: 6px; color: var(--body); font-size: 10px; font-weight: 700; }
 .detail-rate { color: var(--jade); font-family: var(--font-mono); }

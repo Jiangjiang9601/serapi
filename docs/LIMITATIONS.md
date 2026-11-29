@@ -7,7 +7,7 @@
 - Electron 迁移分支已可在 macOS arm64（Apple silicon）上完成源码启动和 dmg/zip 打包：`npm start`、离线契约测试、合成 Engine fixture、打包版 sidecar ping/version 均已通过；见 [SMOKE_RESULTS.md](SMOKE_RESULTS.md)。合并 PR #1 时改动了 macOS 的 sessionData 与单实例分支，**需按 [SMOKE.md](SMOKE.md) M3 复测一次**。
 - macOS 产物目前仅 arm64、未签名，首次打开需要右键 → 打开；universal 二进制、Developer ID 签名与公证尚未做。
 - 未签名的具体形态（2026-11-29 由贡献者用 `codesign` 实测确认）：二进制带链接器 ad-hoc 签名（`flags=0x20002(adhoc,linker-signed)`），但 bundle 没有封装签名，因此 `spctl --assess` 报 `code has no resources but signature indicates they must be present`——带 quarantine 打开时用户看到的是「签名损坏」型提示，而不是标准的「无法验证开发者」。对 bundle 做一次 ad-hoc 封装签（由内向外，建议 `@electron/osx-sign --identity -`；不要用 `codesign --deep`，Apple 不推荐用 `--deep` 做签名）只会把提示变回正常那条，**不会**让 Gatekeeper 放行；electron-builder 25 也没有 ad-hoc 选项（`identity: null` 是跳过签名，其它值会被当成证书名去查找）。此项列跟进分支，判定口径见 [SMOKE.md](SMOKE.md) M4。
-- macOS 的 Chromium profile 在 `~/Library/Application Support/Serapi`，session/cookie 在 `…/Serapi/session`（不写进 `.app` 内部，避免破坏签名）；兼容配置仍在 `~/.memodesk/app.json`；Windows 旧路径不存在时按空配置处理，不迁移密码或登录态。
+- macOS 的 Chromium profile 在 `~/Library/Application Support/Serapi`，session/cookie 在 `…/Serapi/session`（不写进 `.app` 内部，避免破坏签名）；兼容配置在 `~/.serapi/app.json`；旧版 `~/.memodesk/` 的配置、草稿和个人资产首次启动自动迁移，登录态仍由 Chromium profile 管理。
 - 菜单栏图标目前用彩色图标，未按 Electron 文档改用 Template Image（`…Template@2x.png`），深色菜单栏下的可辨识度待真机确认。
 - 真实 memoQ 登录、cookie 持久化、项目/文档读取及写回在 macOS 上仍**待真机验证**；合成 fixture 通过不代表真实页面形状已验证。
 
@@ -76,3 +76,12 @@
 ## 发布
 
 - 未完成真机冒烟只能发 Prerelease，不能标 latest；详见 [SMOKE.md](SMOKE.md) 与 [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md)。
+
+
+## 数据目录与安装
+
+- 用户数据目录统一为 `~/.serapi/`：`app.json`、`drafts.json`、`assets/`、`tag_rules.json` 等。
+- 旧版 `~/.memodesk/` 首次启动自动迁移；只复制配置/草稿/个人资产，不复制 QtWebEngine 缓存、崩溃日志和 Chromium cookie 快照。
+- Chromium profile/session 独立于数据目录；升级不会清空登录态，登录态由运行时 Chromium store 管理。
+- 便携版不带内置词典；安装版提供可选“日语词典（约 42 MB）”组件，装到 `resources/sidecar/dictionaries`。
+- 更新安装时若目标目录已存在词典文件，安装器自动跳过词典选择页且不覆盖本地词典；用户手动放置的词典同样优先保留。

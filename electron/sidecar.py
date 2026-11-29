@@ -42,7 +42,12 @@ def _config_path() -> Path:
     override = os.environ.get("SERAPI_CONFIG_PATH")
     if override:
         return Path(override)
-    return Path.home() / ".memodesk" / "app.json"
+    try:
+        sys.path.insert(0, str(ROOT))
+        from serapi_shared.userdata import data_dir
+        return data_dir() / "app.json"
+    except Exception:
+        return Path.home() / ".serapi" / "app.json"
 
 
 def _default_config():
@@ -818,6 +823,12 @@ def handle(line):
 
 
 def main():
+    try:
+        sys.path.insert(0, str(ROOT))
+        from serapi_shared.userdata import migrate_legacy_data
+        migrate_legacy_data()
+    except Exception:
+        pass
     try:
         sys.stdin.reconfigure(encoding="utf-8")
         sys.stdout.reconfigure(encoding="utf-8")

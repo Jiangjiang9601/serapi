@@ -11,7 +11,12 @@ import time
 import uuid
 from pathlib import Path
 
-ASSET_DIR = Path.home() / ".memodesk" / "assets"
+try:
+    from serapi_shared.userdata import data_dir
+except Exception:  # pragma: no cover - direct script import
+    from userdata import data_dir
+
+ASSET_DIR = data_dir() / "assets"
 PERSONAL_JSON = ASSET_DIR / "personal.json"
 PERSONAL_STARDICT = ASSET_DIR / "personal"
 CONFIG_PATH = ASSET_DIR / "config.json"
@@ -22,7 +27,9 @@ def _bundled_dict_roots():
     roots = []
     if getattr(sys, "frozen", False):
         try:
-            roots.append(Path(sys.executable).resolve().parent / "dictionaries")
+            exe_dir = Path(sys.executable).resolve().parent
+            roots.append(exe_dir / "dictionaries")          # resources/sidecar/dictionaries
+            roots.append(exe_dir.parent.parent / "dictionaries")  # installer app-root/dictionaries
         except Exception:
             pass
     try:

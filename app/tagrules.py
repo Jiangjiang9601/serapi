@@ -1,12 +1,12 @@
 # Tag 规则定义：持久化与编辑文本互转
-# 规则存在 ~/.memodesk/tag_rules.json，与油猴脚本 memoweb-preview 同语义：
+# 规则存在 ~/.serapi/tag_rules.json，与油猴脚本 memoweb-preview 同语义：
 #   newlineTags/placeholderTags/hiddenTags: [模式, ...]           模式支持 * 通配
 #   colorTags:    [{pattern, color(#hex), close(可空)}]
 #   boldTags/italicTags/underlineTags: [{pattern, close(可空)}]  或纯字符串
 import json
 import os
 
-_DIR = os.path.join(os.path.expanduser("~"), ".memodesk")
+_DIR = os.path.join(os.path.expanduser("~"), ".serapi")
 _PATH = os.path.join(_DIR, "tag_rules.json")
 
 DEFAULT_CFG = {

@@ -201,7 +201,7 @@ line.returnPressed.connect(on_submit)
 主程序在 `_setup_acrylic_background()` 中：
 
 1. 检查 `MEMODESK_NOACRYLIC`。
-2. 准备用户目录 `.memodesk/bg.png`，不存在则生成低饱和渐变底图。
+2. 准备用户目录 `.serapi/bg.png`，不存在则生成低饱和渐变底图。
 3. 创建 `AcrylicLabel(55, QColor(255,255,255,110), parent=root)`。
 4. `setImage()`、`resize()`、`lower()`，使背景始终位于所有内容下面。
 5. 主窗口 resize 时同步调整背景尺寸。

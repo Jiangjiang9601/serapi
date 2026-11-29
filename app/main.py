@@ -12,7 +12,7 @@ def enable_crash_handler(stderr="auto", log_path=None):
     """无控制台打包（console=False）时 sys.stderr 为 None。
 
     faulthandler.enable() 默认写 stderr，会在启动时直接抛 RuntimeError；
-    这里改为写入 ~/.memodesk/crash.log（可用 MEMODESK_CRASH_LOG 覆盖），
+    这里改为写入 ~/.serapi/crash.log（可用 MEMODESK_CRASH_LOG 覆盖），
     拿不到可写文件时安静跳过，绝不能因为诊断代码让程序起不来。
     """
     stream = sys.stderr if stderr == "auto" else stderr
@@ -24,7 +24,7 @@ def enable_crash_handler(stderr="auto", log_path=None):
         return None
     try:
         path = Path(log_path or os.environ.get("MEMODESK_CRASH_LOG")
-                    or (Path.home() / ".memodesk" / "crash.log"))
+                    or (Path.home() / ".serapi" / "crash.log"))
         path.parent.mkdir(parents=True, exist_ok=True)
         handle = open(path, "a", encoding="utf-8")
         faulthandler.enable(handle)

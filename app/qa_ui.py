@@ -44,7 +44,7 @@ class QaPanel(QWidget):
         self._count.setStyleSheet("color: #64748b; background: transparent;")
         self._rules_btn = QToolButton()
         self._rules_btn.setText("规则")
-        self._rules_btn.setToolTip("逐条开关 QA 规则（保存到 ~/.memodesk/qa_rules.json）")
+        self._rules_btn.setToolTip("逐条开关 QA 规则（保存到 ~/.serapi/qa_rules.json）")
         self._rules_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         head.addWidget(title)
         head.addWidget(self._count)

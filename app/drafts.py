@@ -8,7 +8,7 @@ from pathlib import Path
 
 class DraftStore:
     def __init__(self, path=None):
-        self.path = Path(path) if path else Path.home() / ".memodesk" / "drafts.json"
+        self.path = Path(path) if path else Path.home() / ".serapi" / "drafts.json"
 
     @staticmethod
     def key(doc_key, row_no):

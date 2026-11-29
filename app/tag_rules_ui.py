@@ -41,4 +41,4 @@ class TagRulesUiMixin:
         self.editor.set_cfg(self._tag_cfg)
         self.src_view.set_cfg(self._tag_cfg)
         self._rerender_editors()
-        self.log("Tag 规则已保存（~/.memodesk/tag_rules.json），当前段已按新规则重渲染")
+        self.log("Tag 规则已保存（~/.serapi/tag_rules.json），当前段已按新规则重渲染")

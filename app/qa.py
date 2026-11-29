@@ -8,7 +8,7 @@ from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_RULES_PATH = APP_DIR / "qa_rules.json"
-USER_RULES_PATH = Path.home() / ".memodesk" / "qa_rules.json"
+USER_RULES_PATH = Path.home() / ".serapi" / "qa_rules.json"
 
 RULE_LABELS = {
     "digits": "数字",
@@ -29,7 +29,7 @@ def _read_json(path: Path) -> dict:
 
 
 class QaConfig:
-    """默认规则来自 app/qa_rules.json；用户开关写入 ~/.memodesk/qa_rules.json。"""
+    """默认规则来自 app/qa_rules.json；用户开关写入 ~/.serapi/qa_rules.json。"""
 
     def __init__(self, rules: dict | None = None, options: dict | None = None):
         self.rules = dict(rules or {})

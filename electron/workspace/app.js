@@ -745,7 +745,7 @@ function renderContext() {
   before.forEach((item, i) => add(item, "前 " + (before.length - i), "before"));
   add(seg, "当前", "current");
   after.forEach((item, i) => add(item, "后 " + (i + 1), "after"));
-  const speakerLabel = speaker || "未知角色";
+  const speakerLabel = speaker || "—";
   $("#ctxSpeaker").textContent = speakerLabel;
   $("#ctxSpeaker").title = speaker ? "同角色语境" : "memoQ 没有返回该段角色";
   $("#contextTrack").innerHTML = cards.map((card) => {
@@ -1311,7 +1311,7 @@ function renderHits() {
     return `<div class="hit ${typeClass} ${idx === state.selectedHit ? "selected" : ""}" data-index="${idx}" tabindex="0" title="Ctrl+${i + 1} 插入">
       <div class="hit-no">${i + 1}</div>
       <div class="hit-rate ${h.type === "TB" ? "tb" : (h.type === "AR" ? "ar" : "")}">${rateText}</div>
-      <div><div class="hit-src">${esc(h.src)}</div><div class="hit-tgt">${esc(h.tgt)}</div></div></div>`;
+      <div class="hit-text"><div class="hit-src">${esc(h.src)}</div><div class="hit-tgt">${esc(h.tgt)}</div></div></div>`;
   }).join("") : '<div class="rail-empty">当前段没有记忆或术语命中</div>';
   $$("#hitList .hit").forEach((el) => {
     const choose = () => selectHit(Number(el.dataset.index));
@@ -4628,7 +4628,7 @@ async function initWelcome(forceShow) {
         savedOk = !!(fallback && fallback.ok);
       }
       if (!savedOk) {
-        // Some Windows profiles deny writes to ~/.memodesk. Do not block the
+        // Some Windows profiles deny writes to ~/.serapi. Do not block the
         // actual connection for a persistence failure; warn and continue.
         error.textContent = "";
         toast("服务器地址未能保存，但本次连接继续");

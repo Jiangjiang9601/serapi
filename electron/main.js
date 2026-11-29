@@ -15,6 +15,9 @@ function installSafeConsole() {
   try { process.stderr.on('error', () => {}); } catch (_) {}
 }
 installSafeConsole();
+if (process.platform === 'win32') {
+  try { app.setAppUserModelId('com.serapi.app'); } catch (_) {}
+}
 const { buildBundle } = require('./bridge-inject');
 const externalEngine = require('./external-engine');
 const { describeLoadError } = require('./engine-errors');
@@ -280,8 +283,47 @@ const ENGINE_FIXTURE_MODE = process.env.SERAPI_ENGINE_FIXTURE === '1';
 const ENGINE_FIXTURE_API_MODE = process.env.SERAPI_ENGINE_FIXTURE_API === '1';
 const ENGINE_SHOW_ON_START = process.env.SERAPI_ENGINE_SHOW === '1';
 const ENGINE_API_ALLOWED = new Set(ENGINE_API);
+const USER_DATA_DIR = process.env.SERAPI_DATA_DIR
+  ? path.resolve(process.env.SERAPI_DATA_DIR)
+  : path.join(os.homedir(), '.serapi');
+const LEGACY_USER_DATA_DIR = path.join(os.homedir(), '.memodesk');
+const USER_DATA_MIGRATION_MARKER = '.migrated-from-memodesk';
+const USER_DATA_MIGRATION_FILES = [
+  'app.json', 'drafts.json', 'ui.json', 'ui_state.json', 'tag_rules.json',
+  'qa_rules.json', 'bg.png', 'bg.jpg', 'bg.jpeg', 'update.json',
+];
+
+function migrateLegacyUserData() {
+  if (process.env.SERAPI_CONFIG_PATH) return;
+  try {
+    if (!fs.existsSync(LEGACY_USER_DATA_DIR)) return;
+    if (fs.existsSync(path.join(USER_DATA_DIR, USER_DATA_MIGRATION_MARKER))) return;
+    fs.mkdirSync(USER_DATA_DIR, { recursive: true });
+    for (const name of USER_DATA_MIGRATION_FILES) {
+      const from = path.join(LEGACY_USER_DATA_DIR, name);
+      const to = path.join(USER_DATA_DIR, name);
+      if (fs.existsSync(from) && fs.statSync(from).isFile() && !fs.existsSync(to)) {
+        fs.copyFileSync(from, to);
+      }
+    }
+    const legacyAssets = path.join(LEGACY_USER_DATA_DIR, 'assets');
+    const nextAssets = path.join(USER_DATA_DIR, 'assets');
+    if (fs.existsSync(legacyAssets) && !fs.existsSync(nextAssets)) {
+      fs.cpSync(legacyAssets, nextAssets, { recursive: true });
+    }
+    fs.writeFileSync(
+      path.join(USER_DATA_DIR, USER_DATA_MIGRATION_MARKER),
+      JSON.stringify({ from: LEGACY_USER_DATA_DIR, migratedAt: new Date().toISOString() }, null, 1),
+      'utf8',
+    );
+  } catch (err) {
+    console.error('[serapi] user data migration failed:', String((err && err.message) || err).slice(0, 160));
+  }
+}
+
+migrateLegacyUserData();
 const CONFIG_PATH = process.env.SERAPI_CONFIG_PATH
-  || path.join(os.homedir(), '.memodesk', 'app.json');
+  || path.join(USER_DATA_DIR, 'app.json');
 
 function readAppConfig() {
   try {
@@ -1081,8 +1123,10 @@ function trayIcon() {
   if (process.platform !== 'darwin') {
     return nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon-32.png'));
   }
-  const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray-mac-22.png'));
-  const hi = nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray-mac-44.png'));
+  const trayName = process.platform === 'win32' ? 'icon-32.png' : 'tray-mac-22.png';
+  const hiName = process.platform === 'win32' ? 'icon-64.png' : 'tray-mac-44.png';
+  const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', trayName));
+  const hi = nativeImage.createFromPath(path.join(__dirname, 'assets', hiName));
   if (!hi.isEmpty()) icon.addRepresentation({ scaleFactor: 2, buffer: hi.toPNG() });
   return icon;
 }
@@ -1124,6 +1168,7 @@ function createWindow() {
     show: false,
     backgroundColor: '#e9e3d8',
     title: 'Serapi',
+    icon: path.join(__dirname, 'assets', 'app.ico'),
     autoHideMenuBar: true,
   });
   win.setMenuBarVisibility(false);
@@ -1569,6 +1614,9 @@ ipcMain.handle('host:capture', async (_event, target) => {
 });
 
 app.whenReady().then(async () => {
+  if (process.platform === 'darwin' && app.dock) {
+    try { app.dock.setIcon(path.join(__dirname, 'assets', 'icon-256.png')); } catch (_) {}
+  }
   if (!SINGLE_INSTANCE_DISABLED && INSTANCE_PIPE && !(await acquireInstancePipe())) {
     app.quit();
     return;

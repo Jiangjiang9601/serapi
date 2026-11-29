@@ -5,7 +5,7 @@
 class UiStateMixin:
     def _ui_state_path():
         import pathlib
-        return pathlib.Path.home() / ".memodesk" / "ui.json"
+        return pathlib.Path.home() / ".serapi" / "ui.json"
 
     def _load_ui_state(self) -> dict:
         import json as _json

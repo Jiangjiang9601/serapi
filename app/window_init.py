@@ -174,10 +174,10 @@ class WindowInitMixin:
         # ---- 引擎：memoQ 页面（持久 profile；cookie 强制持久化 = 登录态跨启动保留）----
         # 注意：往返测试/探针模式用独立 profile（webengine-rt），避免与用户的正式实例
         # 抢同一个 profile 锁——Chromium 对共享 profile 会退化成内存 cookie jar，登录态必丢。
-        self.profile = QWebEngineProfile("memodesk", self)
+        self.profile = QWebEngineProfile("serapi", self)
         prof_dir = "webengine-rt" if rt_url else "webengine"
         self.profile.setPersistentStoragePath(
-            str(__import__("pathlib").Path.home() / ".memodesk" / prof_dir))
+            str(__import__("pathlib").Path.home() / ".serapi" / prof_dir))
         # 服务器发的是会话 cookie（无过期时间），默认策略不持久化 → 每次启动都要登录
         self.profile.setPersistentCookiesPolicy(
             QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)

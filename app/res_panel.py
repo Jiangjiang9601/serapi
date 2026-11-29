@@ -170,7 +170,7 @@ class ResPanel(QWidget):
     @staticmethod
     def _state_path():
         import pathlib
-        return pathlib.Path.home() / ".memodesk" / "ui_state.json"
+        return pathlib.Path.home() / ".serapi" / "ui_state.json"
 
     def _read_state(self) -> dict:
         try:

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """应用级配置与主题定义。
 
-持久化：~/.memodesk/app.json
+持久化：~/.serapi/app.json
   - memoq_url      当前 memoQ 服务器地址
   - server_history 已记住的服务器地址（含删除）
   - server_names   {服务器地址: 用户起的名称}；下拉显示「（名称）主机」
@@ -17,10 +17,15 @@ import os
 import re
 from urllib.parse import urlsplit
 
-# 不写死服务器地址：首次启动时由用户填写（保存在 ~/.memodesk/app.json）
+try:
+    from serapi_shared.userdata import data_dir
+except Exception:  # pragma: no cover
+    data_dir = None
+
+# 不写死服务器地址：首次启动时由用户填写（保存在 ~/.serapi/app.json）
 DEFAULT_URL = ""
 
-_DIR = os.path.join(os.path.expanduser("~"), ".memodesk")
+_DIR = str(data_dir()) if data_dir is not None else os.path.join(os.path.expanduser("~"), ".serapi")
 _PATH = os.path.join(_DIR, "app.json")
 
 DEFAULTS = {

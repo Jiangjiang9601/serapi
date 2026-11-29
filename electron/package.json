@@ -12,7 +12,7 @@
     "dist:dir": "electron-builder --dir",
     "dist": "electron-builder --win portable",
     "dist:zip": "electron-builder --win zip",
-    "dist:installer": "electron-builder --win nsis",
+    "dist:installer": "node scripts/prepare-installer-dictionaries.cjs && electron-builder --win nsis",
     "dist:mac:dir": "npm run build:sidecar && electron-builder --mac --dir",
     "dist:mac": "npm run build:sidecar && electron-builder --mac dmg zip",
     "smoke:source": "node tests/source-smoke.js"
@@ -62,13 +62,14 @@
       "target": [
         "portable"
       ],
-      "signAndEditExecutable": false,
       "extraFiles": [
         {
           "from": "extra/run-serapi.cmd",
           "to": "run-serapi.cmd"
         }
-      ]
+      ],
+      "icon": "assets/app.ico",
+      "signExecutable": false
     },
     "mac": {
       "target": [
@@ -85,7 +86,14 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Serapi"
+      "shortcutName": "Serapi",
+      "include": "installer/electron.nsh",
+      "installerIcon": "assets/app.ico",
+      "installerHeader": "assets/installer-header.bmp",
+      "installerSidebar": "assets/installer-sidebar.bmp",
+      "artifactName": "${productName}-Setup-${version}.${ext}",
+      "allowElevation": false,
+      "selectPerMachineByDefault": false
     }
   },
   "dependencies": {

@@ -141,7 +141,7 @@ PyQt6-WebEngine>=6.140.1
 PyQt6-Fluent-Widgets>=1.11.3
 ```
 
-配置目录沿用历史路径 `~/.memodesk/`（含登录态、草稿、Tag 规则），从旧版本升级到 Serapi 不会丢数据；这是内部兼容路径，不是项目名的延续。
+配置目录为 `~/.serapi/`（含配置、草稿、个人词典/Tag 规则）。首次启动会从旧目录 `~/.memodesk/` 自动迁移 app.json、草稿和个人资产，不覆盖已有新数据。
 
 ## 快捷键
 
@@ -199,7 +199,7 @@ python tests/run_all.py --only test_seg_nav.py --only test_filter.js
 - 不收集遥测，不自动上传项目内容。
 - 更新检查只访问 GitHub 公开 API；只提示版本和说明，不自动下载。
 - 读写通过 memoQ 页面自己的接口；确认、拒绝和写回仍走 memoQ 的流程。
-- 本地词典、草稿和个人词库存放在本机 `~/.memodesk/`，不会上传。
+- 本地词典、草稿和个人词库存放在本机 `~/.serapi/`；旧版 `~/.memodesk/` 数据首次启动自动迁移，不会上传。
 
 ## 已知限制
 

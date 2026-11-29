@@ -24,10 +24,21 @@ jobs:
         with:
           python-version: "3.14"
 
-      - name: Install dependencies
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: electron/package-lock.json
+
+      - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
+
+      - name: Install Electron dependencies
+        working-directory: electron
+        run: npm ci
 
       - name: Offline regression
         shell: pwsh
@@ -44,6 +55,10 @@ jobs:
             node $t.FullName
             if ($LASTEXITCODE -ne 0) { throw "failed: $($t.Name)" }
           }
+          Push-Location electron
+          node tests\workspace-contract.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
 
       - name: Verify version matches tag
         if: startsWith(github.ref, 'refs/tags/')
@@ -51,46 +66,51 @@ jobs:
         run: |
           $tag = "${{ github.ref_name }}"
           $wanted = $tag -replace '^v', ''
-          $match = Select-String -Path app\version.py -Pattern 'APP_VERSION\s*=\s*"([^"]+)"'
-          if (-not $match) { throw "APP_VERSION not found in app/version.py" }
+          $match = Select-String -Path serapi_shared\version.py -Pattern 'APP_VERSION\s*=\s*"([^"]+)"'
+          if (-not $match) { throw "APP_VERSION not found in serapi_shared/version.py" }
           $appVer = $match.Matches[0].Groups[1].Value
           if ($wanted -ne $appVer) { throw "tag $tag does not match APP_VERSION $appVer" }
           Write-Host "version ok: $appVer"
 
-      - name: Build portable (PyInstaller onedir)
-        run: pyinstaller --noconfirm Serapi.spec
-
-      - name: Zip portable build
-        shell: pwsh
+      - name: Build sidecar and packages
+        working-directory: electron
+        env:
+          SERAPI_PYTHON: python
         run: |
-          Compress-Archive -Path dist\Serapi\* -DestinationPath dist\Serapi-win64.zip -Force
+          npm run build:sidecar
+          npm run dist
+          npm run dist:installer
 
-      - name: Install Inno Setup
-        run: choco install innosetup --no-progress -y
-
-      - name: Build installer
+      - name: Prepare release body
+        if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
+        working-directory: electron
         run: |
-          $ver = "${{ github.ref_name }}"
-          if (-not $ver -or $ver -eq "") { $ver = "dev" }
-          $ver = $ver -replace '^v', ''
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
-            "/DMyAppVersion=$ver" "/DMyAppOwner=${{ github.repository_owner }}" `
-            "installer\Serapi.iss"
-          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+          $portable = Get-Item 'dist\Serapi 2.0.0.exe'
+          $setup = Get-Item 'dist\Serapi-Setup-2.0.0.exe'
+          $portableHash = (Get-FileHash $portable.FullName -Algorithm SHA256).Hash
+          $setupHash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash
+          $body = Get-Content '..\docs\RELEASE_2.0.0.md' -Raw
+          $body += "`n`n## CI artifact checksums`n`n"
+          $body += "portable: $($portable.Name)  $($portable.Length) bytes  SHA256 $portableHash`n"
+          $body += "installer: $($setup.Name)  $($setup.Length) bytes  SHA256 $setupHash`n"
+          Set-Content -Path 'dist\release-body.md' -Value $body -Encoding utf8
 
       - name: Attach to release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
+          body_path: electron/dist/release-body.md
           files: |
-            dist/Serapi-win64.zip
-            installer/Output/Serapi-Setup.exe
-          fail_on_unmatched_files: false
+            electron/dist/Serapi 2.0.0.exe
+            electron/dist/Serapi-Setup-2.0.0.exe
+          fail_on_unmatched_files: true
 
       - name: Upload artifact (manual runs)
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         uses: actions/upload-artifact@v4
         with:
           name: Serapi-win64
-          path: dist/Serapi-win64.zip
+          path: |
+            electron/dist/Serapi 2.0.0.exe
+            electron/dist/Serapi-Setup-2.0.0.exe
