@@ -61,7 +61,9 @@ assert.ok(!app.includes('window.confirm'), 'update flow no longer uses native co
 assert.ok(app.includes('function updateDeferUntil'), 'update reminders can be deferred for a day');
 assert.ok(html.includes('updateOverlay') && html.includes('updateDownload'), 'update overlay has download/skip controls');
 assert.ok(html.includes('tag-profile.js'), 'project tag profile module is loaded');
-assert.ok(html.includes('bgIntensity') && html.includes('bgEdgeOnly'), 'background intensity/blur/dim/scope controls are exposed');
+assert.ok(html.includes('bgIntensity') && html.includes('bgEdgeOnly') && html.includes('bgPanelOpacity'), 'background intensity/blur/dim/panel/scope controls are exposed');
+assert.ok(html.includes('workspace-backdrop'), 'the engine UI has a dedicated background layer');
+assert.ok(css.includes('.workspace-backdrop'), 'the background layer is painted below the app but above the page canvas');
 assert.ok(tagProfile.includes('resolveProfile'), 'tag profile remains available');
 assert.ok(html.includes('run-lines.js'), 'flat row runs are normalized in the workspace');
 assert.ok(app.includes('SerapiRuns.toLines'), 'the editor converts list-row flat runs to lines');

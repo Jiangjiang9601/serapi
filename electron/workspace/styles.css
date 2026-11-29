@@ -43,7 +43,7 @@
   --window-bg-dim: .18;
   --window-bg-size: cover;
   --panel-alpha: .86;
-  --editor-alpha: .96;
+  --editor-alpha: .95;
   --chrome-alpha: .88;
 }
 
@@ -70,7 +70,7 @@ kbd {
   border-radius: 5px; padding: 1px 5px; line-height: 1.5;
 }
 
-.app { height: 100vh; display: grid; grid-template-rows: 62px minmax(0, 1fr) 32px; padding: 12px 14px 9px; gap: 8px; }
+.app { position: relative; z-index: 1; height: 100vh; display: grid; grid-template-rows: 62px minmax(0, 1fr) 32px; padding: 12px 14px 9px; gap: 8px; }
 
 /* top bar */
 .topbar {
@@ -606,13 +606,15 @@ body.dark .toast { background: #f1ece3; color: #171a1b; }
 /* memoQ tag capsules: readable in place, intentionally not ordinary text. */
 .tag-pill {
   display: inline-flex; align-items: center; gap: 4px;
-  height: 20px; margin: 0 2px; padding: 0 6px;
-  border: 1px solid rgba(40, 92, 78, 0.22);
-  border-radius: 6px;
-  background: rgba(40, 92, 78, 0.085);
-  color: #3a6b5c;
-  font: 500 0.78em/1 var(--mono);
+  height: 19px; margin: 0 1px; padding: 0 5px;
+  border: 1px solid rgba(45, 40, 34, 0.10);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.42);
+  color: #514a40;
+  font: 500 0.76em/1 var(--font-ui);
+  letter-spacing: .005em;
   vertical-align: -3px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
   white-space: nowrap;
   cursor: default;
   user-select: none;
@@ -623,9 +625,9 @@ body.dark .toast { background: #f1ece3; color: #171a1b; }
 .tag-pill.tag-bold { font-weight: 800; }
 .tag-pill.tag-italic { font-style: italic; }
 .tag-pill.tag-underline { text-decoration: underline; }
-body.dark .tag-pill { color: #a8d8c9; background: rgba(120, 200, 170, 0.075); border-color: rgba(120, 200, 170, 0.18); }
-body.dark .tag-pill.tag-placeholder { color: #d6b98c; background: rgba(180, 140, 85, 0.10); border-color: rgba(190, 155, 100, 0.22); }
-body.dark .tag-pill.tag-sprite, body.dark .tag-pill.tag-item { color: #9fd7c4; background: rgba(120, 200, 170, 0.075); border-color: rgba(120, 200, 170, 0.20); }
+body.dark .tag-pill { color: #d9d1c4; background: rgba(255, 255, 255, 0.055); border-color: rgba(255, 255, 255, 0.12); box-shadow: none; }
+body.dark .tag-pill.tag-placeholder { color: #d7c7ad; background: rgba(255, 248, 235, 0.055); border-color: rgba(255, 235, 205, 0.14); }
+body.dark .tag-pill.tag-sprite, body.dark .tag-pill.tag-item { color: #a8d8c9; background: rgba(180, 220, 205, 0.055); border-color: rgba(160, 210, 190, 0.14); }
 
 
 /* Outer theme variants (accent only; layout is fixed). */
@@ -699,16 +701,20 @@ body.dark { --jade: #8fd4c0; --jade-soft: rgba(143, 212, 192, .12); }
 @media (max-width: 720px) { .tag-rules-grid { grid-template-columns: 1fr; } }
 
 .tag-pill.tag-placeholder {
-  color: #7a5a35;
-  background: rgba(180, 140, 85, 0.11);
-  border-color: rgba(150, 110, 60, 0.30);
+  color: #6e5c45;
+  background: rgba(255, 252, 246, 0.54);
+  border-color: rgba(90, 70, 48, 0.13);
 }
-.tag-pill.tag-placeholder::before { display: inline; content: "◇"; font-size: 10px; opacity: .7; }
+.tag-pill.tag-placeholder::before { display: inline; content: "◇"; font-size: 8px; line-height: 1; opacity: .55; }
 .tag-pill.tag-hidden { color: #64748b; background: #e2e8f0; border-color: #cbd5e1; opacity: .72; }
 .source-text .tag-pill { cursor: pointer; }
 .source-text .tag-pill:hover { filter: brightness(1.06); }
 .tag-icon { width: 12px; height: 12px; object-fit: contain; vertical-align: -2px; margin-right: 3px; flex: none; }
-.tag-pill.tag-sprite, .tag-pill.tag-item { color: #356b60; background: rgba(53, 107, 96, .075); border-color: rgba(53, 107, 96, .22); }
+.tag-pill.tag-sprite, .tag-pill.tag-item {
+  color: #45655c;
+  background: rgba(247, 250, 248, 0.58);
+  border-color: rgba(53, 107, 96, 0.14);
+}
 .tag-pill.tag-color {
   color: var(--tag-accent, #b42318);
   border: 0;
@@ -716,8 +722,9 @@ body.dark { --jade: #8fd4c0; --jade-soft: rgba(143, 212, 192, .12); }
   border-radius: 0;
   padding: 0 4px;
   background: transparent;
+  box-shadow: none;
   font-weight: 500;
-  opacity: .88;
+  opacity: .9;
 }
 
 
@@ -892,19 +899,21 @@ body.workspace-empty .statusbar { opacity: .35; }
 .hit-rate.ar { color: #6d28d9; background: transparent; font-size: 9px; }
 
 
-body::before {
-  content: ""; position: fixed; inset: -18px; z-index: -2; pointer-events: none;
+body::before, body::after { display: none; }
+.workspace-backdrop {
+  position: fixed; inset: -18px; z-index: 0; pointer-events: none;
   background-image: var(--window-bg-image, none);
   background-size: var(--window-bg-size, cover); background-position: center;
+  background-repeat: no-repeat;
   opacity: var(--window-bg-opacity, .24);
   filter: blur(var(--window-bg-blur, 12px)) saturate(.9);
   transform: scale(1.02);
 }
-body::after {
-  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+.workspace-backdrop::after {
+  content: ""; position: fixed; inset: 0;
   background: rgba(239, 233, 223, var(--window-bg-dim, .18));
 }
-body.dark::after { background: rgba(15, 18, 18, var(--window-bg-dim, .18)); }
+body.dark .workspace-backdrop::after { background: rgba(15, 18, 18, var(--window-bg-dim, .18)); }
 
 
 .assets-history { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 24px 10px; }
@@ -1069,3 +1078,40 @@ body.dark .confirm-card { background: #202425; border-color: rgba(255,255,255,.1
 .tag-profile-qa { padding: 12px 22px 16px; border-top: 1px solid var(--line-soft); }
 .tag-profile-qa .tag-profile-form-grid { margin-top: 8px; }
 @media (max-width: 760px) { .tag-profile-form-grid { grid-template-columns: 1fr 1fr; } }
+
+
+/* Custom window backgrounds must win over the per-theme editor surfaces:
+   those rules live later in the file than the glass tokens. */
+body.has-window-bg .editor.editor-theme-green .code-scroll {
+  background: rgba(238, 246, 238, var(--editor-alpha));
+}
+body.has-window-bg .editor.editor-theme-sepia .code-scroll {
+  background: rgba(248, 239, 224, var(--editor-alpha));
+}
+body.has-window-bg .editor.editor-theme-light .code-scroll {
+  background: rgba(251, 250, 246, var(--editor-alpha));
+}
+body.has-window-bg .editor.editor-theme-dark .code-scroll {
+  background: rgba(30, 37, 33, var(--editor-alpha));
+}
+body.bg-edge-only .editor.editor-theme-green .code-scroll { background: #eef6ee; }
+body.bg-edge-only .editor.editor-theme-sepia .code-scroll { background: #f8efe0; }
+body.bg-edge-only .editor.editor-theme-light .code-scroll { background: #fbfaf6; }
+body.bg-edge-only .editor.editor-theme-dark .code-scroll { background: #1e2521; }
+
+
+/* One translucent surface, not editor + code-scroll stacked (stacking two
+   translucent layers made the background look invisible). */
+body.has-window-bg .editor {
+  background: rgba(253, 251, 247, var(--panel-alpha));
+}
+body.has-window-bg .editor .code-scroll {
+  background: transparent;
+}
+body.bg-edge-only .editor .code-scroll {
+  background: #eef6ee;
+}
+body.bg-edge-only .editor.editor-theme-sepia .code-scroll { background: #f8efe0; }
+body.bg-edge-only .editor.editor-theme-light .code-scroll { background: #fbfaf6; }
+body.bg-edge-only .editor.editor-theme-dark .code-scroll { background: #1e2521; }
+body.dark.has-window-bg .editor { background: rgba(30, 34, 35, var(--panel-alpha)); }

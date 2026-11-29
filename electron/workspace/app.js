@@ -4150,7 +4150,7 @@ function maybeAutoUpdateCheck() {
 
 const WINDOW_BG_KEY = "serapi:windowBackground";
 const WINDOW_BG_CONFIG_KEY = "serapi:windowBackgroundConfig";
-const DEFAULT_WINDOW_BG_CONFIG = { intensity: 24, blur: 12, dim: 18, fit: "cover", edgeOnly: false };
+const DEFAULT_WINDOW_BG_CONFIG = { intensity: 24, blur: 12, dim: 18, panelOpacity: 86, fit: "cover", edgeOnly: false };
 let windowBackgroundConfig = { ...DEFAULT_WINDOW_BG_CONFIG };
 
 function normalizeWindowBgConfig(raw) {
@@ -4160,9 +4160,10 @@ function normalizeWindowBgConfig(raw) {
     return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : fallback;
   };
   return {
-    intensity: clamp(cfg.intensity, 0, 40, DEFAULT_WINDOW_BG_CONFIG.intensity),
+    intensity: clamp(cfg.intensity, 0, 70, DEFAULT_WINDOW_BG_CONFIG.intensity),
     blur: clamp(cfg.blur, 0, 24, DEFAULT_WINDOW_BG_CONFIG.blur),
     dim: clamp(cfg.dim, 0, 35, DEFAULT_WINDOW_BG_CONFIG.dim),
+    panelOpacity: clamp(cfg.panelOpacity, 55, 100, DEFAULT_WINDOW_BG_CONFIG.panelOpacity),
     fit: cfg.fit === "contain" ? "contain" : "cover",
     edgeOnly: !!cfg.edgeOnly,
   };
@@ -4194,19 +4195,23 @@ function updateBackgroundState() {
   const intensity = document.querySelector("#bgIntensity");
   const blur = document.querySelector("#bgBlur");
   const dim = document.querySelector("#bgDim");
+  const panelOpacity = document.querySelector("#bgPanelOpacity");
   const fit = document.querySelector("#bgFit");
   const edge = document.querySelector("#bgEdgeOnly");
   if (intensity && Number(intensity.value) !== cfg.intensity) intensity.value = String(cfg.intensity);
   if (blur && Number(blur.value) !== cfg.blur) blur.value = String(cfg.blur);
   if (dim && Number(dim.value) !== cfg.dim) dim.value = String(cfg.dim);
+  if (panelOpacity && Number(panelOpacity.value) !== cfg.panelOpacity) panelOpacity.value = String(cfg.panelOpacity);
   if (fit && fit.value !== cfg.fit) fit.value = cfg.fit;
   if (edge) edge.checked = !!cfg.edgeOnly;
   const intensityOut = document.querySelector("#bgIntensityValue");
   const blurOut = document.querySelector("#bgBlurValue");
   const dimOut = document.querySelector("#bgDimValue");
+  const panelOpacityOut = document.querySelector("#bgPanelOpacityValue");
   if (intensityOut) intensityOut.textContent = cfg.intensity + "%";
   if (blurOut) blurOut.textContent = cfg.blur + "px";
   if (dimOut) dimOut.textContent = cfg.dim + "%";
+  if (panelOpacityOut) panelOpacityOut.textContent = cfg.panelOpacity + "%";
 }
 
 function applyWindowBackgroundConfig(config, persist) {
@@ -4217,6 +4222,8 @@ function applyWindowBackgroundConfig(config, persist) {
   style.setProperty("--window-bg-blur", cfg.blur + "px");
   style.setProperty("--window-bg-dim", String(cfg.dim / 100));
   style.setProperty("--window-bg-size", cfg.fit);
+  style.setProperty("--panel-alpha", String(cfg.panelOpacity / 100));
+  style.setProperty("--editor-alpha", String(Math.min(98, Math.max(55, cfg.panelOpacity + 10)) / 100));
   document.body.classList.toggle("has-window-bg", !!backgroundImageValue());
   document.body.classList.toggle("bg-edge-only", !!cfg.edgeOnly);
   if (persist) {
@@ -4231,6 +4238,7 @@ function readWindowBackgroundConfigFromControls() {
     intensity: value("#bgIntensity") ? value("#bgIntensity").value : windowBackgroundConfig.intensity,
     blur: value("#bgBlur") ? value("#bgBlur").value : windowBackgroundConfig.blur,
     dim: value("#bgDim") ? value("#bgDim").value : windowBackgroundConfig.dim,
+    panelOpacity: value("#bgPanelOpacity") ? value("#bgPanelOpacity").value : windowBackgroundConfig.panelOpacity,
     fit: value("#bgFit") ? value("#bgFit").value : windowBackgroundConfig.fit,
     edgeOnly: value("#bgEdgeOnly") ? value("#bgEdgeOnly").checked : windowBackgroundConfig.edgeOnly,
   });
@@ -4357,7 +4365,7 @@ function initSettings() {
     applyWindowBackground("", true);
     toast("窗口背景已清除");
   });
-  ["#bgIntensity", "#bgBlur", "#bgDim"].forEach((selector) => {
+  ["#bgIntensity", "#bgBlur", "#bgDim", "#bgPanelOpacity"].forEach((selector) => {
     document.querySelector(selector)?.addEventListener("input", () => {
       applyWindowBackgroundConfig(readWindowBackgroundConfigFromControls(), true);
     });
