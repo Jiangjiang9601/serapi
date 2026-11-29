@@ -605,29 +605,34 @@ body.dark .toast { background: #f1ece3; color: #171a1b; }
 
 /* memoQ tag capsules: readable in place, intentionally not ordinary text. */
 .tag-pill {
-  display: inline-flex; align-items: center; gap: 4px;
-  height: 19px; margin: 0 1px; padding: 0 5px;
-  border: 1px solid rgba(45, 40, 34, 0.10);
-  border-radius: 5px;
-  background: rgba(255, 255, 255, 0.42);
+  display: inline;
+  margin: 0 1px;
+  padding: 0 3px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
   color: #514a40;
-  font: 500 0.76em/1 var(--font-ui);
+  font: inherit;
+  font-size: .92em;
+  line-height: inherit;
   letter-spacing: .005em;
-  vertical-align: -3px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  vertical-align: baseline;
   white-space: nowrap;
   cursor: default;
   user-select: none;
+  transition: background var(--motion), border-color var(--motion);
 }
+.tag-pill:hover { background: rgba(60, 50, 40, .055); border-color: transparent; }
 .tag-pill::before { display: none; }
 .tag-pill.tag-newline { color: #8a6d2f; background: rgba(138, 109, 47, 0.10); border-color: rgba(138, 109, 47, 0.25); }
 .tag-pill.tag-style { color: #7a4b8c; background: rgba(122, 75, 140, 0.09); border-color: rgba(122, 75, 140, 0.22); }
 .tag-pill.tag-bold { font-weight: 800; }
 .tag-pill.tag-italic { font-style: italic; }
 .tag-pill.tag-underline { text-decoration: underline; }
-body.dark .tag-pill { color: #d9d1c4; background: rgba(255, 255, 255, 0.055); border-color: rgba(255, 255, 255, 0.12); box-shadow: none; }
-body.dark .tag-pill.tag-placeholder { color: #d7c7ad; background: rgba(255, 248, 235, 0.055); border-color: rgba(255, 235, 205, 0.14); }
-body.dark .tag-pill.tag-sprite, body.dark .tag-pill.tag-item { color: #a8d8c9; background: rgba(180, 220, 205, 0.055); border-color: rgba(160, 210, 190, 0.14); }
+body.dark .tag-pill { color: #d9d1c4; background: transparent; border-color: transparent; }
+body.dark .tag-pill:hover { background: rgba(255, 255, 255, .07); }
+body.dark .tag-pill.tag-placeholder { color: #d7c7ad; background: rgba(199, 173, 134, .10); }
+body.dark .tag-pill.tag-sprite, body.dark .tag-pill.tag-item { color: #a8d8c9; background: transparent; }
 
 
 /* Outer theme variants (accent only; layout is fixed). */
@@ -702,29 +707,31 @@ body.dark { --jade: #8fd4c0; --jade-soft: rgba(143, 212, 192, .12); }
 
 .tag-pill.tag-placeholder {
   color: #6e5c45;
-  background: rgba(255, 252, 246, 0.54);
-  border-color: rgba(90, 70, 48, 0.13);
+  background: rgba(199, 173, 134, .10);
+  border-color: transparent;
 }
-.tag-pill.tag-placeholder::before { display: inline; content: "◇"; font-size: 8px; line-height: 1; opacity: .55; }
+.tag-pill.tag-placeholder:hover { background: rgba(199, 173, 134, .16); }
+.tag-pill.tag-placeholder::before { display: inline; content: "◇"; font-size: .78em; line-height: 1; opacity: .5; margin-right: 3px; }
 .tag-pill.tag-hidden { color: #64748b; background: #e2e8f0; border-color: #cbd5e1; opacity: .72; }
 .source-text .tag-pill { cursor: pointer; }
 .source-text .tag-pill:hover { filter: brightness(1.06); }
-.tag-icon { width: 12px; height: 12px; object-fit: contain; vertical-align: -2px; margin-right: 3px; flex: none; }
+.tag-icon { width: 13px; height: 13px; object-fit: contain; vertical-align: -2px; margin-right: 3px; }
 .tag-pill.tag-sprite, .tag-pill.tag-item {
   color: #45655c;
-  background: rgba(247, 250, 248, 0.58);
-  border-color: rgba(53, 107, 96, 0.14);
+  background: transparent;
+  border-color: transparent;
 }
+.tag-pill.tag-sprite:hover, .tag-pill.tag-item:hover { background: rgba(53, 107, 96, .07); }
 .tag-pill.tag-color {
   color: var(--tag-accent, #b42318);
   border: 0;
   border-left: 2px solid currentColor;
   border-radius: 0;
-  padding: 0 4px;
+  padding: 0 3px 0 4px;
   background: transparent;
   box-shadow: none;
   font-weight: 500;
-  opacity: .9;
+  opacity: .92;
 }
 
 
