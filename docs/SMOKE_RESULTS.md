@@ -361,3 +361,9 @@ memoQ WebTrans 新版术语 API 的 DELETE 端点返回 HTTP 405；Serapi UI 已
 - 目标 view 缺失/不一致时改为按缓存 rowId 直接 PUT；
 - confirm 在 Engine 行未渲染时按缓存 rowId 兜底；
 - 离线单测 `test_direct_write.js` 验证不依赖 view 的 PUT；真实长文档写回待登录环境复测。
+
+
+### 2026-11-30 E69 背景替换
+
+- 背景按钮改为页面内文件选择 + FileReader；合成 File 事件替换背景成功，应用保持响应，无闪退；
+- 真实系统文件对话框替换和 >8MB 拒绝待真机复测。

@@ -5210,7 +5210,11 @@ function initSettings() {
   bindTbPref("#tbShowExamples", "examples");
   document.querySelector("#quickTermClear")?.addEventListener("click", clearQuickTermMemory);
   document.querySelector("#updateCheck")?.addEventListener("click", () => runUpdateCheck(true));
+  const bgFileInput = document.querySelector("#bgFileInput");
   document.querySelector("#backgroundPick")?.addEventListener("click", async () => {
+    // Prefer an in-page file picker. Opening a native Electron dialog from a
+    // themed workspace window has crashed Electron 45 on some Windows shells.
+    if (bgFileInput) { bgFileInput.value = ""; bgFileInput.click(); return; }
     const host = window.serapiHost;
     if (!host || !host.pickBackground) { toast("背景选择不可用"); return; }
     const picked = await host.pickBackground();
@@ -5220,6 +5224,20 @@ function initSettings() {
     } else if (picked && picked.error) {
       toast("背景设置失败：" + picked.error);
     }
+  });
+  bgFileInput?.addEventListener("change", () => {
+    const file = bgFileInput.files && bgFileInput.files[0];
+    if (!file) return;
+    if (file.size > 8 * 1024 * 1024) { toast("图片超过 8MB"); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || "");
+      if (!dataUrl) { toast("读取背景图片失败"); return; }
+      applyWindowBackground(dataUrl, true);
+      toast("窗口背景已更新");
+    };
+    reader.onerror = () => toast("读取背景图片失败");
+    reader.readAsDataURL(file);
   });
   document.querySelector("#backgroundClear")?.addEventListener("click", () => {
     applyWindowBackground("", true);
