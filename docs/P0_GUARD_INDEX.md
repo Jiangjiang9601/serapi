@@ -1,0 +1,46 @@
+# P0 守卫索引
+
+> 用途：把 `docs/MUST_DO.md` 的 P0 红线映射到具体守卫、真机步骤和当前状态。
+> 修改任何涉及 P0 的代码前，先找到对应编号；改完后必须让对应守卫变绿，或明确标记“待真机验证”。
+
+状态：
+- ✅ 有离线守卫且通过
+- 🧪 有守卫，但仍需真实 memoQ 文档验证
+- ⏳ 尚未有可用守卫 / 需要补运行时校验
+
+| 编号 | P0 不变量 | 离线守卫 | 运行时/真机 | 状态 |
+|---|---|---|---|---|
+| P0-01 | 不写错行：写回只能落到当前选中段的 rowId | `tests/test_direct_write.js`；`electron/tests/workspace-contract.js` 的 direct row PUT 断言 | SMOKE E65、E68；写后服务器回读 rowId | 🧪 |
+| P0-02 | 不假保存：服务器未确认就不能显示成功 | `tests/test_direct_write.js`；写回失败路径 | 写后重新读取目标行内容；失败保留草稿 | 🧪 |
+| P0-03 | 不丢译文：切段/滚动/刷新/重启后已保存内容仍在 | `tests/test_save_flow.py`；`tests/test_segment_sync.py`；SMOKE E55/E65 | 真实长文档保存后刷新/切文档回读 | 🧪 |
+| P0-04 | 确认不错行：写回和确认使用同一 rowId | `tests/test_row_actions.py`；`electron/tests/workspace-contract.js`；row_ops 缓存 rowId 回退 | SMOKE E68；确认后服务器状态回读 | 🧪 |
+| P0-05 | 不无意改状态：无编辑时已确认行保持已确认 | `tests/test_row_status.py`；`tests/test_status_bridge.js`；workspace contract read-first 断言 | SMOKE E57；自动跳转后检查状态 | 🧪 |
+| P0-06 | 换行 Tag 不丢/不多：对齐行不产生尾部 Tag | `tests/test_newline_runs.js`；`tests/test_newline_tags.py` | SMOKE E56；真实多换行 Tag 段写回对比 | 🧪 |
+| P0-07 | 不绕过权限：只读/锁定/跟踪修改/WritePolicy 必须拒绝 | `tests/test_write_policy.py`；`tests/test_save_flow.py` | 真实只读/锁定/跟踪修改文档冒烟 | 🧪 |
+| P0-08 | 不泄露隐私：真实 URL/GUID/项目名/正文不进提交、日志、截图、fixture | `tests/test_api_fixtures.py` 的 synthetic/URL/GUID 检查；`tests/test_process_guards.py` 账本守卫 | 提交前人工脱敏检查；截图/日志抽查 | 🧪 |
+| P0-09 | 失败不破坏内容：写回/确认失败不清空本地编辑 | `tests/test_save_flow.py`；`tests/test_incremental_sync.py` | 真实写回失败后切段再回来，内容仍在 | 🧪 |
+
+## 运行时守卫要求（P0 完成前必须补）
+
+- 写回成功后从服务器重新读取目标 rowId 内容，不一致就报错，不显示成功；
+- 确认成功后重新读取目标行状态，不能只改本地 badge；
+- 写回和确认使用同一个 rowId，并在失败时保留 `_dirty` 和编辑器内容；
+- 没有用户编辑/保存意图时，不调用改状态的 Engine 写操作。
+
+## 每次改动的检查顺序
+
+1. 找到受影响的 P0 编号；
+2. 先跑对应离线守卫；
+3. 跑全量离线测试；
+4. 跑五个 Electron contracts；
+5. 涉及真实行为的，执行对应 SMOKE；
+6. 没有真机结果时，交付说明只能写“已实现，待真机验证”。
+
+## 当前明确待真机
+
+- P0-01/P0-02/P0-04/P0-06：真实长文档滚动加载后写回、确认、刷新持久化；
+- P0-05：确认后自动跳转，下一段已确认时状态不变；
+- P0-03/P0-09：真实失败后内容保留；
+- P0-08：提交前人工脱敏。
+
+> 本索引不代替 `docs/SMOKE.md`。SMOKE 才是真实 memoQ 行为的验收记录。
