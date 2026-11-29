@@ -174,3 +174,6 @@
 | 升级后背景图案/透明度设置丢失 | 背景图片和配置只存在 renderer 的 localStorage，升级/存储清理后直接丢失 | 图片与配置写入稳定 userData 的 `background-image`/`background-meta.json`；首次启动迁移 localStorage 与旧 `bg.png/bg.jpg`；SMOKE E63 |
 
 | 最新源码仍无法滚动加载/拖分割条 | `bootWorkspace` 在无段时提前 return，跳过了 `initSplitter` 与 `initSegmentScrollLoader` 的绑定；之后 Engine 行加载出来也没有监听 | 两个 listener 在 `loadWorkspaceSnapshot` 前绑定；SMOKE E64 |
+
+| 滚动加载后写回报“写入行与当前活动行不一致，已拒绝” | 目标行未挂载 Engine view，`writeSegment` 回退到旧活动 view 并拒绝 | 写回前 `activateRow(target)`，仅对“不一致”错误重试三次；SMOKE E65 |
+| 段列表加载多后界面发卡 | 每轮状态轮询都全量 sidecar 归一化；列表每次加载全量重渲染 | 已实现状态签名短路/自适应退避/加载让路；后续 P1 增量列表、P2 状态轻量化、P3 窗口化见 `docs/PERFORMANCE.md`；SMOKE E66 |

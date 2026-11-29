@@ -340,3 +340,10 @@ memoQ WebTrans 新版术语 API 的 DELETE 端点返回 HTTP 405；Serapi UI 已
 
 - 真实源码窗口启动于在线任务页（`segments=0`）时，`#segList.dataset.loadMoreBound` 已为 `1`；
 - 根因是 `bootWorkspace` 空分支提前 return，已把 `initSplitter()`/`initSegmentScrollLoader()` 提前到 snapshot 加载前；行加载后分割条、滚动加载无需重启。
+
+
+### 2026-11-29 E65/E66 写回与性能
+
+- 写回路径已加目标行激活和“不一致”重试；
+- 状态轮询加 `rowsSignature` 短路、加载/跳行让路、按段数自适应退避；
+- 真实长文档写回和 1000+ 段流畅度待真机验证。

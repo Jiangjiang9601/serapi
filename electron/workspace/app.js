@@ -2772,7 +2772,25 @@ async function saveCurrentSegment(confirm) {
       toast((decision && (decision.reason || decision.error)) || "写入被策略阻止");
       return;
     }
-    const write = await host.invokeEngineApi("writeSegment", [tokens, seg.key]);
+    const activateForWrite = async () => {
+      try {
+        await host.invokeEngineApi("activateRow", [seg.no]);
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        // readSegment retries the pending virtual-grid focus, so writeSegment
+        // can find the mounted view by rowId on the next attempt.
+        await host.invokeEngineApi("readSegment", [seg.key]);
+        await new Promise((resolve) => setTimeout(resolve, 120));
+      } catch (_) {}
+    };
+    await activateForWrite();
+    let write = await host.invokeEngineApi("writeSegment", [tokens, seg.key]);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const err = write && write.value && write.value.err || write && write.error || "";
+      if (write && write.ok && write.value && write.value.ok) break;
+      if (!String(err).includes("不一致")) break;
+      await activateForWrite();
+      write = await host.invokeEngineApi("writeSegment", [tokens, seg.key]);
+    }
     if (!write || !write.ok || !write.value || !write.value.ok) {
       toast("写回失败：" + ((write && (write.value && write.value.err || write.error)) || "unknown"));
       return;
@@ -3729,6 +3747,7 @@ function scheduleStatusSync(delay) {
   statusSyncTimer = setTimeout(syncRowStatuses, delay || 1800);
 }
 
+let lastStatusSyncSignature = "";
 async function syncRowStatuses() {
   const host = window.serapiHost;
   if (!host || !host.invokeEngineApi || !host.sidecar || statusSyncInFlight) {
@@ -3736,10 +3755,18 @@ async function syncRowStatuses() {
     return;
   }
   if (workspaceSource !== "engine-listRows") { scheduleStatusSync(1200); return; }
+  if (segLoadMoreInFlight || jumpBusy) { scheduleStatusSync(1600); return; }
   statusSyncInFlight = true;
   try {
     const listed = await host.invokeEngineApi("listRows", []);
     if (listed && listed.ok && listed.value && listed.value.ok && Array.isArray(listed.value.rows)) {
+      const signature = rowsSignature(listed.value.rows);
+      if (signature === lastStatusSyncSignature) {
+        statusSyncInFlight = false;
+        scheduleStatusSync(Math.max(1200, segments.length > 500 ? 3200 : 1400));
+        return;
+      }
+      lastStatusSyncSignature = signature;
       const normalized = await host.sidecar.call("workspace.normalize", {
         rows: listed.value.rows,
         project: { name: "memoQ", file: "", languages: "", progress: null },
@@ -3769,7 +3796,8 @@ async function syncRowStatuses() {
     }
   } catch (_) {}
   statusSyncInFlight = false;
-  scheduleStatusSync(900);
+  const delay = segments.length > 1200 ? 5000 : segments.length > 400 ? 3000 : 1200;
+  scheduleStatusSync(delay);
 }
 
 let loadedStatusRefreshTimer = null;
