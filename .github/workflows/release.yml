@@ -40,6 +40,18 @@ jobs:
         working-directory: electron
         run: npm ci
 
+      - name: Ensure Electron binary
+        working-directory: electron
+        shell: pwsh
+        run: |
+          Remove-Item Env:ELECTRON_SKIP_BINARY_DOWNLOAD -ErrorAction SilentlyContinue
+          if (-not (Test-Path 'node_modules\electron\dist\electron.exe')) {
+            node node_modules/electron/install.js
+          }
+          if (-not (Test-Path 'node_modules\electron\dist\electron.exe')) {
+            throw 'Electron binary is missing after install.js'
+          }
+
       - name: Offline regression
         shell: pwsh
         run: |
