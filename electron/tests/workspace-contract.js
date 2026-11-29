@@ -69,6 +69,9 @@ assert.ok(app.includes('node.tagName === "BR"'), 'target serialization preserves
 assert.ok(app.includes('hitsCache'), 'TM/TB hits are reused briefly instead of refetched on every focus');
 assert.ok(app.includes('hitsLoading') && app.includes('正在读取记忆与术语'), 'TM/TB pane shows a loading state instead of the empty message');
 assert.ok(app.includes('hitsLoadingKey'), 'an in-flight TM/TB request is not restarted by the 3s workspace refresh');
+assert.ok(app.includes('function rowsSignature'), 'unchanged poll snapshots skip the full DOM rebuild');
+assert.ok(app.includes('HITS_CACHE_LIMIT'), 'TM/TB cache memory is bounded');
+assert.ok(app.includes('draftTimers.delete(seg.key)'), 'draft timers are cleaned up after saving');
 assert.ok(app.includes('TM/TB must still refresh'), 'refocusing a cached segment still triggers the TM/TB pane');
 assert.ok(app.includes('function openTagProfileFromPill'), 'clicking a source tag opens the project rule editor');
 assert.ok(app.includes('#codePane .source-text .tag-pill'), 'tag quick-classify click is limited to source tags');

@@ -8,6 +8,7 @@ let hitsLoadSeq = 0;
 let hitsLoading = false;
 let hitsLoadingKey = '';
 const hitsCache = new Map();
+const HITS_CACHE_LIMIT = 24;
 let termHighlightTimer = null;
 let projectInfo = {};
 let workspaceSource = "empty";
@@ -480,6 +481,7 @@ async function loadEngineSnapshot() {
             project: { name: "memoQ", file: "", languages: "", progress: null },
           });
           if (normalized && normalized.ok && normalized.result) {
+            lastRowsSignature = rowsSignature(rows);
             return applySnapshot(normalized.result);
           }
         }
@@ -529,6 +531,7 @@ function saveDraftSoon(seg) {
   clearTimeout(draftTimers.get(seg.key));
   draftTimers.set(seg.key, setTimeout(() => {
     saveDraft(seg, draftLinesFromDom(), buildTargetTokensFromDom());
+    draftTimers.delete(seg.key);
     if (note) note.textContent = "草稿已保存";
   }, 280));
 }
@@ -627,9 +630,11 @@ function targetInlineHtml(seg, tagClass) {
   return inlineRunHtml(seg, seg && seg.tgtRuns, seg && seg.tgt, seg && seg.tgtTags, tagClass || "seg-tag");
 }
 
+let segListDelegationBound = false;
 function renderSegmentList() {
-  $("#segList").innerHTML = visibleSegments().map((s) => {
-    const active = segments[state.current].no === s.no;
+  const rows = visibleSegments();
+  $("#segList").innerHTML = rows.map((s) => {
+    const active = segments[state.current] && segments[state.current].no === s.no;
     const rate = s.rate === null ? "—" : s.rate + "%";
     const qa = s.qa ? `<span class="seg-qas">● ${s.qa}</span>` : "";
     return `<div class="seg ${active ? "active" : ""}" data-no="${s.no}" data-status="${s.status}">
@@ -638,8 +643,14 @@ function renderSegmentList() {
         <div class="seg-meta"><span class="badge ${statusClass[s.status]}">${statusLabels[s.status]}</span>${qa}<span class="seg-rate">${rate}</span></div>
       </div></div>`;
   }).join("");
-  $("#segCount").textContent = visibleSegments().length;
-  $$("#segList .seg").forEach((el) => el.addEventListener("click", () => selectSegment(Number(el.dataset.no))));
+  $("#segCount").textContent = rows.length;
+  if (!segListDelegationBound) {
+    segListDelegationBound = true;
+    $("#segList").addEventListener("click", (event) => {
+      const row = event.target && event.target.closest ? event.target.closest(".seg") : null;
+      if (row && row.dataset.no) selectSegment(Number(row.dataset.no));
+    });
+  }
 }
 
 function formatContextText(text) {
@@ -2147,6 +2158,7 @@ async function loadHitsForSegment(seg, index) {
     hits = normalized.result.hits || [];
     const arHit = buildAutoreplaceHit(seg, hits);
     if (arHit) hits = [arHit, ...hits];
+    while (hitsCache.size >= HITS_CACHE_LIMIT) hitsCache.delete(hitsCache.keys().next().value);
     hitsCache.set(cacheKey, { hits, at: Date.now() });
     state.selectedHit = 0;
     renderHits();
@@ -3056,9 +3068,24 @@ let engineRefreshTimer = null;
 let engineRefreshTries = 0;
 let engineRefreshInFlight = false;
 let engineRefreshQuietUntil = 0;
+let lastRowsSignature = "";
 const pendingRowStatus = new Map();
 const STATUS_RANK = { untranslated: 0, draft: 0, edited: 1, rejected: 1, confirmed: 2, reviewer1: 3, reviewer2: 4 };
 function statusRank(status) { return STATUS_RANK[String(status || "")] ?? 0; }
+
+function rowsSignature(rows) {
+  return (rows || []).map((row) => [
+    row && row.rowNo,
+    row && (row.rowId || row.key || ""),
+    row && row.status || "",
+    row && row.locked ? 1 : 0,
+    String(row && row.src || "").length,
+    String(row && row.tgt || "").length,
+    Array.isArray(row && row.srcTags) ? row.srcTags.length : 0,
+    Array.isArray(row && row.tgtTags) ? row.tgtTags.length : 0,
+    Number(row && row.maxLen) || 0,
+  ].join(":" )).join("|");
+}
 
 function scheduleEngineRefresh(delay = 700) {
   clearTimeout(engineRefreshTimer);
@@ -3074,6 +3101,11 @@ async function refreshWorkspaceFromEngine() {
     const listed = await host.invokeEngineApi("listRows", []);
     if (listed && listed.ok && listed.value && listed.value.ok
         && Array.isArray(listed.value.rows) && listed.value.rows.length) {
+      const rows = listed.value.rows;
+      const signature = rowsSignature(rows);
+      if (workspaceSource === "engine-listRows" && segments.length && signature === lastRowsSignature) {
+        return true;
+      }
       const preservedKey = segments[state.current] ? segments[state.current].key : "";
       const normalized = await host.sidecar.call("workspace.normalize", {
         rows: listed.value.rows,
@@ -3105,6 +3137,7 @@ async function refreshWorkspaceFromEngine() {
         renderQA();
         renderHits();
         updateDataSource();
+        lastRowsSignature = signature;
         loadSegmentDetail(state.current);
         engineRefreshTries = 0;
         toast(`memoQ 文档已就绪：${segments.length} 段`);
@@ -3519,9 +3552,14 @@ function toggleFilterBar(show) {
   if (next && filterText) { filterText.focus(); filterText.select(); }
 }
 document.querySelector("#filterBtn")?.addEventListener("click", () => toggleFilterBar());
+let filterListTimer = 0;
+function renderFilteredListSoon() {
+  clearTimeout(filterListTimer);
+  filterListTimer = setTimeout(renderSegmentList, 80);
+}
 filterText?.addEventListener("input", () => {
   state.filterText = filterText.value;
-  renderSegmentList();
+  renderFilteredListSoon();
   scheduleNativeFilter();
 });
 filterRegex?.addEventListener("change", () => {

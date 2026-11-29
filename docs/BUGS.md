@@ -123,3 +123,10 @@
 | bug | 根因类别 | 守卫 |
 |---|---|---|
 | 左侧段列表有 `${PlayerName}`，中间编辑区原文/译文空白、看不到 Tag | 逻辑错误：listRows 的 `srcRuns/tgtRuns` 是扁平 run 数组，编辑器 `runsFor()` 直接把它当作“每行数组”，`[0]` 取到单个 run 后渲染为空 | `electron/workspace/run-lines.js` + `tests/test_run_lines.js`（扁平 run→行）；`electron/tests/workspace-contract.js`；`docs/SMOKE.md` E37 |
+
+
+### 2026-11-29 切段后 TM/TB 不加载
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 切到另一段再切回来，右侧 TM/TB 仍是上一段结果或不刷新 | 逻辑错误：`loadSegmentDetail()` 对 `_detailLoaded` 段落直接 return，只加载一次详情，后续聚焦不再触发 `loadHitsForSegment()` | `electron/workspace/app.js` 的 detail 已加载分支调用 hits 加载（命中 60s 缓存则立即渲染）；`electron/tests/workspace-contract.js`；`docs/SMOKE.md` E38 |
