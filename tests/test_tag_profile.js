@@ -1,0 +1,79 @@
+// Project tag profile foundation contract: layered defaults + project overrides.
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const context = { window: null, URL, JSON, Object, Array, String, Number, Boolean, Map, Set, RegExp };
+context.window = context;
+vm.createContext(context);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'electron', 'workspace', 'tag-profile.js'), 'utf8'),
+  context, { filename: 'tag-profile.js' });
+const T = context.SerapiTagProfile;
+assert(T && typeof T.resolveProfile === 'function', 'tag profile module loads');
+
+// 1) Built-in defaults are usable without a project profile.
+const empty = T.emptyProfile('proj');
+let resolved = T.resolveProfile(empty);
+assert(resolved.length >= 3, 'built-in rules are present');
+assert.equal(T.classifyToken({ name: 'mq:ch', display: 'br' }, resolved).category, 'newline');
+assert.equal(T.classifyToken({ t: 'newline' }, resolved).category, 'newline');
+let rxt = T.classifyToken({ name: 'mq:rxt', display: '${item}' }, resolved);
+assert.equal(rxt.category, 'variable');
+assert.equal(rxt.countForLimit, false);
+assert.equal(rxt.qaExempt, true);
+assert.equal(T.classifyToken({ name: 'mq:unknown' }, resolved).category, 'unknown');
+
+// 2) Project key comes from the engine URL and is server+project scoped.
+assert.equal(T.projectKeyFromUrl('https://host/memoqweb/editor/projects/abc/docs/def'),
+  'https://host|abc');
+assert.equal(T.projectKeyFromUrl('not-a-url'), '');
+
+// 3) A project override replaces the built-in and carries limits/QA flags.
+const profile = T.normalizeProfile({
+  projectKey: 'https://host|abc',
+  rules: [{
+    id: 'builtin:variable:rxt', category: 'placeholder', pattern: 'mq:rxt',
+    countForLimit: true, qaExempt: false, limits: { maxChars: 24, maxLines: 1 },
+  }],
+}, 'https://host|abc');
+resolved = T.resolveProfile(profile);
+const overridden = T.classifyToken({ name: 'mq:rxt', display: '${playerName}' }, resolved);
+assert.equal(overridden.category, 'placeholder');
+assert.equal(overridden.rule.id, 'builtin:variable:rxt');
+assert.equal(overridden.countForLimit, true);
+assert.equal(overridden.qaExempt, false);
+assert.deepEqual(overridden.limits, { maxChars: 24, maxLines: 1 });
+assert.equal(resolved.filter((rule) => rule.id === 'builtin:variable:rxt').length, 1,
+  'replaced rule appears exactly once');
+
+// 4) A custom project rule wins before built-ins and supports wildcards.
+const custom = T.normalizeProfile({
+  projectKey: 'https://host|abc',
+  rules: [
+    { id: 'project:item', category: 'item', pattern: 'item_*', label: '道具', icon: 'icons/item.svg', priority: 200 },
+  ],
+}, 'https://host|abc');
+resolved = T.resolveProfile(custom);
+const item = T.classifyToken({ name: 'item_potion' }, resolved);
+assert.equal(item.category, 'item');
+assert.equal(item.rule.icon, 'icons/item.svg');
+
+// 5) Disabling/deleting a built-in returns it to unknown.
+const disabled = T.normalizeProfile({ projectKey: 'p', deleted: ['builtin:variable:rxt'] }, 'p');
+assert.equal(T.classifyToken({ name: 'mq:rxt' }, T.resolveProfile(disabled)).category, 'unknown');
+
+// 6) Project profile storage is isolated per project.
+const memory = {
+  data: {},
+  getItem(key) { return this.data[key] === undefined ? null : this.data[key]; },
+  setItem(key, value) { this.data[key] = String(value); },
+  removeItem(key) { delete this.data[key]; },
+};
+const saved = T.normalizeProfile({ rules: [custom.rules[0]] }, 'https://host|abc');
+assert.equal(T.saveProjectProfile(memory, saved), true);
+assert.equal(T.loadProjectProfile(memory, 'https://host|abc').rules.length, 1);
+assert.equal(T.loadProjectProfile(memory, 'https://host|other').rules.length, 0);
+assert.equal(T.removeProjectProfile(memory, 'https://host|abc'), true);
+
+console.log('TAG_PROFILE_TEST: PASS');

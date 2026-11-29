@@ -6,6 +6,7 @@ const root = path.resolve(__dirname, '..');
 const app = fs.readFileSync(path.join(root, 'workspace', 'app.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'workspace', 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'workspace', 'styles.css'), 'utf8');
+const tagProfile = fs.readFileSync(path.join(root, 'workspace', 'tag-profile.js'), 'utf8');
 const allow = JSON.parse(fs.readFileSync(path.join(root, 'engine-api-allowlist.json'), 'utf8'));
 const autoreplace = fs.readFileSync(path.join(root, 'workspace', 'autoreplace.js'), 'utf8');
 
@@ -59,6 +60,9 @@ assert.ok(app.includes('function openUpdateOverlay'), 'update results use an in-
 assert.ok(!app.includes('window.confirm'), 'update flow no longer uses native confirm');
 assert.ok(app.includes('function updateDeferUntil'), 'update reminders can be deferred for a day');
 assert.ok(html.includes('updateOverlay') && html.includes('updateDownload'), 'update overlay has download/skip controls');
+assert.ok(html.includes('tag-profile.js'), 'project tag profile module is loaded');
+assert.ok(tagProfile.includes('resolveProfile') && tagProfile.includes('projectKeyFromUrl'), 'tag profile exposes layered resolution and project keys');
+assert.ok(tagProfile.includes('builtin:variable:rxt'), 'tag profile ships conservative built-in rules');
 assert.ok(app.includes('function suggestTagRuleClose'), 'tag rule editor suggests matching close tags');
 assert.ok(app.includes('function tagRuleLooksClose'), 'tag close detection understands token kinds');
 assert.ok(app.includes('function exportAssets'), 'personal assets can be exported');
