@@ -95,12 +95,6 @@ const sessionDataDir = chooseSessionDataDir();
 if (sessionDataDir) {
   try { app.setPath('sessionData', sessionDataDir); } catch (_) {}
 }
-// When Chromium has a writable, persistent session store, that store is the
-// single source of truth. Replaying the old JSON cookie snapshot on every start
-// restores stale CSRF/auth cookies after a profile reset and makes the login
-// POST return 400 forever. Snapshots remain only for unwritable-profile hosts.
-const DURABLE_SESSION_STORE = Boolean(sessionDataDir);
-
 // The Chromium profile is an artifact too. Opening a profile written by an older
 // Chromium major is what turned memoQ login into a permanent "服务器不可用": the
 // page sent an antiforgery cookie the server no longer recognised and every
@@ -411,7 +405,6 @@ function createExtraEngineView(tab) {
     setEngineVisible(false);
   });
   view.webContents.on('dom-ready', () => { if (view === engine) injectBridge(view); });
-  view.webContents.on('did-stop-loading', () => { try { scheduleCookieSave(profileForSession()); } catch (_) {} });
   view.webContents.on('did-start-navigation', () => {
     view.__serapiInjected = false; view.__serapiBridgeReady = false;
     if (view === engine) { engineInjected = false; engineBridgeReady = false; }
@@ -599,7 +592,6 @@ function createViews() {
     setEngineVisible(false);
   });
   engine.webContents.on('dom-ready', () => injectBridge());
-  engine.webContents.on('did-stop-loading', () => { try { scheduleCookieSave(profileForSession()); } catch (_) {} });
   if (ENGINE_FIXTURE_API_MODE) {
     // The synthetic Engine fixture does not run the bridge bundle, but QA needs
     // the same pure lint.js engine as the real page.
@@ -1121,9 +1113,9 @@ function createWindow() {
 }
 
 
-let cookiePathOverride = null;
-let cookieSaveTimer = null;
-
+// Cookie persistence belongs entirely to Chromium's persistent profile.
+// The old JSON/registry snapshots are removed at startup: replaying stale CSRF
+// cookies after a profile reset is what caused the recurring memoQ login 400.
 function legacyCookieSnapshotCandidates() {
   const out = [];
   try { out.push(path.join(app.getPath('userData'), 'cookies.json')); } catch (_) {}
@@ -1136,108 +1128,31 @@ function legacyCookieSnapshotCandidates() {
   return out;
 }
 
-function cookieCandidates() {
-  // Tie the snapshot to the same profile directory as the native store: deleting
-  // or resetting the profile deletes the snapshot with it. Never read the old
-  // machine-wide files that survived profile resets and re-poisoned login.
-  if (sessionDataDir) return [path.join(sessionDataDir, 'cookies.json')];
-  return legacyCookieSnapshotCandidates();
+function cookieSnapshotCandidates() {
+  return sessionDataDir ? [path.join(sessionDataDir, 'cookies.json')] : [];
 }
 
-function cookieFilePath() {
-  return cookiePathOverride || cookieCandidates()[0];
-}
-
-function readCookieSnapshot() {
-  for (const candidate of cookieCandidates()) {
-    try {
-      const data = JSON.parse(fs.readFileSync(candidate, 'utf8'));
-      if (Array.isArray(data)) { cookiePathOverride = candidate; return data; }
-    } catch (_) {}
-  }
-  return [];
-}
-
-function writeCookieSnapshot(data) {
-  const body = JSON.stringify(data, null, 1);
-  const candidates = [cookieFilePath(), ...cookieCandidates()];
-  let lastError = null;
-  for (const candidate of candidates) {
-    try {
-      fs.writeFileSync(candidate, body, 'utf8');
-      cookiePathOverride = candidate;
-      return true;
-    } catch (err) { lastError = err; }
-  }
-  if (lastError) throw lastError;
-  return false;
-}
-
-async function applyCookieSnapshot(profile, saved) {
-  for (const cookie of saved || []) {
-    try {
-      if (!cookie || !cookie.name || !cookie.value || !cookie.domain) continue;
-      const host = String(cookie.domain).replace(/^\./, '');
-      const scheme = cookie.secure ? 'https' : 'http';
-      const url = scheme + '://' + host + String(cookie.path || '/');
-      const payload = {
-        url, name: String(cookie.name), value: String(cookie.value),
-        domain: String(cookie.domain), path: String(cookie.path || '/'),
-        secure: !!cookie.secure, httpOnly: !!cookie.httpOnly,
-        sameSite: cookie.sameSite || 'unspecified',
-      };
-      payload.expirationDate = Number(cookie.expirationDate || persistentExpiry(cookie));
-      await profile.cookies.set(payload);
-    } catch (_) {}
-  }
-}
-
-async function restoreSecureCookies(profile) {
-  if (!sidecarReady || !sidecar || DURABLE_SESSION_STORE) return false;
-  try {
-    const reply = await sidecar.call('cookie.load_secure', {}, 6000);
-    const cookies = reply && reply.ok && reply.result && reply.result.ok ? reply.result.cookies : null;
-    if (!Array.isArray(cookies) || !cookies.length) return false;
-    await applyCookieSnapshot(profile, cookies);
-    return true;
-  } catch (_) { return false; }
-}
-
-function discardLegacyCookieSnapshots() {
-  for (const candidate of legacyCookieSnapshotCandidates()) {
+function removeCookieSnapshots() {
+  const seen = new Set();
+  for (const candidate of [...cookieSnapshotCandidates(), ...legacyCookieSnapshotCandidates()]) {
+    if (!candidate || seen.has(candidate)) continue;
+    seen.add(candidate);
     try { fs.unlinkSync(candidate); } catch (_) {}
   }
-}
-
-async function restoreSessionCookies(profile) {
-  if (ISOLATED_PROFILE) return;
-  discardLegacyCookieSnapshots();
-  // With a writable persistent Chromium store, native cookies are authoritative.
-  // Replaying JSON snapshots then re-injects expired CSRF/auth cookies and memoQ
-  // answers the login POST with the generic "服务器不可用" page. Remove any
-  // legacy snapshot under this profile so it cannot be replayed later.
-  if (DURABLE_SESSION_STORE) {
-    for (const candidate of cookieCandidates()) {
-      try { fs.unlinkSync(candidate); } catch (_) {}
-    }
-    return;
-  }
-  const saved = readCookieSnapshot();
-  if (!Array.isArray(saved) || !saved.length) return;
-  // Migrate the old exe-local snapshot to the first writable durable location
-  // when one exists (Documents/.serapi). Failure keeps the old path working.
-  const previousCookiePath = cookiePathOverride;
+  // Best-effort: old builds also stored a secured snapshot in HKCU when the
+  // profile was unwritable. Native cookies are the only supported source now.
   try {
-    cookiePathOverride = null;
-    writeCookieSnapshot(saved);
-    if (!cookiePathOverride) cookiePathOverride = previousCookiePath;
-  } catch (_) { cookiePathOverride = previousCookiePath; }
-  await applyCookieSnapshot(profile, saved);
+    const key = 'HKCU\Software\Serapi';
+    if (process.platform === 'win32') {
+      const { execFile } = require('node:child_process');
+      execFile('reg', ['delete', key, '/v', 'CookieSnapshot', '/f'], { windowsHide: true }, () => {});
+    }
+  } catch (_) {}
 }
 
 // Drop the login jar without touching UI preferences (localStorage keeps theme,
-// tag rules, TB detail prefs). The JSON snapshots are deleted too: otherwise
-// restoreSessionCookies would put the stale jar back on the next start.
+// tag rules, TB detail prefs). Native cookies are authoritative; no snapshot is
+// restored or written.
 async function clearStaleLoginState(profile, reason) {
   console.log('[serapi] profile migration:', reason);
   try {
@@ -1246,58 +1161,9 @@ async function clearStaleLoginState(profile, reason) {
     console.error('[serapi] profile migration: clearStorageData failed:', err && err.message);
   }
   try { await profile.clearCache(); } catch (_) {}
-  try {
-    for (const candidate of cookieCandidates()) {
-      try { fs.unlinkSync(candidate); } catch (_) {}
-    }
-  } catch (_) {}
+  removeCookieSnapshots();
   try { profile.cookies.flushStore().catch(() => {}); } catch (_) {}
   console.log('[serapi] profile migration: login state cleared');
-}
-
-function persistentExpiry(cookie) {
-  if (cookie && cookie.expirationDate) return cookie.expirationDate;
-  // memoQ login cookies are often session cookies. Promote them to a 30-day
-  // persistent cookie so Chromium's writable session store keeps the login,
-  // not only our explicit JSON snapshot.
-  return Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60;
-}
-
-function serializeCookieSnapshot(cookies) {
-  return (cookies || []).map((c) => ({
-    name: c.name, value: c.value, domain: c.domain, path: c.path,
-    secure: !!c.secure, httpOnly: !!c.httpOnly, sameSite: c.sameSite,
-    expirationDate: persistentExpiry(c), session: false,
-  }));
-}
-
-async function persistCookiesViaSidecar() {
-  if (!sidecarReady || !sidecar || DURABLE_SESSION_STORE) return false;
-  try {
-    const cookies = await profileForSession().cookies.get({});
-    const payload = serializeCookieSnapshot(cookies);
-    if (!payload.length) return false;
-    const reply = await sidecar.call('cookie.save_secure', { cookies: payload }, 6000);
-    if (reply && reply.ok && reply.result && reply.result.ok) {
-      cookiePathOverride = cookieCandidates()[0];
-      return true;
-    }
-  } catch (_) {}
-  return false;
-}
-
-function scheduleCookieSave(profile) {
-  if (ISOLATED_PROFILE || DURABLE_SESSION_STORE) return;
-  clearTimeout(cookieSaveTimer);
-  cookieSaveTimer = setTimeout(async () => {
-    try {
-      const cookies = await profile.cookies.get({});
-      const serializable = serializeCookieSnapshot(cookies);
-      writeCookieSnapshot(serializable);
-    } catch (err) {
-      console.error('[serapi] cookie snapshot failed:', err && err.code, String(err && err.message || err).slice(0, 120));
-    }
-  }, 450);
 }
 
 ipcMain.handle('config:remember', (_event, params) => {
@@ -1677,14 +1543,13 @@ app.whenReady().then(async () => {
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
     + '(KHTML, like Gecko) Chrome/' + chromeUa + ' Safari/537.36'
   );
-  await restoreSessionCookies(profile);
+  removeCookieSnapshots();
   if (!ISOLATED_PROFILE) {
     const marker = readProfileMarker();
     if (!marker || PROFILE_MIGRATION || Number(marker.chromiumMajor || 0) !== CHROMIUM_MAJOR) {
       writeProfileMarker();
     }
   }
-  try { profile.cookies.on('changed', () => scheduleCookieSave(profile)); } catch (_) {}
   startSidecar();
   createWindow();
   try {

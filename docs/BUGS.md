@@ -108,4 +108,4 @@
 
 | bug | 根因类别 | 守卫 |
 |---|---|---|
-| 启动后仍恢复/重写旧 `cookies.json`，登录页回归“服务器不可用” | 集成/会话：`DURABLE_SESSION_STORE` 声明后未接线，持久 Chromium store 可用时仍回放旧 CSRF/auth Cookie | `electron/tests/host-contract.js` 断言 durable store 分支跳过恢复、停止快照写入并删除遗留快照；`docs/SMOKE.md` E18/E22 |
+| 启动后仍恢复/重写旧 `cookies.json`，登录页回归“服务器不可用” | 集成/会话：Cookie 快照与原生 Chromium store 并存，旧 CSRF/auth Cookie 反复污染登录 | 已删除 JSON/注册表 Cookie 快照主链路：只保留原生 Cookie store；启动清理遗留快照。守卫：`electron/tests/host-contract.js` 断言无 restore/save 路径、启动清理；`docs/SMOKE.md` E22/E34 |

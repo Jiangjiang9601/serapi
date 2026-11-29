@@ -154,11 +154,12 @@ assert.match(main, /<host>/, 'the net log masks the server host');
 assert.match(main, /onErrorOccurred/, 'the net log records failed requests, not only completed ones');
 // Clean-room login test: a stale Chromium profile can make memoQ answer 400 on
 // the login POST, so the diagnostic run must be able to ignore the old snapshot.
-assert.match(main, /SERAPI_ISOLATED_PROFILE/, 'a clean-room login test can ignore the saved cookie snapshot');
-assert.match(main, /if \(ISOLATED_PROFILE\) return;/, 'the isolated profile neither restores nor overwrites the snapshot');
-assert.match(main, /if \(DURABLE_SESSION_STORE\)/, 'a durable native session store skips stale JSON cookie restore');
-assert.match(main, /fs\.unlinkSync\(candidate\)/, 'the durable store removes legacy cookie snapshot files');
-assert.match(main, /if \(ISOLATED_PROFILE \|\| DURABLE_SESSION_STORE\) return;/, 'a durable native session store does not rewrite cookie snapshots');
+assert.match(main, /SERAPI_ISOLATED_PROFILE/, 'a clean-room login test remains available');
+assert.match(main, /function removeCookieSnapshots/, 'the host has one startup cleanup for legacy cookie snapshots');
+assert.match(main, /removeCookieSnapshots\(\);/, 'startup removes old cookie snapshots');
+assert.ok(!/restoreSessionCookies/.test(main), 'no JSON cookie snapshot is restored');
+assert.ok(!/scheduleCookieSave/.test(main), 'no JSON cookie snapshot is written');
+assert.ok(!/DURABLE_SESSION_STORE/.test(main), 'native Chromium cookies are the only source of truth');
 // A profile written by an older Chromium major poisons memoQ login (400), so the
 // host drops the login jar once per major change, and never the UI preferences.
 assert.match(main, /profile-version\.json/, 'the host records which Chromium wrote the profile');
@@ -169,8 +170,8 @@ assert.ok(!/storages:\s*\[[^\]]*localstorage/.test(main),
 assert.match(main, /path\.join\(sessionDataDir \|\| USER_DATA_PATH, 'profile-version\.json'\)/, 'the profile marker lives in the writable session directory');
 assert.ok(!/first run with an existing profile/.test(main), 'an unmarked legacy profile is preserved instead of wiping its login on the first marker run');
 assert.match(main, /if \(!marker\) return '';/, 'missing marker does not trigger a login reset');
-assert.ok(main.indexOf('PROFILE_MIGRATION') < main.indexOf('await restoreSessionCookies(profile)'),
-  'the profile migration runs before the saved cookie snapshot is restored');
+assert.ok(main.indexOf('PROFILE_MIGRATION') < main.indexOf('removeCookieSnapshots();'),
+  'profile migration runs before legacy cookie snapshots are cleaned');
 assert.match(main, /if \(PROFILE_MIGRATION\) query\.welcome = '1'/,
   'a migrated profile opens on the connect screen instead of a silent empty workspace');
 
