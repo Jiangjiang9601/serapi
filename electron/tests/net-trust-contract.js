@@ -13,6 +13,7 @@ const netTrust = require('../net-trust');
 
 const root = path.join(__dirname, '..');
 const main = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
+const engineErrors = fs.readFileSync(path.join(root, 'engine-errors.js'), 'utf8');
 
 // --- origin normalization --------------------------------------------------
 assert.equal(netTrust.normalizeOrigin('https://MemoQ.Example.com/memoqweb?a=1'), 'https://memoq.example.com');
@@ -63,6 +64,11 @@ const linuxUa = netTrust.buildUserAgent({ platform: 'linux', chromeVersion: '138
 assert.match(linuxUa, /X11; Linux x86_64/);
 assert.doesNotMatch(linuxUa, /Windows|Macintosh/);
 
+assert.match(
+  netTrust.buildUserAgent({ platform: 'darwin', chromeVersion: '138.0.0.0', macVersion: '15.1.1' }),
+  /Mac OS X 15_1_1/,
+  'the macOS version comes from the system, not a frozen 10_15_7',
+);
 assert.match(netTrust.buildUserAgent({ platform: 'darwin' }), /Chrome\/\d+\.\d+\.\d+\.\d+ /,
   'a missing Chromium version still yields a versioned UA');
 
@@ -83,5 +89,12 @@ assert.doesNotMatch(certBody, /callback\(true\)/, 'no unconditional accept path'
 assert.match(main, /installNetworkTrust\(profile\)/, 'the handler is installed for the shared profile');
 assert.match(main, /SERAPI_UA/, 'the engine User-Agent can still be overridden per run');
 assert.match(main, /netTrust\.buildUserAgent\(\{/, 'the default UA is built per platform');
+assert.match(main, /macVersion: systemVersion/, 'main passes the real system version into the UA');
+assert.match(main, /process\.getSystemVersion/, 'the macOS version comes from process.getSystemVersion()');
+// The user-facing hint has to name the file, the override and the key, or the
+// message says "untrusted" and gives no way out.
+assert.match(engineErrors, /~\/\.serapi\/app\.json/, 'the hint names the config file');
+assert.match(engineErrors, /SERAPI_CONFIG_PATH/, 'the hint names the path override');
+assert.match(engineErrors, /trusted_origins/, 'the hint names the config key');
 
 console.log('NET_TRUST_CONTRACT: PASS');

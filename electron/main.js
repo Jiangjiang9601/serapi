@@ -366,7 +366,13 @@ function publicAppConfig(config) {
 function installNetworkTrust(profile) {
   app.on('certificate-error', (event, contents, url, error, certificate, callback) => {
     event.preventDefault();
-    if (!contents || contents.session !== profile) { callback(false); return; }
+    if (!contents || contents.session !== profile) {
+      if (process.env.SERAPI_DEBUG === '1') {
+        console.log('[serapi] net: certificate-error ignored for a non-engine session');
+      }
+      callback(false);
+      return;
+    }
     const origin = netTrust.normalizeOrigin(url);
     const trusted = netTrust.isTrustedOrigin(readAppConfig().trusted_origins, url);
     const label = netTrust.certLabel(certificate);
@@ -1749,9 +1755,14 @@ app.whenReady().then(async () => {
     profile.setUserAgent(uaOverride);
     console.log('[serapi] engine UA from SERAPI_UA');
   } else {
+    const systemVersion = (() => {
+      try { return typeof process.getSystemVersion === 'function' ? process.getSystemVersion() : ''; }
+      catch (_) { return ''; }
+    })();
     profile.setUserAgent(netTrust.buildUserAgent({
       platform: process.platform,
       chromeVersion: process.versions.chrome,
+      macVersion: systemVersion,
     }));
   }
   installNetworkTrust(profile);

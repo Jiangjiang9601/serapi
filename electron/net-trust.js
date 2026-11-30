@@ -58,7 +58,10 @@ function buildUserAgent({ platform, chromeVersion, macVersion } = {}) {
   const chrome = String(chromeVersion || '').trim() || '158.0.0.0';
   let os;
   if (platform === 'darwin') {
-    os = `Macintosh; Intel Mac OS X ${String(macVersion || DEFAULT_MAC_OS)}`;
+    // macOS version comes from process.getSystemVersion(), so the UA does not
+    // claim 10_15_7 forever; UA strings use underscores (15_1_1, not 15.1.1).
+    const version = String(macVersion || DEFAULT_MAC_OS).replace(/\./g, '_');
+    os = `Macintosh; Intel Mac OS X ${version}`;
   } else if (platform === 'win32') {
     os = 'Windows NT 10.0; Win64; x64';
   } else {

@@ -592,6 +592,9 @@ M4 的前置状态（贡献者 2026-11-29 实测）：bundle 未封装签名，�
 { "trusted_origins": ["https://memoq.example.com", "https://memoq.example.com:8443"] }
 ```
 
+0. 前置断言：宿主只处理 `contents.session === persist:serapi` 的证书错误。如果这个
+   对象比较不成立，日志里**一条 `[serapi] net:` 都不会有**（`SERAPI_DEBUG=1` 时会打印
+   `certificate-error ignored for a non-engine session`）——第 1 步的日志本身就是这条判断的证据。
 1. 不写白名单打开该地址：页面停在证书错误，`did-fail-load -202`；日志出现
    `[serapi] net: certificate-error`，带 `origin / error / issuer / subject / trusted:false`。
    欢迎页提示里应给出 `trusted_origins` 这条出路。
