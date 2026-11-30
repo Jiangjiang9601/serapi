@@ -11,6 +11,7 @@
 
 不依赖 PyYAML：按行匹配，和仓库里其它守卫一样零依赖。
 """
+import re
 import sys
 from pathlib import Path
 
@@ -43,6 +44,18 @@ def check(text):
         problems.append("没有签名 secrets 的分支不见了：没账号就又没有 Mac 包了")
     if "--mac dmg zip" not in body:
         problems.append("build-mac 没有构建 dmg+zip")
+
+    # Windows job: artifact names and release-note path come from APP_VERSION.
+    # A literal "Serapi 2.0.1.exe" is how the previous release step died on the
+    # next version, so treat any versioned literal in a path as a failure.
+    literal = re.compile(r"(Serapi(?:-Setup)?[ -]\d+\.\d+|RELEASE_\d+\.\d+)")
+    for match in literal.finditer(text):
+        line_no = text[: match.start()].count("\n") + 1
+        problems.append(f"release.yml 第 {line_no} 行把版本号写死在路径里：{match.group(0)}")
+    if "electron/dist/Serapi ${{ env.APP_VERSION }}.exe" not in text:
+        problems.append("Windows job 的可执行文件名没有从 APP_VERSION 取")
+    if "RELEASE_$ver.md" not in text:
+        problems.append("发布说明路径没有从 APP_VERSION 取")
     return problems
 
 

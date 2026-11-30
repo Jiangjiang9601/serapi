@@ -72,17 +72,26 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
 
+      # One source of truth: every artifact name and release-note path below is
+      # built from APP_VERSION instead of a literal version. The previous
+      # release step hardcoded its file names and would fail on the next tag.
+      - name: Read app version
+        shell: pwsh
+        run: |
+          $match = Select-String -Path serapi_shared\version.py -Pattern 'APP_VERSION\s*=\s*"([^"]+)"'
+          if (-not $match) { throw "APP_VERSION not found in serapi_shared/version.py" }
+          $ver = $match.Matches[0].Groups[1].Value
+          "APP_VERSION=$ver" >> $env:GITHUB_ENV
+          Write-Host "app version: $ver"
+
       - name: Verify version matches tag
         if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         run: |
           $tag = "${{ github.ref_name }}"
           $wanted = $tag -replace '^v', ''
-          $match = Select-String -Path serapi_shared\version.py -Pattern 'APP_VERSION\s*=\s*"([^"]+)"'
-          if (-not $match) { throw "APP_VERSION not found in serapi_shared/version.py" }
-          $appVer = $match.Matches[0].Groups[1].Value
-          if ($wanted -ne $appVer) { throw "tag $tag does not match APP_VERSION $appVer" }
-          Write-Host "version ok: $appVer"
+          if ($wanted -ne $env:APP_VERSION) { throw "tag $tag does not match APP_VERSION $env:APP_VERSION" }
+          Write-Host "version ok: $env:APP_VERSION"
 
       - name: Build sidecar and packages
         working-directory: electron
@@ -98,11 +107,14 @@ jobs:
         shell: pwsh
         working-directory: electron
         run: |
-          $portable = Get-Item 'dist\Serapi 2.0.1.exe'
-          $setup = Get-Item 'dist\Serapi-Setup-2.0.1.exe'
+          $ver = $env:APP_VERSION
+          $portable = Get-Item "dist\Serapi $ver.exe"
+          $setup = Get-Item "dist\Serapi-Setup-$ver.exe"
+          $notes = "..\docs\RELEASE_$ver.md"
+          if (-not (Test-Path $notes)) { throw "missing release notes: docs/RELEASE_$ver.md" }
           $portableHash = (Get-FileHash $portable.FullName -Algorithm SHA256).Hash
           $setupHash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash
-          $body = Get-Content '..\docs\RELEASE_2.0.1.md' -Raw
+          $body = Get-Content $notes -Raw
           $body += "`n`n## CI artifact checksums`n`n"
           $body += "portable: $($portable.Name)  $($portable.Length) bytes  SHA256 $portableHash`n"
           $body += "installer: $($setup.Name)  $($setup.Length) bytes  SHA256 $setupHash`n"
@@ -114,8 +126,8 @@ jobs:
         with:
           body_path: electron/dist/release-body.md
           files: |
-            electron/dist/Serapi 2.0.1.exe
-            electron/dist/Serapi-Setup-2.0.1.exe
+            electron/dist/Serapi ${{ env.APP_VERSION }}.exe
+            electron/dist/Serapi-Setup-${{ env.APP_VERSION }}.exe
           fail_on_unmatched_files: true
 
       - name: Upload artifact (manual runs)
@@ -124,8 +136,8 @@ jobs:
         with:
           name: Serapi-win64
           path: |
-            electron/dist/Serapi 2.0.1.exe
-            electron/dist/Serapi-Setup-2.0.1.exe
+            electron/dist/Serapi ${{ env.APP_VERSION }}.exe
+            electron/dist/Serapi-Setup-${{ env.APP_VERSION }}.exe
 
   # macOS arm64 build. Runs after the Windows job so the release already exists
   # and this job only appends its assets.

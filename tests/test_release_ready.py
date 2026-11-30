@@ -74,13 +74,19 @@ workflow = read(os.path.join(".github", "workflows", "release.yml"))
 version_match = re.search(r'APP_VERSION\s*=\s*"([^"]+)"', read(os.path.join("serapi_shared", "version.py")))
 assert version_match, "APP_VERSION missing"
 current_version = version_match.group(1)
-for token in ['"v*"', "APP_VERSION", "npm run build:sidecar", "npm run dist",
+# Artifact names must come from APP_VERSION, not from a literal version: the
+# hardcoded form broke the release step on the next tag. The current version is
+# still read here so a typo in version.py is caught by section 6 as well.
+assert current_version, "APP_VERSION missing"
+for token in ['"v*"', "APP_VERSION", "serapi_shared\\version.py", "npm run build:sidecar", "npm run dist",
               "npm run dist:installer", "softprops/action-gh-release",
-              f"electron/dist/Serapi {current_version}.exe",
-              f"electron/dist/Serapi-Setup-{current_version}.exe"]:
+              "electron/dist/Serapi ${{ env.APP_VERSION }}.exe",
+              "electron/dist/Serapi-Setup-${{ env.APP_VERSION }}.exe"]:
     assert token in workflow, f"release.yml missing {token!r}"
-assert re.search(r"\$wanted\s*-ne\s*\$appVer", workflow), \
-    "CI must compare tag without v with APP_VERSION"
+assert re.search(r"\$wanted\s*-ne\s*\$env:APP_VERSION", workflow), \
+    "CI must compare the tag (without v) with APP_VERSION"
+assert f"Serapi {current_version}.exe" not in workflow, \
+    "artifact names must not be hardcoded to the current version"
 assert "tests\\test_*.py" in workflow and "tests\\test_*.js" in workflow, \
     "CI should discover all offline tests"
 
