@@ -69,7 +69,7 @@ jobs:
 
   offline-macos:
     name: offline / macOS
-    runs-on: macos-14
+    runs-on: macos-13
     timeout-minutes: 25
     env:
       PYTHONUTF8: "1"
