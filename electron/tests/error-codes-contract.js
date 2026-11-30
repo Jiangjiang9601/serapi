@@ -55,4 +55,4 @@ for (const code of ['auth.expired', 'net.timeout', 'api.shape', 'write.conflict'
   }
 }
 
-console.log('ERROR_CODES: PASS');
+console.log('ERROR_CODES_CONTRACT: PASS');

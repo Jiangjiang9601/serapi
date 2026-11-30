@@ -191,7 +191,7 @@ console.log('ELECTRON_I18N: PASS');
 
     @unittest.skipUnless(shutil.which("node"), "node 不可用")
     def test_inject_js_falls_back_and_formats(self):
-        js_source = (ROOT / "app" / "i18n.js").read_text(encoding="utf-8")
+        js_source = (ROOT / "bridge" / "i18n.js").read_text(encoding="utf-8")
         script = (
             "var window = {};\n"
             + i18n.js_bootstrap("inject") + "\n"
@@ -361,14 +361,14 @@ class SkeletonGuardTest(unittest.TestCase):
         self.assertIn('"app", "inject", "electron"', source)
 
     def test_inject_runtime_is_es5(self):
-        source = (ROOT / "app" / "i18n.js").read_text(encoding="utf-8")
+        source = (ROOT / "bridge" / "i18n.js").read_text(encoding="utf-8")
         self.assertIn("window.serapiT", source)
         self.assertNotIn("=>", source)
         self.assertIsNone(re.search(r"\b(let|const)\s", source))
         self.assertNotIn(chr(96), source)
 
     def test_no_second_copy_of_messages(self):
-        inject = (ROOT / "app" / "i18n.js").read_text(encoding="utf-8")
+        inject = (ROOT / "bridge" / "i18n.js").read_text(encoding="utf-8")
         loader = (ROOT / "electron" / "i18n.js").read_text(encoding="utf-8")
         self.assertNotIn("正在连接", inject)
         self.assertNotIn("Confirm all", inject)
@@ -376,7 +376,7 @@ class SkeletonGuardTest(unittest.TestCase):
 
     def test_packaging_manifest_includes_i18n(self):
         spec = (ROOT / "Serapi.spec").read_text(encoding="utf-8")
-        self.assertIn('("app/i18n.js", "app")', spec)
+        self.assertIn('("bridge/i18n.js", "bridge")', spec)
         self.assertIn('("i18n", "i18n")', spec)
 
         pkg = json.loads((ROOT / "electron" / "package.json").read_text(
