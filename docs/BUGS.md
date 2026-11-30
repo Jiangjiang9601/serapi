@@ -15,6 +15,7 @@
 | 标点悬浮窗跟着鼠标走，转全/半角按钮点不到 | 逻辑错误 | `electron/tests/workspace-contract.js`（sameTarget/延迟隐藏） + `docs/SMOKE.md` E77 |
 | Engine 改成已编辑但 Serapi 仍显示 R2；metaOnly 缺行时状态不更新 | API 语义 | 事件 rowIds + 单行强制刷新 + 双源校验；`workspace-contract` + `docs/SMOKE.md` E71/E80 |
 | Ctrl+Enter 自动跳段后立即输入，被异步详情回填覆盖 | 集成崩溃 | 编辑代际/脏保护 + 自动跳段取消；`workspace-contract` + `docs/SMOKE.md` E81 |
+| 长文档 Ctrl+Enter 确认后本地 R2、Engine 仍 edited | API 语义 | 空 `_serverTgt` 基线导致不必要的写回，写回与确认竞争；以 `seg.tgt` 兜底基线；`workspace-contract` + `docs/SMOKE.md` E71/E80 |
 | TM 命中带 Tag/换行却按纯文本插入，用户不可见 | API 语义 | sidecar 保留 `tgtTokens/tagDefs` + Tag 徽标/映射插入；`tests/test_sidecar_hit_tokens.py` + `docs/SMOKE.md` E82 |
 
 ## 2026-11-27

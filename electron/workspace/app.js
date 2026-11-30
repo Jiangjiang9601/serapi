@@ -3672,7 +3672,11 @@ async function saveCurrentSegment(confirm) {
   const tokens = buildTargetTokensFromDom();
   if (!tokens.length) tokens.push({ t: "text", v: "" });
   const joined = tgtLines.join(" ");
-  const serverTgt = seg._serverTgt === undefined ? String(seg.tgt || "") : String(seg._serverTgt || "");
+  // Snapshots/detail can replace the segment object and drop the private
+  // baseline. An empty baseline must not turn a plain Ctrl+Enter into a PUT.
+  const serverTgt = (seg._serverTgt === undefined || seg._serverTgt === null || seg._serverTgt === "")
+    ? String(seg.tgt || "")
+    : String(seg._serverTgt || "");
   const settled = statusRank(seg.status) >= statusRank("confirmed");
   const userEdited = !!seg._userEdited || !!seg._draftRestored;
   const changed = userEdited || joined !== serverTgt;

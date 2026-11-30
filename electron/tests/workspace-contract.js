@@ -172,6 +172,8 @@ assert.ok(app.includes('const editSeqAtRead') && app.includes('if (localEditing)
   'async detail/snapshot cannot overwrite a segment being typed in');
 assert.ok(app.includes('if (current._userEdited) return;'),
   'auto-advance is cancelled if the translator starts typing');
+assert.ok(app.includes('seg._serverTgt === ""'),
+  'an empty private baseline cannot turn Ctrl+Enter into a spurious write');
 assert.ok(app.includes('verifyStatusWithTwoSources') && app.includes('statusVerifyTimers'),
   'a lower status must be confirmed by two native reads before downgrading locally');
 const verifyAt = app.indexOf('async function verifyStatusWithTwoSources');
