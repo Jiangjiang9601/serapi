@@ -24,6 +24,16 @@
 - [ ] L1：`tests/test_packaging.py` 通过；新增 JS/CSS/资源已加入打包清单
 - [ ] L2：涉及真机行为时，已在打包安装包上按 `docs/SMOKE.md` 跑过并记录；未跑已在交付说明列出“待用户真机”
 
+## macOS 贡献者验证
+
+> macOS 不在本仓库 PR CI runner 上跑；涉及 macOS 行为时，请按 [docs/RELEASE_MACOS.md](docs/RELEASE_MACOS.md) 在本机验证并贴回执。
+
+- [ ] 本次不涉及 macOS 行为
+- [ ] 已在本机跑 `cd electron && npm test`
+- [ ] 已在本机跑 `npm run dist:mac`（或说明为何不适用）
+- [ ] 已按 SMOKE macOS 项做最低冒烟，结果已贴在本 PR
+
+
 ## 隐私与边界
 
 - [ ] 未提交真实 URL / GUID / 项目名 / 文档名 / 账号 / 正文 / 注释

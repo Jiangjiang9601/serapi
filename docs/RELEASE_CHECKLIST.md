@@ -53,6 +53,15 @@
 - [ ] minor/major 仍按完整冒烟与回执执行
 - [ ] Release notes 明列未覆盖的真机项
 
+## 5.1 macOS 贡献者验收（不跑本仓库 runner）
+
+- [ ] tag 触发的 release workflow 只产 Windows 产物，并默认标记 **Prerelease**
+- [ ] 涉及 macOS 时，贡献者按 [RELEASE_MACOS.md](RELEASE_MACOS.md) 在本机跑 `npm test`、`npm run dist:mac` 和最低冒烟并贴回执
+- [ ] 回执通过后，维护者把同一个 Release promote 为 latest（`gh release edit <tag> --prerelease=false --latest`）
+- [ ] 没有 macOS 回执时，不得把 Prerelease 直接标记 latest
+- [ ] 不在本仓库添加 `offline / macOS` 或 `build-mac` job；需要时另开 self-hosted 手动 workflow
+
+
 ## 6. 合规
 
 - [ ] `CONTRIBUTING.md` 红线未被违反（只走 memoQ 公开 API / 页面状态）
