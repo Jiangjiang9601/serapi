@@ -36,6 +36,7 @@
       "session-cookies.js",
       "preload.js",
       "i18n.js",
+      "error-codes.js",
       "engine-preload.js",
       "bridge-inject.js",
       "bridge-scripts.json",
