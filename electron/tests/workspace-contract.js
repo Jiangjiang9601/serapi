@@ -139,6 +139,8 @@ assert.ok(app.includes('const VIRTUAL_BLOCK_SIZE = 100'), 'row block size is the
 assert.ok(app.includes('virtualLoadedBlocks.size > 8'), 'row cache keeps a bounded eight-block window');
 assert.ok(app.includes('virtualPriorityUntil') && app.includes('pointerdown'), 'selection/prefetch priority is wired');
 assert.ok(app.includes('virtualBlockPromises'), 'concurrent block requests are shared');
+assert.ok(app.includes('Seed the document identity on first load') && app.includes('currentDocumentUrl = engineUrl'), 'first load seeds document URL before periodic refresh');
+assert.ok(app.includes('Re-activate the existing scaffold') && app.includes('segments.some((seg) => seg._virtual)'), 'reload re-activates the full virtual scaffold');
 assert.ok(app.includes('boot binds listeners before empty state') || (app.indexOf('initSegmentScrollLoader();') < app.indexOf('await loadWorkspaceSnapshot();') && app.indexOf('initSplitter();') < app.indexOf('await loadWorkspaceSnapshot();')), 'boot binds listeners before empty state');
 assert.ok(app.includes('paneSelectionRanges') && app.includes('CSS.highlights') && css.includes('::highlight(serapi-source-memory)'), 'source/target selections are retained visually');
 assert.ok(html.includes('id="bgEditorOpacity"') && app.includes('editorOpacity') && app.includes('--editor-alpha'), 'background controls expose panel/editor transparency');

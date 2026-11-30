@@ -42,9 +42,18 @@
 - `scripts/check_i18n.py`：0 errors / 0 warnings
 - 真机（`CFO思考.xls`，2150 段）：完整段号骨架、100 段分块加载、滚动焦点不变、第 1700 段手动选中保持、TM 命中读取正常
 
-## 已知限制 / 待真机验证
+## 真机验证结果（2150 段文档）
 
-- 本轮真机验证覆盖滚动、选中、段信息、TM/TB；写回/确认的最终真机回归未在本轮重跑，发布前按 `docs/SMOKE.md` E65/E68/E71/E87/E103 复核；
+- 完整段号骨架 `1..2150`，滚到约 75% 时视口内 11 行为段号 + skeleton；滚动不改变当前焦点行；
+- 点击第 1614 段：编辑器立即显示 skeleton，块加载完成后显示同一段正文且可编辑；块缓存 `[1,1501,1601,1701]`；
+- 第 1615 段真实写回：编辑后 `Ctrl+S` 状态由已确认变为 “edited”，提示已保存；`Ctrl+Enter` 后变为 R2 并自动跳到下一段；
+- 等待超过原生 autosave 窗口（9 秒）后状态仍为 R2，未回退；
+- 还原原文并重新确认后刷新工作区：虚拟骨架仍为 2150、`virtualRowsEnabled=true`，第 1615 段仍为 R2 且原文已还原；
+- 打包版在自动化会话以 `--no-sandbox` 启动成功，版本 2.0.4、sidecar 2.0.4、i18n 取词正常；正常双击启动需本机最终确认。
+
+## 已知限制 / 待验证
+
+- 打包版正常双击（非自动化 `--no-sandbox`）启动需用户本机最终确认；
 - 超长文档的 DOM 仍为完整段号骨架（内容按块加载），10,000 段的滚动性能未做专门冒烟；
 - 相似句仍是启发式结构匹配，`『…』` 子句模板必须人工核对；
 - 本轮不打 macOS 包；后续 macOS 产物未签名/公证时 Gatekeeper 需手动放行；
@@ -59,8 +68,8 @@
 
 ## 本地构建校验（Windows）
 
-- portable：`Serapi 2.0.4.exe`，149,894,897 bytes，SHA256 `C66430E0CC77D5791D8B4681BD0C51C3773860241F5836668D12C4A3698E108C`
-- installer：`Serapi-Setup-2.0.4.exe`，194,057,070 bytes，SHA256 `06678860ADBF683B3E74D5CB74074DE63A16E1A35991BF96F4459312C484BCFD`
+- portable：`Serapi 2.0.4.exe`，149,900,084 bytes，SHA256 `F9EACD8D5EFFC17ABA9E5C378D480235C639E427B24CC9FCCF636CCDEF3C6C77`
+- installer：`Serapi-Setup-2.0.4.exe`，194,057,288 bytes，SHA256 `44FD696EC1A79A6F1B3E8713E0DD5E9C09C255B3CF6A1D56550C3F209AA8ECD4`
 - `PACKAGE_CLEAN`：win-unpacked 无本地 Chromium profile/user data；
 - asar 已确认包含 `i18n/locales.json`、`i18n/zh-CN/{app,electron,inject}.json`、`i18n/en/{app,electron,inject}.json`。
 - 以上是本地构建校验；CI 上传包的 checksum 以 Release body 自动追加内容为准。

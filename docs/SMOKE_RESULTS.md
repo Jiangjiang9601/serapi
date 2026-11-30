@@ -14,8 +14,8 @@
 | 快速滚动后选段 | 通过：滚动到约 1700 段后点击 1700，加载完成仍是 1700，未被滚动同步改写 |
 | TM/TB 按 rowId | 通过：第 1205 段加载后 hitsLoading=false、hits=1 |
 | 性能基线 | 100 段请求约 163–181ms；200 段约 206–286ms；快速选段到可编辑约 175–382ms（网络抖动） |
-| 写回/确认 | 待真机验证：本轮未重跑 E65/E68/E71/E87；按 P0 不写成“已通过” |
-| Windows 产物 | 通过：portable 149,894,897 bytes；installer 194,057,070 bytes；`PACKAGE_CLEAN`；asar 内 i18n 三命名空间完整 |
+| 写回/确认 | 通过：第 1615 段真实 Ctrl+S → edited；Ctrl+Enter → R2；等待 9 秒无回退；还原后刷新仍为 R2/原文 |
+| Windows 产物 | 通过：portable 149,900,084 bytes；installer 194,057,288 bytes；`PACKAGE_CLEAN`；asar 内 i18n 三命名空间完整 |
 
 守卫：`tests/test_rows_scan.js`、`tests/test_hits_prefetch.js`、`tests/test_similar_patterns.js`、`electron/tests/workspace-contract.js`、`docs/SMOKE.md` E100/E102/E103。
 

@@ -652,6 +652,14 @@ async function loadEngineSnapshot() {
               renderSegmentList();
               loadVirtualBlock(segments[state.current] ? segments[state.current].no : 1).catch(() => {});
             }
+            // Seed the document identity on first load. Without this, the first
+            // periodic refresh sees docChanged=true and resets the virtual row
+            // scaffold, leaving segments full but virtualRowsEnabled=false.
+            try {
+              const info = await host.info();
+              const engineUrl = String((info && info.engineUrl) || "");
+              if (engineUrl) currentDocumentUrl = engineUrl;
+            } catch (_) {}
             return applied;
           }
         }
@@ -5553,6 +5561,19 @@ async function refreshWorkspaceFromEngineInner(force = false) {
         && Array.isArray(listed.value.rows) && listed.value.rows.length) {
       const rows = listed.value.rows;
       documentRowTotal = Number(listed.value.total) || rows.length;
+      // A page reload can race the first periodic refresh: the full scaffold is
+      // already in memory, but the document URL has not been seeded yet and the
+      // reset above flipped the virtual flag. Re-activate the existing scaffold
+      // instead of replacing it with the bridge's current row window.
+      if (!virtualRowsEnabled && documentRowTotal
+          && segments.length === documentRowTotal && segments.some((seg) => seg._virtual)) {
+        virtualRowsEnabled = true;
+        virtualTotal = documentRowTotal;
+        virtualDocumentUrl = docUrl || currentDocumentUrl;
+        if (docUrl) currentDocumentUrl = docUrl;
+        renderSegmentList();
+        return true;
+      }
       if (virtualRowsEnabled && !docChanged && virtualTotal === documentRowTotal) {
         for (const row of rows) {
           const no = Number(row && row.rowNo);

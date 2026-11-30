@@ -19,7 +19,7 @@
 | 选段/预取优先级 | 选行请求优先，相邻预取不抢带宽 | `electron/tests/workspace-contract.js` | E103/性能记录 |
 | 段信息多文件预览 | 读取全部 `preview/meta.files`，不只看第一份 | `tests/test_preview_context.js`；`electron/tests/workspace-contract.js` | E94 |
 | 空 label/speaker 不继承 | 空就是空，不沿用上一段 | `tests/test_preview_context.js` | E79/E94 |
-| 虚拟滚动后写回/确认 | 加载远处块后仍能按显式 rowId 写回/确认，不因相邻预取清空行缓存 | `tests/test_rows_scan.js`；`tests/test_direct_write.js`；`tests/test_row_actions.py` | SMOKE E65/E68/E103 + 真实写回复核 |
+| 虚拟滚动后写回/确认 | 加载远处块后仍能按显式 rowId 写回/确认，不因相邻预取清空行缓存 | `tests/test_rows_scan.js`；`tests/test_direct_write.js`；`tests/test_row_actions.py` | E65/E68/E103；真机第 1615 段保存/确认/刷新通过 |
 | TM/TB 按 rowId | 不依赖 Engine 活动行；刷新/切行不串结果 | `tests/test_hits_prefetch.js`；`tests/test_new_editor_hits.js` | E101 |
 | TM/TB 相邻预取 | 已加载块可预取，不阻塞编辑 | `tests/test_hits_prefetch.js`；`electron/tests/workspace-contract.js` | E101 |
 | 相似句高精度句组 | 只展示高置信句组，不扩大模糊匹配 | `tests/test_similar_patterns.js`；`electron/tests/workspace-contract.js` | E98 |

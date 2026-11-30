@@ -6,7 +6,7 @@
 
 | bug | 根因类别 | 守卫 |
 |---|---|---|
-| 真实长文档虚拟滚动后保存/确认报“写入行与当前活动行不一致”，本地草稿不落库 | 集成崩溃 | `bridge/rows_api.js` 的 windowRows 保留已加载块行缓存（上限 2000）；`tests/test_rows_scan.js` 钉住跨窗口缓存；`docs/FEATURE_GUARD_INDEX.md`；真机写回复核 |
+| 真实长文档虚拟滚动后保存/确认报“写入行与当前活动行不一致”，本地草稿不落库 | 集成崩溃 | `bridge/rows_api.js` 的 windowRows 保留已加载块行缓存（上限 2000）；`tests/test_rows_scan.js` 钉住跨窗口缓存；真机第 1615 段保存/确认/刷新已通过 |
 | 滚动会改变当前选中行；memoQ 只应在用户选行时改焦点 | 状态模型 | 滚动只加载视口块，不调用 selectSegment；后台块加载不重渲染编辑器；`electron/tests/workspace-contract.js` + `docs/SMOKE.md` E103 |
 | 段列表显示未加载骨架，编辑器却显示上一行缓存内容，用户误以为可编辑 | 状态模型 | 滚动时当前行跟随视口；未加载行编辑器显示 skeleton 并禁止输入；`electron/tests/workspace-contract.js` + `docs/SMOKE.md` E102 |
 | 滚动窗口切换后把完整文档总数覆盖成窗口长度，滚到底不再加载 | API 语义 | `windowRows`/渲染层总段数取最大值；`tests/test_rows_scan.js` + `docs/SMOKE.md` E100 |
