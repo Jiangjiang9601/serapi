@@ -38,7 +38,7 @@ if (process.platform !== 'win32') {
 }
 
 const files = build.files || [];
-for (const required of ['main.js', 'platform-paths.js', 'preload.js', 'engine-preload.js', 'workspace/**', 'engine/**', 'assets/**']) {
+for (const required of ['main.js', 'platform-paths.js', 'preload.js', 'engine-preload.js', 'i18n.js', 'error-codes.js', 'workspace/**', 'engine/**', 'assets/**']) {
   assert.ok(files.includes(required), `packaged files must include ${required}`);
 }
 // Every local module main.js requires must be in the allowlist. A required
@@ -51,6 +51,9 @@ for (const dep of localRequires) {
   const file = dep.endsWith('.js') || dep.endsWith('.json') ? dep : `${dep}.js`;
   assert.ok(files.includes(file), `packaged files must include required module ${file}`);
 }
+const i18nFiles = files.find((item) => item && typeof item === 'object' && item.to === 'i18n');
+assert.ok(i18nFiles, 'root i18n catalog is packed into asar');
+assert.match(String(i18nFiles.from), /i18n$/);
 const resources = build.extraResources || [];
 assert.ok(resources.some((resource) => resource.to === 'bridge'), 'packaged bridge assets are copied');
 assert.ok(!resources.some((resource) => resource.to === 'app'), 'PyQt6 app tree is not packaged');

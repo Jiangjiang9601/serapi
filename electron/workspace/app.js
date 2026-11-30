@@ -4521,13 +4521,15 @@ async function saveCurrentSegment(confirm) {
     });
     const decision = decisionReply && decisionReply.ok ? decisionReply.result : null;
     if (!decision || !decision.ok || !decision.allowed) {
-      toast((decision && (decision.reason || decision.error)) || "写入被策略阻止");
+      toast((decision && (decision.reason || toastError(decision.error)))
+        || i18nText("workspace.toast.write_blocked", null, "写入被策略阻止"));
       return;
     }
     if (shouldWrite) {
       const write = await host.invokeEngineApi("writeSegment", [tokens, seg.key]);
-            if (!write || !write.ok || !write.value || !write.value.ok) {
-        toast("写回失败：" + ((write && (write.value && write.value.err || write.error)) || "unknown"));
+      if (!write || !write.ok || !write.value || !write.value.ok) {
+        const failure = write && (write.value && write.value.err || write.error);
+        toast(i18nText("workspace.toast.write_failed", { reason: toastError(failure) }, toastError(failure)));
         return;
       }
     }
@@ -4612,7 +4614,7 @@ async function saveCurrentSegment(confirm) {
       }, 1100);
     }
   } catch (err) {
-    toast("写入失败：" + String(err && err.message || err));
+    toast(i18nText("workspace.toast.write_error", { reason: toastError(err) }, toastError(err)));
   }
 }
 
@@ -6659,6 +6661,22 @@ $$("[data-action]").forEach((el) => el.addEventListener("click", async () => {
 }));
 $("#openDict").addEventListener("click", () => lookupCurrentWord());
 
+// Prefixes belong in the catalog too: concatenating a literal prefix with a
+// translated tail produced mixed-language output ("写回失败：This segment is read-only…").
+function i18nText(key, params, fallback) {
+  const i18n = window.serapiI18n;
+  const text = i18n && typeof i18n.t === "function" ? i18n.t(key, params) : "";
+  return text || fallback || "";
+}
+
+// Sidecar failures reach the toast as a code; show the localized text (electron.error.<code>).
+function toastError(input) {
+  const i18n = window.serapiI18n;
+  if (i18n && typeof i18n.error === "function") return i18n.error(input);
+  const raw = input && typeof input === "object" ? (input.code || input.error || input.message) : input;
+  return String(raw || "");
+}
+
 function toast(text) {
   const el = $("#toast"); el.textContent = text; el.classList.add("show");
   clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("show"), 1800);
@@ -7880,12 +7898,14 @@ async function initWelcome(forceShow) {
       }
       const loaded = await host.loadEngine(raw);
       if (!loaded || !loaded.ok) {
-        error.textContent = "无法打开 memoQ： " + ((loaded && loaded.error) || "unknown");
+        const reason = toastError(loaded && loaded.error);
+        error.textContent = i18nText("workspace.toast.open_engine_failed", { reason }, reason);
         return;
       }
       el.hidden = true;
     } catch (err) {
-      error.textContent = "连接失败： " + String(err && err.message || err);
+      const reason = String(err && err.message || err);
+      error.textContent = i18nText("workspace.toast.connect_failed", { reason }, reason);
     } finally {
       btn.disabled = false;
       btn.textContent = "连接";

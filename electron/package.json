@@ -6,7 +6,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node tests/host-contract.js && node tests/platform-contract.js && node tests/sidecar-contract.js && node tests/workspace-contract.js && node tests/packaging-contract.js && node tests/net-trust-contract.js && node tests/session-cookies-contract.js",
+    "test": "node tests/host-contract.js && node tests/platform-contract.js && node tests/sidecar-contract.js && node tests/workspace-contract.js && node tests/packaging-contract.js && node tests/net-trust-contract.js && node tests/session-cookies-contract.js && node tests/error-codes-contract.js && node tests/i18n-contract.js && node tests/syntax-contract.js",
     "capture": "electron .",
     "build:sidecar": "node scripts/build-sidecar.cjs",
     "dist:dir": "node scripts/prepare-app-build.cjs && electron-builder --dir && node scripts/verify-clean-package.cjs",
@@ -35,6 +35,8 @@
       "net-trust.js",
       "session-cookies.js",
       "preload.js",
+      "i18n.js",
+      "error-codes.js",
       "engine-preload.js",
       "bridge-inject.js",
       "bridge-scripts.json",
@@ -48,7 +50,14 @@
       "engine/**",
       "package.json",
       "tabstrip-preload.js",
-      "tabstrip/**"
+      "tabstrip/**",
+      {
+        "from": "../i18n",
+        "to": "i18n",
+        "filter": [
+          "**/*"
+        ]
+      }
     ],
     "extraResources": [
       {

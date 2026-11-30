@@ -149,11 +149,13 @@ SHA256 1A9199BC4B1E82AEAE8E2E9B14DE40177AE4791DE938A017728CF9D9F2F664D0
 - sidecar 按平台命名与构建：Windows `serapi-sidecar.exe`，macOS 无扩展名 Mach-O；PyInstaller 数据分隔符取 `path.delimiter`，源码开发自动识别 `.venv314/bin/python3`。
 - `start-serapi.command` + `Serapi.icns`，`npm start` 在 macOS 不再需要 Windows 的 `--no-sandbox` / 单实例降级开关。
 - 合并 PR #1 时补的平台修正：macOS 的 Chromium session 目录改到 `~/Library/Application Support/Serapi/session`（原来会写进 `Serapi.app/Contents/MacOS`，破坏签名、升级即丢），命名管道单实例仲裁限定 Windows（POSIX 下 socket 文件崩溃后会残留，误判成已有实例）。
+- 新增 i18n 骨架：三个 namespace（`app` / `inject` / `electron`，zh-CN 原文、en 译文，缺译文回退 zh-CN 原文）、`app/i18n.py`（不依赖 PyQt）、`bridge/i18n.js`（注入侧 `serapiT`）、`electron/i18n.js` + preload `serapiI18n`、`scripts/check_i18n.py` 与 `tests/test_i18n.py`；Electron asar 与 Qt `Serapi.spec` 清单均含 catalog，不改动现有界面文案。
 
 ### 守卫
 
 - 五个 Electron 契约全过（宿主 / 平台 / sidecar / 工作区 / 打包），平台契约改名 `platform-contract.js`。
 - 全量离线测试除 `test_assets.py` 的环境性失败外全绿；该失败是 Python 3.14 + Windows `TemporaryDirectory` 的 ACL 问题，与代码无关（见 [docs/REVIEW_PR-1.md](docs/REVIEW_PR-1.md) §7）。
+- i18n 骨架接入后：`npm test` 覆盖 9 个 Electron 契约（含 net-trust、session-cookies、error-codes、i18n），`scripts/check_i18n.py` 0 errors。
 - 打包版 sidecar ping/version 通过（Python 3.14.10）；合成 Engine fixture 的 `bridge-ready` 与 `ENGINE_SMOKE: ready` 通过。
 - 新增 M1–M8 macOS 冒烟步骤；真实 memoQ 登录、写回、托盘/菜单栏交互仍列在 [docs/SMOKE_RESULTS.md](docs/SMOKE_RESULTS.md) 与 [docs/SMOKE.md](docs/SMOKE.md) 待验证。
 
