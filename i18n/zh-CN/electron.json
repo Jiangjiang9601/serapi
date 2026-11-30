@@ -16,7 +16,8 @@
       "write_error": "写入失败：{reason}",
       "open_engine_failed": "无法打开 memoQ：{reason}",
       "connect_failed": "连接失败：{reason}",
-      "scan_failed": "扫描失败：{reason}"
+      "scan_failed": "扫描失败：{reason}",
+      "filter_failed": "筛选失败：{reason}"
     }
   },
   "errors": {

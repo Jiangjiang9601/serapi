@@ -24,6 +24,7 @@ TESTS = ROOT / "tests"
 FAST_PY = {
     "test_architecture_limits.py",
     "test_assets.py",
+    "test_full_document_ops.py",
     "test_i18n.py",
     "test_packaging.py",
     "test_platform_guards.py",

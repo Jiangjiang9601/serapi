@@ -1065,6 +1065,8 @@ body.workspace-empty .statusbar { opacity: .35; }
 
 .filter-bar { display: flex; align-items: center; gap: 6px; padding: 0 10px 7px; }
 .filter-info { margin-left: auto; color: var(--muted); font: 10px var(--mono, monospace); white-space: nowrap; }
+/* 过滤状态行常驻在分类按钮下方：分类按钮在过滤栏收起时仍可点，loading/命中数必须可见。 */
+p.filter-info { margin: 0; padding: 0 11px 8px; white-space: normal; line-height: 1.5; }
 .filter-bar input[type="search"] {
   flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 8px;
   background: var(--panel); color: var(--ink); padding: 6px 8px; font-size: 11px; outline: none;
@@ -1812,5 +1814,22 @@ body.text-tone-high {
 }
 .seg.loading .seg-skeleton.short { width: 62%; }
 @keyframes seg-skeleton { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+/* 全文过滤：筛选请求期间明确 loading；无命中时列表显示空态而不是假行。 */
+.seg-empty { padding: 20px 12px; color: var(--faint); font: 11px var(--font-ui, sans-serif); text-align: center; }
+.filter-info.busy { color: var(--jade); }
+.filter-info.busy::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  vertical-align: -1px;
+  animation: full-filter-spin .8s linear infinite;
+}
+@keyframes full-filter-spin { to { transform: rotate(360deg); } }
 
 .editor-loading { padding: 40px 18px; color: var(--muted); font-size: 12px; text-align: center; }

@@ -16,7 +16,8 @@
       "write_error": "Write failed: {reason}",
       "open_engine_failed": "Cannot open memoQ: {reason}",
       "connect_failed": "Connection failed: {reason}",
-      "scan_failed": "Scan failed: {reason}"
+      "scan_failed": "Scan failed: {reason}",
+      "filter_failed": "Filter failed: {reason}"
     }
   },
   "errors": {

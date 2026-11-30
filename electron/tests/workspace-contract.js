@@ -83,11 +83,53 @@ assert.ok(allow.methods.includes('activateRow'), 'hits activate the memoQ row fi
 assert.ok(allow.methods.includes('refreshRowCacheByRow'), 'status refresh can bypass row cache');
 assert.ok(app.includes('已确认第'), 'Ctrl+Enter confirm jumps to the next unlocked row');
 assert.ok(app.includes('hit-filter-count'), 'TM/TB/AR filter counts rendered');
-assert.ok(app.includes('function syncNativeFilterInfo'), 'native filter count refreshes the filter bar');
-assert.ok(app.includes('function waitNativeFilterState'), 'native filter waits for memoQ to settle before refreshing');
-assert.ok(app.includes('nativeFilterSeq'), 'native filter drops stale async results');
-assert.ok(app.includes('function refreshAfterNativeFilter'), 'native filter refreshes rows after filtering');
-assert.ok(html.includes('filterInfo'), 'filter bar has a native filter count slot');
+assert.ok(html.includes('filterInfo'), 'filter bar has a full-document filter status slot');
+
+// 状态分类过滤（2.0.5）：恰好五个分类，旧的关注/审校/完成移除；
+// 命中来自整份文档扫描，旧结果由序号守卫丢弃；清除后恢复全文骨架。
+const filtersStart = html.indexOf('<div class="filters" id="filters"');
+const filtersEnd = filtersStart >= 0 ? html.indexOf('</div>', filtersStart) : -1;
+const filtersHtml = filtersStart >= 0 && filtersEnd > filtersStart
+  ? html.slice(filtersStart, filtersEnd) : '';
+const filterKeys = Array.from(filtersHtml.matchAll(/data-filter="([^"]+)"/g)).map((m) => m[1]);
+assert.deepStrictEqual(filterKeys, ['all', 'confirmed', 'r1', 'r2', 'rejected'],
+  'exactly five status categories: 全部/确认/R1/R2/拒绝');
+assert.ok(!/data-filter="(attention|review|done)"/.test(html), 'legacy 关注/审校/完成 categories are removed');
+assert.ok(filtersHtml.includes('>全部<') && filtersHtml.includes('>确认<')
+  && filtersHtml.includes('>R1<') && filtersHtml.includes('>R2<') && filtersHtml.includes('>拒绝<'),
+  'category labels match the requested five buttons');
+assert.ok(!filtersHtml.includes('关注') && !filtersHtml.includes('审校') && !filtersHtml.includes('完成'),
+  'category bar no longer shows 关注/审校/完成');
+assert.ok(filtersHtml.includes('aria-pressed') && filtersHtml.includes('role="group"'),
+  'category buttons keep accessible pressed state');
+const fullFilter = fs.readFileSync(path.join(root, 'workspace', 'full-filter.js'), 'utf8');
+assert.ok(html.includes('full-filter.js'), 'full-document filter model is loaded before app.js');
+assert.ok(fullFilter.includes("statuses: ['confirmed']") && fullFilter.includes("['reviewer1']")
+  && fullFilter.includes("['reviewer2']") && fullFilter.includes("['rejected']"),
+  'five categories map to the existing normalized statuses');
+assert.ok(fullFilter.includes('superseded') && fullFilter.includes('runState.seq'),
+  'full-document filter drops stale async results with a sequence guard');
+assert.ok(app.includes('SerapiFullFilter') && app.includes('filterRunState'),
+  'workspace runs the full-document filter through the guarded model');
+assert.ok(app.includes('function loadFullStatusIndex') && app.includes('rowStatuses')
+  && app.includes('FILTER_STATUS_CHUNK'),
+  'status categories scan the whole document with metaOnly row statuses');
+assert.ok(app.includes('function loadFullTextCorpus') && app.includes('scanRows'),
+  'source/target filtering scans the whole document corpus once');
+assert.ok(app.includes('function runDocumentFilter') && app.includes('filterTextCorpus'),
+  'workspace has one debounced full-document filter driver');
+assert.ok(app.includes('state.statusFilter') && !app.includes('state.filter === "attention"'),
+  'workspace status filter state replaces the old local category filter');
+assert.ok(app.includes('function visibleSegments') && app.includes('filterHits[i] - 1'),
+  'segment list renders full-document hit row numbers');
+assert.ok(app.includes('function applyDocumentFilterResult') && app.includes('filterSavedScrollTop'),
+  'clearing the filter restores the full scaffold and scroll position');
+assert.ok(app.includes('正在读取全文') && app.includes('aria-busy'),
+  'category/text filtering shows an explicit loading state');
+assert.ok(!app.includes('loadAllFilteredRows') && !app.includes('scheduleNativeFilter'),
+  'old startRows/reload filter strategy is gone; full-document hits drive the list');
+assert.ok(!app.includes('function syncNativeFilterInfo'),
+  'filter info reports the full-document result, not the native grid count');
 assert.ok(app.includes('host.projectInfo'), 'page header prefers real project metadata');
 assert.match(css, /body\.theme-blue[\s\S]*background-image/, 'blue theme has its own ambient background');
 assert.match(css, /body\.theme-violet[\s\S]*background-image/, 'violet theme has its own ambient background');
@@ -144,7 +186,8 @@ assert.ok(app.includes('Re-activate the existing scaffold') && app.includes('seg
 assert.ok(app.includes('boot binds listeners before empty state') || (app.indexOf('initSegmentScrollLoader();') < app.indexOf('await loadWorkspaceSnapshot();') && app.indexOf('initSplitter();') < app.indexOf('await loadWorkspaceSnapshot();')), 'boot binds listeners before empty state');
 assert.ok(app.includes('paneSelectionRanges') && app.includes('CSS.highlights') && css.includes('::highlight(serapi-source-memory)'), 'source/target selections are retained visually');
 assert.ok(html.includes('id="bgEditorOpacity"') && app.includes('editorOpacity') && app.includes('--editor-alpha'), 'background controls expose panel/editor transparency');
-assert.ok(app.includes('loadAllFilteredRows') && app.includes('"startRows"'), 'filtered results can load beyond the first 100 rows');
+assert.ok(app.includes('function applyDocumentFilterResult') && app.includes('prefetchFilteredBlocks'),
+  'filtered hits can load and render across the whole document');
 assert.ok(app.includes('段号超出范围') && app.includes('withTimeout') && app.includes('jumpBusy'), 'jump validates range, times out and cannot re-enter');
 assert.ok(allowJson.includes('jumpToRow'), 'jumpToRow is allowed by the Engine API allowlist');
 const detailStart = app.indexOf('async function loadSegmentDetail');
@@ -197,7 +240,8 @@ assert.ok(app.includes('activateRow'), 'workspace activates rows before tmHits')
 assert.ok(app.includes('function openTermEdit('), 'existing term edit wiring');
 assert.ok(app.includes('function applyWindowBackground('), 'custom window background wired');
 assert.ok(app.includes('function rememberAssetQuery('), 'asset query history wired');
-assert.ok(app.includes('function scheduleNativeFilter('), 'workspace drives native memoQ filter');
+assert.ok(app.includes('function setStatusCategory(') && app.includes('function scheduleDocumentFilterRun'),
+  'workspace drives the full-document status filter');
 assert.ok(app.includes('function runUpdateCheck('), 'workspace update check wired');
 assert.ok(app.includes('function engineAutoCloseEnabled('), 'engine auto-close setting wired');
 

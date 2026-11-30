@@ -81,16 +81,18 @@
           </button>
         </div>
       </div>
-      <div class="filters" id="filters">
-        <button class="filter active" data-filter="all">全部</button>
-        <button class="filter" data-filter="attention">关注</button>
-        <button class="filter" data-filter="review">审校</button>
-        <button class="filter" data-filter="done">完成</button>
+      <div class="filters" id="filters" role="group" aria-label="按状态筛选段列表">
+        <button class="filter active" type="button" data-filter="all" aria-pressed="true">全部</button>
+        <button class="filter" type="button" data-filter="confirmed" aria-pressed="false">确认</button>
+        <button class="filter" type="button" data-filter="r1" aria-pressed="false">R1</button>
+        <button class="filter" type="button" data-filter="r2" aria-pressed="false">R2</button>
+        <button class="filter" type="button" data-filter="rejected" aria-pressed="false">拒绝</button>
       </div>
+      <p class="filter-info" id="filterInfo" aria-live="polite" hidden></p>
       <div class="filter-bar" id="filterBar" hidden>
-        <input id="filterText" type="search" placeholder="搜索原文、译文、角色、Tag…" autocomplete="off">
+        <input id="filterText" type="search" placeholder="全文搜索原文、译文、角色、Tag…" autocomplete="off">
         <button id="filterAdvanced" class="filter-advanced" type="button" title="叠加筛选">筛选 <span id="filterConditionCount" class="filter-count" hidden>0</span></button>
-        <button id="filterClear" class="text-btn">清除</button><span class="filter-info" id="filterInfo" hidden></span>
+        <button id="filterClear" class="text-btn">清除</button>
       </div>
       <div class="filter-chips" id="filterChips" hidden></div>
       <div class="jump-popover" id="jumpPopover" hidden>
@@ -672,6 +674,7 @@
 <div class="toast" id="toast" role="status"></div>
 <script src="autoreplace.js"></script>
 <script src="filter-query.js"></script>
+<script src="full-filter.js"></script>
 <script src="run-lines.js"></script>
 <script src="tag-profile.js"></script>
 <script src="similar-patterns.js"></script>
