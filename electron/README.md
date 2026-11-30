@@ -187,7 +187,9 @@ an unsigned zip/dmg build.
 
 ### Release automation
 
-`.github/workflows/release.yml` runs on a `v*` tag (or a manual dispatch):
+`.github/workflows/ci.yml` runs the offline suites on every pull request
+(Windows + macOS x64). The release workflow runs on a `v*` tag (or a manual
+dispatch):
 
 | job | runner | artifacts |
 |---|---|---|

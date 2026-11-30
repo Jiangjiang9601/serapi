@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""发布流水线守卫：macOS 产物不许悄悄消失。
+"""发布流水线守卫：macOS 产物不许悄悄消失，PR 必须真的跑过门禁。
 
 背景：2.0.0/2.0.1 的 release 只有 Windows exe，macOS 完全没有产物——「合并了就能
 下载」在 Mac 上从来就不成立。修法是给 release.yml 加 build-mac；这个测试守住三件
@@ -17,6 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT / ".github" / "workflows" / "release.yml"
+CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 
 
 def check(text):
@@ -62,6 +63,19 @@ def check(text):
         problems.append("Windows job 的可执行文件名没有从 APP_VERSION 取")
     if "RELEASE_$ver.md" not in text:
         problems.append("发布说明路径没有从 APP_VERSION 取")
+
+    # PR-level gate: release.yml only runs on tags, so without ci.yml a PR can
+    # merge with none of the offline suites executed.
+    if not CI_WORKFLOW.exists():
+        problems.append("缺少 .github/workflows/ci.yml：PR 没有任何 CI 门禁")
+    else:
+        ci = CI_WORKFLOW.read_text(encoding="utf-8")
+        if "pull_request" not in ci:
+            problems.append("ci.yml 没有在 pull_request 上触发")
+        if "npm test" not in ci:
+            problems.append("ci.yml 没有跑 Electron 契约")
+        if "run_all.py --full" not in ci:
+            problems.append("ci.yml 没有跑完整离线套件")
     return problems
 
 
