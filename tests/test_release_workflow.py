@@ -51,6 +51,10 @@ def check(text):
         problems.append("没有签名 secrets 的分支不见了：没账号就又没有 Mac 包了")
     if "--mac dmg zip" not in body:
         problems.append("build-mac 没有构建 dmg+zip")
+    # macos-13 capacity is scarce (60+ min queues seen). The Intel leg is
+    # best-effort: its failure must not redden a release that has arm64 assets.
+    if "continue-on-error: ${{ matrix.arch == 'x64' }}" not in body:
+        problems.append("x64 leg 必须 continue-on-error：macos-13 排队/失败不该拖红 release")
 
     # Windows job: artifact names and release-note path come from APP_VERSION.
     # A literal "Serapi 2.0.1.exe" is how the previous release step died on the

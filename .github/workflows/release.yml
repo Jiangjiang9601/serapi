@@ -179,6 +179,10 @@ jobs:
             arch: x64
             machine: x86_64
     runs-on: ${{ matrix.runner }}
+    # macOS-13 (Intel) capacity is scarce: the queue can exceed an hour while the
+    # arm64 leg finishes in five minutes. A stuck or failed Intel leg must not
+    # block the arm64 artifacts or turn the release run red.
+    continue-on-error: ${{ matrix.arch == 'x64' }}
     env:
       PYTHONUTF8: "1"
 
