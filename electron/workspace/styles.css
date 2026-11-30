@@ -422,6 +422,9 @@ body.dark .line-limit.over { background: #4a3020; color: #f0b28c; }
 .line-text.target-text { color: var(--ink); font-size: var(--editor-fs, 16px); }
 body.target-select-all #codePane .target-text { background: var(--jade-soft); }
 .code-row.current .target-text { color: var(--ink); }
+.code-row.qa-focus { background: color-mix(in srgb, #c47c4a 13%, transparent); }
+.code-row.qa-focus .target-text { box-shadow: inset 3px 0 0 #c47c4a; }
+::highlight(qa-focus) { background: rgba(196, 124, 74, .38); color: var(--ink); text-decoration: underline; }
 body.dark .code-row:nth-child(even) { background: rgba(255,255,255,.035); }
 body.dark .line-text:focus { background: rgba(255,255,255,.06); }
 .tag { display: inline-flex; align-items: baseline; height: 18px; padding: 0 5px; margin: 0 2px; border-radius: 4px; background: var(--jade-soft); color: var(--jade); font-size: 10px; line-height: 18px; font-family: var(--font-mono); vertical-align: 1px; }

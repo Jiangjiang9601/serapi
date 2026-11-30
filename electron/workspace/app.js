@@ -5,6 +5,7 @@ let similarCandidates = [];
 let similarSelected = 0;
 let similarDetailOpen = false;
 let similarRefreshTimer = null;
+let qaFocus = null;
 let contextLines = [];
 let previewRows = {};
 let qaIssues = [];
@@ -1835,7 +1836,19 @@ function scheduleHidePunctTip(delay) {
   punctTipTimer = setTimeout(hidePunctTip, delay || 220);
 }
 
-function showPunctTip(node, offset, ch, x, y) {
+function punctuationRect(node, offset) {
+  try {
+    const range = document.createRange();
+    range.setStart(node, offset);
+    range.setEnd(node, offset + 1);
+    const rect = range.getBoundingClientRect();
+    return rect && (rect.width > 0 || rect.height > 0) ? rect : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function showPunctTip(node, offset, ch, anchorRect) {
   const tip = document.querySelector("#punctTip");
   if (!tip) return;
   const sameTarget = punctTipTarget && punctTipTarget.node === node
@@ -1859,12 +1872,21 @@ function showPunctTip(node, offset, ch, x, y) {
       : "转换";
   }
   if (!sameTarget) {
-    // Keep the popover still while the pointer is on the same punctuation;
-    // otherwise it follows the mouse and the convert button is impossible to hit.
-    tip.style.left = `${Math.min(window.innerWidth - 280, Math.max(8, x + 16))}px`;
-    tip.style.top = `${Math.min(window.innerHeight - 130, Math.max(8, y + 18))}px`;
+    // Position relative to the punctuation glyph, never the pointer. A
+    // line-end pointer therefore cannot summon a popover across the line.
+    tip.hidden = false;
+    const width = tip.offsetWidth || 240;
+    const height = tip.offsetHeight || 100;
+    let left = anchorRect.left + anchorRect.width / 2 - width / 2;
+    let top = anchorRect.top - height - 8;
+    if (top < 8) top = anchorRect.bottom + 8;
+    left = Math.min(window.innerWidth - width - 8, Math.max(8, left));
+    top = Math.min(window.innerHeight - height - 8, Math.max(8, top));
+    tip.style.left = `${left}px`;
+    tip.style.top = `${top}px`;
+  } else {
+    tip.hidden = false;
   }
-  tip.hidden = false;
   punctTipTarget = { node, offset, ch, replacement, target };
 }
 
@@ -1927,13 +1949,28 @@ function initPunctuationUI() {
       if (!node.parentElement || !node.parentElement.closest(".line-text")
           || node.parentElement.closest(".tag-pill, .punct-overlay")) { scheduleHidePunctTip(260); return; }
       const text = node.nodeValue || "";
-      const ch = text[pos.offset] || text[pos.offset - 1] || "";
-      const kind = punctKind(ch);
-      if (!kind) { scheduleHidePunctTip(260); return; }
-      if (kind !== "space" && punctMode === "off") { scheduleHidePunctTip(260); return; }
+      // caretPositionFromPoint returns the *nearest* caret, even when the
+      // pointer is half a line away from any glyph. Only accept the character
+      // whose actual glyph box contains the pointer.
+      const candidates = [pos.offset, pos.offset - 1];
+      let found = null;
+      for (const offset of candidates) {
+        if (offset < 0 || offset >= text.length) continue;
+        const ch = text[offset];
+        const kind = punctKind(ch);
+        if (!kind) continue;
+        if (kind !== "space" && punctMode === "off") continue;
+        const rect = punctuationRect(node, offset);
+        if (!rect) continue;
+        const pad = 2;
+        if (event.clientX < rect.left - pad || event.clientX > rect.right + pad
+            || event.clientY < rect.top - pad || event.clientY > rect.bottom + pad) continue;
+        found = { offset, ch, rect };
+        break;
+      }
+      if (!found) { scheduleHidePunctTip(140); return; }
       clearTimeout(punctTipTimer);
-      const offset = text[pos.offset] ? pos.offset : Math.max(0, pos.offset - 1);
-      showPunctTip(node, offset, ch, event.clientX, event.clientY);
+      showPunctTip(node, found.offset, found.ch, found.rect);
     });
     pane.addEventListener("mouseleave", () => {
       scheduleHidePunctTip(220);
@@ -1964,19 +2001,15 @@ function renderEditor(seg) {
   $("#editorRow").textContent = "第 " + seg.no + " 段";
   $("#editorKey").textContent = seg.key;
   const limitSnapshot = computeLimitSnapshot(seg);
-  $("#codePane").innerHTML = codeRows(seg, qaIssues[0] ? qaIssues[0].line : -1);
+  const qaLine = qaFocus && Number(qaFocus.no) === Number(seg.no) ? Number(qaFocus.line) : -1;
+  $("#codePane").innerHTML = codeRows(seg, qaLine);
   applyLimitSnapshot(seg, limitSnapshot);
-  const qaLine = qaIssues.find((q) => q.severity === "error");
-  if (qaLine) {
-    const row = $("#codePane").querySelector(`.code-row[data-line="${qaLine.line}"]`);
-    const text = row && row.querySelector(".target-text");
-    if (text && !text.querySelector(".tag-pill") && text.textContent.includes(qaLine.match)) {
-      text.innerHTML = esc(text.textContent).replace(qaLine.match, `<span class="qa-mark">${qaLine.match}</span>`);
-    }
-  }
+  applyQaFocus();
   $$("#codePane .target-text").forEach((el) => el.addEventListener("input", (event) => {
     const __perfT0 = PERF_ON ? performance.now() : 0;
     document.body.classList.remove("target-select-all");
+    qaFocus = null;
+    clearQaFocusHighlight();
     $("#statusNote").textContent = "草稿 · 有未保存修改";
     $("#targetState").textContent = "草稿";
     pendingRowStatus.delete(String(seg.key));
@@ -3549,18 +3582,79 @@ async function performJumpToSegment() {
     jumpBusy = false;
   }
 }
-function focusQA(index) {
-  const q = qaIssues[index]; if (!q) return;
-  const row = $("#codePane").querySelector(`.code-row[data-line="${q.line}"]`);
-  if (row) {
-    row.scrollIntoView({ block: "center", behavior: "smooth" });
-    const text = row.querySelector(".target-text");
-    if (text && q.match) {
-      text.innerHTML = esc(text.textContent).replace(q.match, `<span class="qa-mark">${q.match}</span>`);
-      text.querySelector(".qa-mark")?.scrollIntoView({ block: "center", behavior: "smooth" });
-    }
+function clearQaFocusHighlight() {
+  try {
+    if (window.CSS && CSS.highlights) CSS.highlights.delete("qa-focus");
+  } catch (_) {}
+  document.querySelectorAll("#codePane .code-row.qa-focus, #codePane .code-row.qa-row").forEach((row) => {
+    row.classList.remove("qa-focus", "qa-row");
+  });
+}
+
+function rangesForQaMatch(root, needle) {
+  const query = String(needle || "");
+  if (!root || !query) return [];
+  const nodes = [];
+  let joined = "";
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      const parent = node.parentElement;
+      if (parent && parent.closest(".tag-pill")) return NodeFilter.FILTER_REJECT;
+      return node.nodeValue ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+    },
+  });
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    nodes.push({ node, start: joined.length });
+    joined += String(node.nodeValue || "");
   }
-  $("#statusNote").textContent = `QA · ${q.rule} · 第 ${segments[state.current].no} 段`;
+  let at = joined.indexOf(query);
+  if (at < 0) at = joined.toLocaleLowerCase().indexOf(query.toLocaleLowerCase());
+  if (at < 0) return [];
+  const end = at + query.length;
+  const ranges = [];
+  for (const entry of nodes) {
+    const nodeEnd = entry.start + entry.node.nodeValue.length;
+    if (nodeEnd <= at || entry.start >= end) continue;
+    const range = document.createRange();
+    range.setStart(entry.node, Math.max(0, at - entry.start));
+    range.setEnd(entry.node, Math.min(entry.node.nodeValue.length, end - entry.start));
+    ranges.push(range);
+  }
+  return ranges;
+}
+
+function applyQaFocus() {
+  const current = segments[state.current];
+  clearQaFocusHighlight();
+  if (!current || !qaFocus || Number(qaFocus.no) !== Number(current.no)) return;
+  const row = $("#codePane").querySelector(`.code-row[data-line="${Number(qaFocus.line)}"]`);
+  if (!row) return;
+  $$("#codePane .code-row.current").forEach((other) => other.classList.remove("current"));
+  row.classList.add("current", "qa-focus");
+  const target = row.querySelector(".target-text");
+  const ranges = target ? rangesForQaMatch(target, qaFocus.match) : [];
+  if (ranges.length && window.CSS && CSS.highlights && typeof Highlight !== "undefined") {
+    try { CSS.highlights.set("qa-focus", new Highlight(...ranges)); } catch (_) {}
+  }
+}
+
+function focusQA(index) {
+  const q = qaIssues[index];
+  if (!q) return;
+  const current = segments[state.current];
+  if (!current) return;
+  qaFocus = {
+    no: Number(current.no),
+    index: Number(index),
+    line: Math.max(0, Number(q.line) || 0),
+    match: String(q.match || ""),
+  };
+  state.currentLine = qaFocus.line;
+  applyQaFocus();
+  const row = $("#codePane").querySelector(`.code-row[data-line="${qaFocus.line}"]`);
+  if (row) row.scrollIntoView({ block: "center", behavior: "smooth" });
+  $("#statusNote").textContent = `QA · ${q.rule} · 第 ${current.no} 段`;
 }
 
 function localQaRules() {
@@ -5669,6 +5763,8 @@ function selectSegment(no) {
   const previous = segments[state.current];
   if (previous && previous._dirty) saveDraft(previous, draftLinesFromDom(), buildTargetTokensFromDom());
   state.current = idx;
+  qaFocus = null;
+  clearQaFocusHighlight();
   clearTimeout(hitsAutoRefreshTimer);
   hits = [];
   hitsLoading = true;

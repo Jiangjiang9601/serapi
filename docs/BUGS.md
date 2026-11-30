@@ -22,6 +22,8 @@
 | 长文档确认落到错误行，本地 R2/Engine edited | P0-04 行 ID | 确认调用传 write 使用的 rowId，并校验返回 rowId；`bridge/row_ops.js` + workspace-contract；SMOKE E87 |
 | 相似句式不在 TM 阈值内，手动复制相邻段效率低 | 工作流缺口 | 当前文档内的单句/2–3 段组相似检索；源文 diff + 子句模板；只显式采用、不自动保存；`tests/test_similar.js` + workspace-contract；SMOKE E88 |
 | 更新后本地词典完全查不到 | 打包/迁移路径 | portable 不带 dictionaries；个人库配置路径被固定路径覆盖，旧迁移标记跳过 assets；随包携带词典 + 配置路径解析 + v2 个人库补迁；`tests/test_assets.py`/`test_userdata_migration.py` + packaging-contract；SMOKE E89 |
+| QA 问题点击只看行，不跳转/不高亮对应文本 | 交互缺口 | 按 `q.line` 选中并滚动视觉行，CSS Highlight 标出 `q.match`，行加 `qa-focus`；不再改写编辑区 HTML；workspace-contract；SMOKE E90 |
+| 标点浮窗在离标点很远的行尾也出现 | 命中范围 | 仅在指针落在字符 range 的字形框内触发，浮窗以字符 baseline/box 为锚点固定；workspace-contract；SMOKE E91 |
 | TM 命中带 Tag/换行却按纯文本插入，用户不可见 | API 语义 | sidecar 保留 `tgtTokens/tagDefs` + Tag 徽标/映射插入；`tests/test_sidecar_hit_tokens.py` + `docs/SMOKE.md` E82 |
 
 ## 2026-11-27

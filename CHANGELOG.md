@@ -12,7 +12,9 @@
 - 相似句的片段模板按标点切分、对相同子句复用候选译文，不同子句用 `〔…〕` 标记待核对；当前原文 Tag 不足时拒绝采用，避免丢 Tag；
 - 内置词典改为随 portable/NSIS 一起打包到 `resources/sidecar/dictionaries`，portable 更新不再丢词典；
 - 个人词典读取支持旧配置里的自定义路径，并在旧迁移标记已存在时补迁 `.memodesk/assets/personal.json`/`personal/`，不覆盖新配置；
-- `dictionary.info` 返回每个词典路径及是否可读，查不到词时能看到是路径、文件还是配置问题。
+- `dictionary.info` 返回每个词典路径及是否可读，查不到词时能看到是路径、文件还是配置问题；
+- QA 问题点击后跳到对应视觉行，高亮该行并用 CSS Highlight 标出问题文本，不再通过重写 contenteditable HTML 标记（避免破坏 Tag/光标）；
+- 标点/空格浮窗只在指针真正位于该字符的字形框内时触发，位置以字符为锚点固定，不再在行尾大半行外误弹。
 
 ## 2.0.2（2026-11-30）
 
