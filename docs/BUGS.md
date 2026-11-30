@@ -2,6 +2,22 @@
 
 记录已修复或待修复的 bug、根因类别和守卫位置。守卫必须能在同一类问题再次出现时失败。
 
+## 2026-11-30
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 底部进度显示“0 / 已加载行数”，不是完成字数/字符数 | API 语义 | `tests/test_rows_meta_api.js`（GET `/rows/meta` 契约） + `docs/SMOKE.md` E75 |
+| 字数/行数限制只能进设置改，超限标记要重载才更新 | 逻辑错误 | `electron/tests/workspace-contract.js`（实时 limitSnapshot/UI 入口） + `docs/SMOKE.md` E76 |
+| 全角/半角标点与空格肉眼难分 | 逻辑错误 | `electron/tests/workspace-contract.js`（CSS Highlight/蓝点 overlay） + `docs/SMOKE.md` E77 |
+| 账号页快捷服务器无法命名/删除，连接时无保存选择 | 逻辑错误 | `electron/tests/workspace-contract.js`（名称/保存开关/删除） + `docs/SMOKE.md` E78 |
+| 628 段长文档确认后状态又变已编辑；无修改 Ctrl+S 也变已编辑 | API 语义 | `statusDowngradeAllowed` + `_userEdited` 守卫；`electron/tests/workspace-contract.js` + `docs/SMOKE.md` E71 |
+| Excel 说话人列只在首行出现，后续段语境卡片缺角色 | 逻辑错误 | `tests/test_preview_context.js`（空 speaker 继承）+ `docs/SMOKE.md` E79 |
+| 标点悬浮窗跟着鼠标走，转全/半角按钮点不到 | 逻辑错误 | `electron/tests/workspace-contract.js`（sameTarget/延迟隐藏） + `docs/SMOKE.md` E77 |
+| Engine 改成已编辑但 Serapi 仍显示 R2；metaOnly 缺行时状态不更新 | API 语义 | 事件 rowIds + 单行强制刷新 + 双源校验；`workspace-contract` + `docs/SMOKE.md` E71/E80 |
+| Ctrl+Enter 自动跳段后立即输入，被异步详情回填覆盖 | 集成崩溃 | 编辑代际/脏保护 + 自动跳段取消；`workspace-contract` + `docs/SMOKE.md` E81 |
+| 长文档 Ctrl+Enter 确认后本地 R2、Engine 仍 edited | API 语义 | 空 `_serverTgt` 基线导致不必要的写回，写回与确认竞争；以 `seg.tgt` 兜底基线；`workspace-contract` + `docs/SMOKE.md` E71/E80 |
+| TM 命中带 Tag/换行却按纯文本插入，用户不可见 | API 语义 | sidecar 保留 `tgtTokens/tagDefs` + Tag 徽标/映射插入；`tests/test_sidecar_hit_tokens.py` + `docs/SMOKE.md` E82 |
+
 ## 2026-11-27
 
 | bug | 根因类别 | 守卫 |
@@ -186,3 +202,13 @@
 | 替换背景图片时程序闪退 | 背景按钮走 Electron 原生文件对话框；Electron 45 + Windows Shell 下存在崩溃路径 | 改用页面内 `<input type=file>` + FileReader，不再调用原生对话框；SMOKE E69 |
 
 | 更换大背景图后不生效、重启后设置像没记住 | 背景图以数 MB data URL 写入 CSS 自定义属性，Chromium 会丢弃过大的自定义属性值；host 文件其实已保存 | 显示改用 Blob URL，原始 data URL 只用于 host 持久化；SMOKE E70 |
+| 已确认段在左栏成批变成“已编辑”，Engine 逐行重读仍是已确认 | 状态权威错位：`listRows` 是 Engine 行缓存，`applySnapshot`/`syncRowStatuses` 把它当服务器状态；再加 `saveCurrentSegment` 无 `_dirty` 判断也 PUT、成功后本地乐观设 edited，以及 confirmed 被永久 pin | 新增 `rowStatuses`（`POST /rows` `metaOnly`）只读状态刷新，左栏状态以服务端为准；无修改不写回；快照不得把已确认行降级；`pendingRowStatus` 有期限；`test_row_statuses_api.js` + workspace-contract；SMOKE E71 |
+
+| 源段 1 个换行 Tag，写回后目标换行 Tag 编号变 2 | view 写入时 `newWriteSegment` 不复用源段 `mq:ch` 的 PM attrs，而是新建 `output:''`、默认 `type` 的 tag；memoQ 当成新 tag 编号 | 写回前从 `readSegment().srcTokens` 取源段 `mq:ch` attrs，按顺序复用；PUT symbol 同步补 output；`tests/test_preview_context.js` + `tests/test_newline_write_attrs.js` + workspace-contract；SMOKE E72 |
+
+| 左侧点选/选中文本后不显示词典 | `initDictionarySelection()` 只在“启动已有段”分支绑定，冷启动/打开文档后从未执行；`applySnapshot` 又用 `dictionary:null` 每次隐藏 `#dictSection`；无命中/异常静默隐藏 | 绑定移到 boot 开头并幂等；快照不再隐藏用户查询结果；查询中/无命中/失败都显示可见文案并加请求序号；workspace-contract；SMOKE E73 |
+
+| Windows 原生白色标题栏与暖色 UI 割裂 | 默认 `frame` 使用系统标题条，颜色/圆角/字体不受应用控制 | 改用 `titleBarStyle:'hidden'` + 原生 `titleBarOverlay`（36px，透明底、主题 symbol 色），保留系统按钮/Snap Layouts；工作区加 36px 拖拽带，tabstrip 右侧留按钮区；host/workspace-contract；SMOKE E74 |
+
+| 自签 / 内网 CA 的 memoQ 服务器在登录表单出现前就报 `-202 ERR_CERT_AUTHORITY_INVALID`，没有任何放行入口 | 集成崩溃：QtWebEngine 自带证书提示，Electron 默认拒绝，宿主未接 `certificate-error` | `electron/net-trust.js` + `electron/tests/net-trust-contract.js`（默认拒绝 + 配置 origin 白名单 + 记 issuer/subject）；`docs/SMOKE.md` E83 |
+| 登录后 Cmd+Q 再启动又要重登 | 集成崩溃：memoQ 下发的是无过期时间的 session cookie，Chromium 正常退出即丢弃；2.0.0 删掉了 JSON 快照后没有替代 | `electron/session-cookies.js` + `electron/tests/session-cookies-contract.js`（只提升无生命周期的 cookie，值不改）；`docs/SMOKE.md` E84 |

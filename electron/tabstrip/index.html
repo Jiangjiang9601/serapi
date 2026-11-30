@@ -17,6 +17,13 @@
     font: 11px/1.3 "Segoe UI", "Microsoft YaHei", sans-serif;
     border-bottom: 1px solid var(--line); user-select: none;
   }
+  /* Windows caption buttons overlay the top-right 36px; keep tabs clear of
+     that zone and let the empty strip drag the window. */
+  body.platform-win { padding-right: 146px; -webkit-app-region: drag; }
+  body.platform-win .tab,
+  body.platform-win .tab-close,
+  body.platform-win .back,
+  body.platform-win .add { -webkit-app-region: no-drag; }
   .tab {
     display: flex; align-items: center; gap: 6px; height: 28px; max-width: 230px;
     padding: 0 8px 0 10px; border: 1px solid transparent; border-bottom: 0;

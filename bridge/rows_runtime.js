@@ -31,7 +31,7 @@
         state: newRowsApiState, filterState: newFilterState, rowTotal: deps.rowTotal,
         path: function () { return location.pathname; },
         docBase: newDocApiBase, headers: newApiHeaders, fetch: newApiFetch,
-        entry: newRowApiEntry,
+        entry: newRowApiEntry, rowStatus: newRowStatusFromMeta,
         push: function (type, payload) {
           try { deps.push(type, payload); } catch (e) {}
         },
@@ -91,6 +91,13 @@
     // 写回/确认后刷新单行缓存：段列表走 API 缓存，不刷新会一直显示保存前的旧译文。
     function newRefreshRowCache(rowId) {
       return window.__mdRowsApi.refresh(newRowsDeps(), rowId);
+    }
+    // 只读状态刷新：不返回正文，不改变行内容/缓存窗，只把服务端 meta.status 读回来。
+    function newRowsApiStatuses(rowIds) {
+      return window.__mdRowsApi.statuses(newRowsDeps(), rowIds);
+    }
+    function newRowsApiMeta() {
+      return window.__mdRowsApi.meta(newRowsDeps());
     }
     /* ---- 新版过滤（原生 filter API，只读视图操作）----
        POST /api/editor/.../filter {filterSet, sorting}
@@ -154,7 +161,7 @@
       return h;
     }
 
-    return { newRowsApiState, newRowStatusFromMeta, newRowApiEntry, newRowsDeps, newRowsApiStart, newRowsApiJump, newRowsApiJumpAndWait, newRowsApiPrepend, newRowsApiList, newRefreshRowCache, newRowsApiReset, newFilterState, newFilterSet, newFilterPost, newDocApiBase, newApiNamespace, newRowIdFor, newRowIdForWrite, newApiFetch, newApiHeaders };
+    return { newRowsApiState, newRowStatusFromMeta, newRowApiEntry, newRowsDeps, newRowsApiStart, newRowsApiJump, newRowsApiJumpAndWait, newRowsApiPrepend, newRowsApiList, newRefreshRowCache, newRowsApiStatuses, newRowsApiMeta, newRowsApiReset, newFilterState, newFilterSet, newFilterPost, newDocApiBase, newApiNamespace, newRowIdFor, newRowIdForWrite, newApiFetch, newApiHeaders };
   }
   window.__mdRowsRuntime = { create: create };
 })();

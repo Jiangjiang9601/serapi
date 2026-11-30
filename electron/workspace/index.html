@@ -9,6 +9,7 @@
 </head>
 <body class="theme-paper">
 <div class="workspace-backdrop" aria-hidden="true"></div>
+<div class="titlebar-drag" aria-hidden="true"></div>
 <div class="app">
   <header class="topbar">
     <div class="brand"><span class="brand-mark"><img src="icon-a.svg" alt=""></span><span class="brand-name">Serapi</span></div>
@@ -53,6 +54,14 @@
       <button role="menuitem" data-action="主题与背景" data-setting="settingTheme">主题与背景</button>
       <button role="menuitem" data-action="编辑器字号" data-setting="settingFontSize">编辑器字号</button>
       <button role="menuitem" data-action="Tag 显示长短" data-setting="settingTagDisplay">Tag 显示长短</button>
+      <div class="more-punct" id="punctControls">
+        <div class="more-punct-head"><span>标点显形</span><span class="more-punct-hint">默认弱</span></div>
+        <div class="segmented compact" id="punctMode">
+          <button type="button" data-punct-mode="weak">弱</button><button type="button" data-punct-mode="strong">强</button><button type="button" data-punct-mode="off">关</button>
+        </div>
+        <label class="more-punct-check"><input id="showSpacesToggle" type="checkbox" checked> 空格显示蓝点</label>
+        <label class="more-punct-check"><input id="perfLiteToggle" type="checkbox"> 性能模式（关模糊/背景）</label>
+      </div>
       <button role="menuitem" data-action="查找替换">查找替换 <kbd>Ctrl H</kbd></button>
       <button role="menuitem" data-action="检查更新">检查更新</button>
     </div>
@@ -98,7 +107,7 @@
         <div class="filter-popover-foot"><span class="filter-hint">条件按顺序叠加，全部满足才显示</span><button id="filterApply" class="primary-btn" type="button">应用筛选</button></div>
       </div>
       <div class="seg-list" id="segList" tabindex="0" aria-label="段列表"></div>
-      <div class="seg-foot"><span>已翻译 <b id="progressText">1,240 / 2,150</b></span><span class="mini-progress"><i style="width:58%"></i></span></div>
+      <div class="seg-foot"><span>已翻译 <b id="progressText">—</b></span><span class="mini-progress"><i style="width:0%"></i></span></div>
     </section>
 
     <section class="center">
@@ -115,8 +124,24 @@
         <div class="editor-head">
           <div class="editor-meta"><span class="row-id" id="editorRow">第 3 段</span><span class="meta-sep">/</span><span id="editorKey">ev_0030_alice</span></div>
           <span class="spacer"></span>
+          <button class="limit-chip" id="limitChip" type="button" title="编辑本项目的字数/行数限制">限制 —</button>
           <span class="editor-stat" id="editorStat">12 行 · 28 / 42 字</span>
           <button class="icon-btn tiny" title="段信息"><svg class="icon sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></button>
+        </div>
+        <div class="limit-popover" id="limitPopover" hidden>
+          <div class="limit-pop-head"><div><div class="eyebrow">LIMITS</div><b>本段限制</b></div><button class="text-btn" id="limitClose" type="button">关闭</button></div>
+          <div class="limit-pop-grid">
+            <label>每行最多<input id="limitLineInput" type="number" min="0" step="1" inputmode="numeric" placeholder="不限"><span>字</span></label>
+            <label>整段最多<input id="limitRowInput" type="number" min="0" step="1" inputmode="numeric" placeholder="不限"><span>字</span></label>
+            <label>最多行数<input id="limitMaxLines" type="number" min="0" step="1" inputmode="numeric" placeholder="不限"><span>行</span></label>
+          </div>
+          <div class="limit-pop-note">全角 1 / 半角 0.5，Tag 不计 · 与 PyQt6 一致</div>
+          <div class="limit-pop-row"><span>原文对照</span><div class="segmented" id="limitCompareMode">
+            <button type="button" data-compare-mode="off">不对比</button><button type="button" data-compare-mode="lines">逐行对比</button><button type="button" data-compare-mode="maxline">原文最长行</button>
+          </div></div>
+          <div class="limit-pop-presets"><span>常用预设</span><button type="button" data-limit-preset="game">游戏 30 / 120 / 4</button><button type="button" data-limit-preset="novel">轻小说 40 / 200 / 6</button><button type="button" data-limit-preset="none">不限</button></div>
+          <div class="limit-pop-actions"><button class="primary-btn" id="limitApply" type="button">应用到当前项目</button><button class="ghost-btn" id="limitCancel" type="button">取消</button></div>
+          <div class="limit-pop-foot">超限只警告，不拦截 Ctrl+S / Ctrl+Enter；设置页与这里双向同步。</div>
         </div>
         <div class="editor-body">
           <div class="cols-head">
@@ -126,6 +151,7 @@
           <div class="code-scroll" id="codePane"></div>
           <div class="col-resizer" id="colResizer" role="separator" aria-orientation="vertical" aria-label="拖动调整原文/译文宽度" tabindex="0" title="拖动调整，双击恢复 40 / 60"></div>
         </div>
+        <div class="editor-limit-summary" id="editorLimitSummary" hidden></div>
         <div class="editor-foot">
           <span><kbd>Ctrl</kbd><kbd>↵</kbd> 确认</span><span><kbd>Ctrl</kbd><kbd>S</kbd> 保存</span>
           <span class="spacer"></span><span class="autosave"><i></i><span id="autosaveNote">草稿已保存</span></span>
@@ -158,8 +184,8 @@
       <section class="rail-section dict-section" id="dictSection">
         <div class="section-head"><span>词典</span><span class="section-note">个人库优先 · 不含 TB</span></div>
         <div class="dict-card" id="dictCard">
-          <div class="dict-top"><span class="dict-term" id="dictTerm">攻撃力</span><span class="dict-reading" id="dictReading">こうげきりょく</span><span class="dict-source">个人库</span></div>
-          <div class="dict-meaning" id="dictMeaning">攻击力。角色对敌人造成伤害的基础数值。</div>
+          <div class="dict-top"><span class="dict-term" id="dictTerm">—</span><span class="dict-reading" id="dictReading"></span><span class="dict-source">本地词典</span></div>
+          <div class="dict-meaning" id="dictMeaning">在原文或译文中选中一个词，这里会显示本地词典释义。</div>
           <div class="dict-actions"><span>选中词查询</span><button class="text-btn" id="openDict">查看全部</button></div>
         </div>
       </section>
@@ -168,7 +194,7 @@
 
   <footer class="statusbar">
     <div class="status-group"><span>当前段</span><b class="mono" id="statusCurrent">3 / 2,150</b></div>
-    <div class="status-group"><span>进度</span><b class="mono" id="statusProgress">12,480 / 26,560 · 47.0%</b></div>
+    <div class="status-group"><span>进度</span><b class="mono" id="statusProgress" title="">—</b></div>
     <div class="status-group"><span>草稿</span><b>已保存 14:32</b></div>
     <span class="spacer"></span>
     <div class="status-note" id="statusNote">QA · 点击检查项定位</div>
@@ -429,6 +455,9 @@
       <input id="serverInput" type="url" autocomplete="off" spellcheck="false" placeholder="https://your-server/memoqweb">
       <button id="connectBtn">连接</button>
     </div>
+    <label class="welcome-label server-name-label" for="serverName">服务器名称 / ID（可选）</label>
+    <input id="serverName" class="server-name-input" type="text" autocomplete="off" spellcheck="false" maxlength="120" placeholder="例如：公司服务器 / 测试环境">
+    <label class="server-remember"><input id="serverRemember" type="checkbox" checked> 保存到常用服务器（下次可直接选择）</label>
     <div class="quick-servers" id="serverHistory"></div>
     <div class="welcome-error" id="welcomeError" role="alert"></div>
     <div class="welcome-actions">
@@ -560,8 +589,8 @@
           <div class="setting-panel-card" id="settingWordLimits">
             <div class="setting-panel-head"><div><div class="setting-title">项目字数限制</div><div class="setting-note">保存后立即作用于当前项目；不修改 memoQ 原文</div></div><span class="setting-save-state" id="wordLimitSaveState">已同步</span></div>
             <div class="settings-field-grid">
-              <label>每行最多<input id="settingsLineLimit" type="number" min="0" step="1" inputmode="numeric" placeholder="不限"></label>
-              <label>整段最多<input id="settingsRowLimit" type="number" min="0" step="1" inputmode="numeric" placeholder="不限"></label>
+              <label>每行最多（字）<input id="settingsLineLimit" type="number" min="0" step="1" inputmode="numeric" placeholder="不限"></label>
+              <label>整段最多（字）<input id="settingsRowLimit" type="number" min="0" step="1" inputmode="numeric" placeholder="不限"></label>
               <label>最多行数<input id="settingsMaxLines" type="number" min="0" step="1" inputmode="numeric" placeholder="不限"></label>
             </div>
             <div class="settings-compare-row">
@@ -618,6 +647,11 @@
     </div>
     <div class="settings-foot">设置写入本地 app.json；不会保存密码或项目正文。</div>
   </div>
+</div>
+<div class="punct-tip" id="punctTip" hidden>
+  <div class="punct-tip-code" id="punctTipCode"></div>
+  <div class="punct-tip-name" id="punctTipName"></div>
+  <div class="punct-tip-actions"><button class="primary-btn" id="punctConvert" type="button">转换</button><button class="ghost-btn" id="punctIgnore" type="button">忽略</button></div>
 </div>
 <div class="toast" id="toast" role="status"></div>
 <script src="autoreplace.js"></script>

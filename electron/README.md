@@ -57,6 +57,29 @@ the page loads, the login POST fails, and nothing in the app code is wrong.
 - Both are off unless the env var is set; `electron/tests/host-contract.js`
   asserts the redaction and the “keep localStorage” behaviour.
 
+## Certificates and the engine User-Agent
+
+A second, unrelated way to "not log in" is a certificate the system does not
+trust: a self-signed or private-CA memoQ server never reaches the login form
+(`did-fail-load -202`, `ERR_CERT_AUTHORITY_INVALID`). QtWebEngine shows a native
+prompt there; Electron denies by default, so the host has to answer it.
+
+- `certificate-error` is denied unless the page's **origin** is listed in the
+  app config (`<userData>/app.json`):
+
+  ```json
+  { "trusted_origins": ["https://memoq.example.com", "https://memoq.example.com:8443"] }
+  ```
+
+  Matching is exact: scheme, host and non-default port must match; an entry does
+  not cover a subdomain. Every decision logs origin, error, issuer and subject
+  under `[serapi] net: certificate-error`; no certificate is accepted silently.
+- The engine UA is built from the real platform and the real Chromium version,
+  because memoQ picks its editor from it. `SERAPI_UA=<string>` overrides it for
+  one run (A/B a memoQ change without rebuilding).
+- Guards: `electron/tests/net-trust-contract.js`; real-machine steps in
+  `docs/SMOKE.md` E52.
+
 ## Capture
 
 ```powershell
@@ -203,7 +226,8 @@ icon, the menu bar icon and the brand inside the window cannot drift apart:
 | file | derived from | used by |
 |---|---|---|
 | `assets/Serapi.icns` | `icon-a.svg` at 16…1024 | macOS bundle icon (`build.mac.icon`) |
-| `assets/tray-mac-22.png`, `tray-mac-44.png` | same, at 22 and 44 px | macOS status item |
+| `assets/trayTemplate.png`, `trayTemplate@2x.png` | page + star glyph, alpha only | macOS status item (template image: macOS picks the colour and inverts it in dark mode) |
+| `assets/tray-mac-22.png`, `tray-mac-44.png` | `icon-a.svg` at 22 and 44 px | macOS status item fallback if the template is missing |
 | `assets/icon-32.png`, `icon-64.png`, `icon-256.png` | upstream raster set | Windows tray + Windows packaging |
 
 Regenerating the macOS icons after an artwork change (macOS only: `iconutil`):
@@ -221,11 +245,12 @@ Do not add a second artwork set: the earlier macOS bundle icon was a different
 design, and having two identities in one binary is what made the tray and the
 Dock icon disagree.
 
-Note: Electron docs ask for a *Template Image* for the macOS status item
-(`…Template.png` + `…Template@2x.png`, 144 dpi) so the OS can invert it for the
-light/dark menu bar. The current tray assets are the colored mark; switching them
-to a derived silhouette is tracked in `docs/REVIEW_PR-1.md` M2 and
-`docs/SMOKE.md` M8 (needs a real desktop to judge).
+Note: the menu bar uses a *Template Image* on purpose (`…Template.png` +
+`…Template@2x.png`): a coloured tile disappears against a dark menu bar, while a
+template glyph is redrawn by the system in the bar's own colour and inverted in
+dark mode. Keep the file name ending in `Template` — that is how Electron
+recognises it, and the `@2x` file next to it is picked up automatically. The
+coloured 22/44 pair stays as a fallback so the status item never ends up empty.
 
 The Windows NSIS portable target is currently blocked by an NSIS mmap
 failure; use the zip target for now.

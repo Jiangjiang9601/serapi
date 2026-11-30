@@ -8,6 +8,8 @@
     "editorState",
     "documentStats",
     "listRows",
+    "rowStatuses",
+    "rowMeta",
     "startRows",
     "prevRows",
     "readSource",

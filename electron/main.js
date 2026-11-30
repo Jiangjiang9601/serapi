@@ -3,7 +3,7 @@
 // The engine View is only attached when requested; later steps load the real
 // memoQ URL and inject the existing bridge.
 
-const { app, BrowserWindow, BrowserView, ipcMain, session, Tray, Menu, nativeImage, globalShortcut, dialog, shell } = require('electron');
+const { app, BrowserWindow, BrowserView, ipcMain, session, Tray, Menu, nativeImage, globalShortcut, dialog, shell, nativeTheme } = require('electron');
 function installSafeConsole() {
   for (const level of ['log', 'info', 'warn', 'error', 'debug']) {
     const original = console[level] ? console[level].bind(console) : () => {};
@@ -20,7 +20,9 @@ if (process.platform === 'win32') {
 }
 const { buildBundle } = require('./bridge-inject');
 const externalEngine = require('./external-engine');
+const netTrust = require('./net-trust');
 const { describeLoadError } = require('./engine-errors');
+const sessionCookies = require('./session-cookies');
 const { SidecarClient } = require('./sidecar-client');
 const {
   getUserDataPath,
@@ -43,6 +45,35 @@ const fs = require('node:fs');
 const os = require('node:os');
 const net = require('node:net');
 const https = require('node:https');
+
+// Lightweight, opt-in performance diagnostics. No document text, URLs or GUIDs
+// are logged: only durations, counts, process CPU/memory and long-task numbers.
+const PERF_ENABLED = process.env.SERAPI_PERF === '1';
+const PERF_LOG_PATH = String(process.env.SERAPI_PERF_LOG || '').trim()
+  || path.join(os.tmpdir(), 'serapi-perf.log');
+
+let perfWriteWarned = false;
+function perfWrite(payload) {
+  if (!PERF_ENABLED) return;
+  try {
+    const line = JSON.stringify({ at: new Date().toISOString(), ...payload });
+    fs.appendFileSync(PERF_LOG_PATH, line + '\n', 'utf8');
+  } catch (err) {
+    if (perfWriteWarned) return;
+    perfWriteWarned = true;
+    console.error('[serapi] perf log write failed:', err && err.code, PERF_LOG_PATH);
+  }
+}
+
+if (PERF_ENABLED) {
+  try {
+    fs.mkdirSync(path.dirname(PERF_LOG_PATH), { recursive: true });
+    fs.writeFileSync(PERF_LOG_PATH, '');
+    console.log('[serapi] perf log:', PERF_LOG_PATH);
+  } catch (err) {
+    console.error('[serapi] perf log init failed:', err && err.code, PERF_LOG_PATH);
+  }
+}
 
 // Keep the Chromium profile in the platform's user-data area. Windows uses
 // LocalAppData; macOS/Linux use Electron's normal per-user application-data path.
@@ -273,7 +304,8 @@ function acquireInstancePipe() {
 const PRELOAD = path.join(__dirname, 'preload.js');
 const TABSTRIP_PRELOAD = path.join(__dirname, 'tabstrip-preload.js');
 const TABSTRIP_ENTRY = path.join(__dirname, 'tabstrip', 'index.html');
-const TABSTRIP_HEIGHT = 36;
+const CAPTION_HEIGHT = 36;
+const TABSTRIP_HEIGHT = CAPTION_HEIGHT;
 const WORKSPACE_ENTRY = path.join(__dirname, 'workspace', 'index.html');
 const ENGINE_FIXTURE = path.join(__dirname, 'engine', 'fixture.html');
 const ENGINE_FIXTURE_API = path.join(__dirname, 'engine', 'fixture-api.html');
@@ -357,6 +389,30 @@ function publicAppConfig(config) {
     editor_line_style: config.editor_line_style || 'zebra',
     tag_display: config.tag_display || 'long',
   };
+}
+
+// QtWebEngine answers certificate errors with a native prompt; Electron denies
+// them unless the host does. Deny by default and accept only an origin the user
+// listed in `trusted_origins`; log origin plus issuer/subject on every decision.
+function installNetworkTrust(profile) {
+  app.on('certificate-error', (event, contents, url, error, certificate, callback) => {
+    event.preventDefault();
+    if (!contents || contents.session !== profile) {
+      if (process.env.SERAPI_DEBUG === '1') {
+        console.log('[serapi] net: certificate-error ignored for a non-engine session');
+      }
+      callback(false);
+      return;
+    }
+    const origin = netTrust.normalizeOrigin(url);
+    const trusted = netTrust.isTrustedOrigin(readAppConfig().trusted_origins, url);
+    const label = netTrust.certLabel(certificate);
+    console.warn('[serapi] net: certificate-error', JSON.stringify({
+      origin, error: String(error || ''), trusted,
+      issuer: label.issuer, subject: label.subject,
+    }));
+    callback(trusted);
+  });
 }
 
 function viewBounds() {
@@ -624,7 +680,11 @@ function createViews() {
     win.addBrowserView(engine);
     engine.setBounds({ x: -10000, y: -10000, width: 1200, height: 800 });
   } catch (_) {}
-  engine.webContents.on('did-finish-load', () => { engineLastLoadOk = true; maybeFinishSmoke(); });
+  engine.webContents.on('did-finish-load', () => {
+    engineLastLoadOk = true;
+    maybeFinishSmoke();
+    scheduleSessionCookiePromotion(engine.webContents.session, 600);
+  });
   engine.webContents.on('did-fail-load', (_e, code, desc, _url, isMainFrame) => {
     // Subframe failures (SSO widgets, telemetry) must not tear down the Engine
     // view or mark the main document as failed. ERR_ABORTED is a superseded
@@ -1126,9 +1186,6 @@ function showEngine() {
 }
 
 function trayIcon() {
-  // macOS draws the status item at 22pt. Both files below are the Serapi mark
-  // rendered from workspace/icon-a.svg, the same artwork the bundle icon and the
-  // in-app brand use, so nothing here can drift into a second identity.
   // Windows keeps the original 32px tile, which matches its app icon.
   if (process.platform === 'win32') {
     return nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon-32.png'));
@@ -1136,6 +1193,12 @@ function trayIcon() {
   if (process.platform !== 'darwin') {
     return nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon-32.png'));
   }
+  // A Template image is drawn in the menu bar's own colour and inverted in dark
+  // mode, so the glyph stays legible on both. Electron treats `*Template` names
+  // as template images and picks up the `@2x` variant next to them.
+  const template = nativeImage.createFromPath(path.join(__dirname, 'assets', 'trayTemplate.png'));
+  if (!template.isEmpty()) return template;
+  // Fallback: the coloured mark from icon-a.svg, at 22pt with a 2x rep.
   const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray-mac-22.png'));
   const hi = nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray-mac-44.png'));
   if (!hi.isEmpty()) icon.addRepresentation({ scaleFactor: 2, buffer: hi.toPNG() });
@@ -1185,6 +1248,56 @@ function createTray() {
   }
 }
 
+const WINDOW_THEMES = {
+  paper: { bg: '#F1ECE3', symbol: '#28241E' },
+  mist: { bg: '#E9F0F1', symbol: '#1D2928' },
+  graphite: { bg: '#161B1A', symbol: '#FFFFFF' },
+};
+// Old PyQt/Electron configs used teal/blue/violet/warm/dark. The workspace maps
+// them to modern themes, but the Windows caption overlay must map them too or
+// Graphite keeps the paper (dark) symbol color and becomes unreadable.
+const LEGACY_WINDOW_THEMES = {
+  teal: 'paper', blue: 'mist', violet: 'mist', warm: 'paper', dark: 'graphite',
+};
+
+function applyWindowChrome() {
+  if (!win || process.platform !== 'win32') return;
+  let theme = 'paper';
+  try {
+    const cfg = readAppConfig();
+    const configured = cfg && cfg.outer_theme;
+    if (configured && WINDOW_THEMES[configured]) theme = configured;
+    else if (configured && LEGACY_WINDOW_THEMES[configured]) theme = LEGACY_WINDOW_THEMES[configured];
+  } catch (_) {}
+  const colors = WINDOW_THEMES[theme] || WINDOW_THEMES.paper;
+  // Windows draws caption glyphs from the native theme. Forcing dark/light
+  // along with the app theme is what actually keeps minimize/maximize/close
+  // readable when symbolColor is ignored by a given Windows build.
+  try { nativeTheme.themeSource = theme === 'graphite' ? 'dark' : 'light'; } catch (_) {}
+  try { win.setBackgroundColor(colors.bg); } catch (_) {}
+  const applyOverlay = () => {
+    try {
+      // 透明 overlay 让工作区/自定义背景图透上来；只保留系统按钮图形。
+      win.setTitleBarOverlay({ color: '#00000000', symbolColor: colors.symbol, height: CAPTION_HEIGHT });
+    } catch (_) {}
+  };
+  applyOverlay();
+  // Windows can repaint caption glyphs asynchronously after nativeTheme flips;
+  // re-apply once so a light/dark switch never leaves the old symbol color.
+  setTimeout(applyOverlay, 60);
+}
+
+function sendWindowState() {
+  if (!win || !workspace || workspace.webContents.isDestroyed()) return;
+  try {
+    workspace.webContents.send('window:state', {
+      maximized: win.isMaximized(),
+      fullScreen: win.isFullScreen(),
+      focused: win.isFocused(),
+    });
+  } catch (_) {}
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1600,
@@ -1192,10 +1305,14 @@ function createWindow() {
     minWidth: 1100,
     minHeight: 700,
     show: false,
-    backgroundColor: '#e9e3d8',
+    backgroundColor: '#F1ECE3',
     title: 'Serapi',
     icon: path.join(__dirname, 'assets', 'app.ico'),
     autoHideMenuBar: true,
+    ...(process.platform === 'win32' ? {
+      titleBarStyle: 'hidden',
+      titleBarOverlay: { color: '#00000000', symbolColor: '#28241E', height: CAPTION_HEIGHT },
+    } : {}),
   });
   win.setMenuBarVisibility(false);
   createViews();
@@ -1209,9 +1326,13 @@ function createWindow() {
     }
   });
   win.on('resize', resizeViews);
+  ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'focus', 'blur']
+    .forEach((eventName) => win.on(eventName, () => { sendWindowState(); resizeViews(); }));
   win.webContents.on('did-finish-load', () => {});
   win.once('ready-to-show', () => {
+    applyWindowChrome();
     win.show();
+    sendWindowState();
     // Windows notification-area registration is racy when done before the
     // first window has been presented; create it after the shell has a window
     // to associate with, and retry once if it was lost.
@@ -1221,7 +1342,9 @@ function createWindow() {
   });
   // The workspace is shown first; the engine view remains detached until login.
   workspace.webContents.once('did-finish-load', () => {
+    applyWindowChrome();
     if (!win.isVisible()) win.show();
+    sendWindowState();
   });
 }
 
@@ -1279,8 +1402,56 @@ async function clearStaleLoginState(profile, reason) {
   console.log('[serapi] profile migration: login state cleared');
 }
 
+// memoQ hands out its login as session cookies, which Chromium drops on a
+// normal exit. Re-set them once with an expiry so the next launch is already
+// logged in (the QtWebEngine ForcePersistentCookies equivalent).
+let cookiePromoteTimer = null;
+let cookiePromoteBusy = false;
+let cookiePromotePending = false;
+
+function scheduleSessionCookiePromotion(profile, delayMs) {
+  if (!profile || cookiePromoteTimer) return;
+  const wait = Number.isFinite(delayMs) ? delayMs : 1200;
+  cookiePromoteTimer = setTimeout(async () => {
+    cookiePromoteTimer = null;
+    if (cookiePromoteBusy) { cookiePromotePending = true; return; }
+    cookiePromoteBusy = true;
+    try {
+      const all = await profile.cookies.get({});
+      const pending = sessionCookies.sessionCookiesToPromote(all);
+      if (!pending.length) return;
+      const now = Math.floor(Date.now() / 1000);
+      for (const item of pending) {
+        try {
+          await profile.cookies.set(sessionCookies.persistentPayload(
+            item.cookie, item.url, now,
+            sessionCookies.ttlDaysFromEnv(process.env[sessionCookies.TTL_ENV])
+          ));
+        } catch (err) {
+          console.error('[serapi] session cookie promote failed:', String(err && err.message || err).slice(0, 120));
+        }
+      }
+      try { await profile.cookies.flushStore(); } catch (_) {}
+      console.log('[serapi] session cookies kept for the next launch:', pending.length);
+    } catch (err) {
+      console.error('[serapi] session cookie scan failed:', String(err && err.message || err).slice(0, 120));
+    } finally {
+      cookiePromoteBusy = false;
+      // A cookie change that arrived during this pass was coalesced away by the
+      // single timer; run one more pass so it is not dropped for good.
+      if (cookiePromotePending) {
+        cookiePromotePending = false;
+        scheduleSessionCookiePromotion(profile, 400);
+      }
+    }
+  }, wait);
+}
+
 ipcMain.handle('config:remember', (_event, params) => {
-  console.log('[serapi] config:remember invoked', JSON.stringify(params));
+  console.log('[serapi] config:remember invoked', {
+    hasUrl: !!(params && params.url),
+    hasName: !!(params && params.name),
+  });
   const raw = String((params && params.url) || '').trim();
   let parsed;
   try { parsed = new URL(raw); } catch (_) { return { ok: false, error: 'invalid-url' }; }
@@ -1348,6 +1519,7 @@ ipcMain.handle('config:update-ui', (_event, patch) => {
   }
   try {
     writeAppConfig(config);
+    applyWindowChrome();
     return { ok: true, config: publicAppConfig(config) };
   } catch (err) {
     return { ok: false, error: 'save-failed', detail: String(err && err.message || err).slice(0, 160) };
@@ -1490,9 +1662,30 @@ ipcMain.handle('sidecar:call', async (_event, method, params) => {
     return { ok: false, error: String(err.message || err) };
   }
 });
+ipcMain.on('perf:enabled', (event) => { event.returnValue = PERF_ENABLED ? 1 : 0; });
+ipcMain.handle('perf:log', (_event, payload) => {
+  if (!PERF_ENABLED) return { ok: false, error: 'perf-off' };
+  const data = payload && typeof payload === 'object' ? payload : {};
+  try {
+    const size = JSON.stringify(data).length;
+    if (size > 64 * 1024) return { ok: false, error: 'perf-too-large' };
+    perfWrite({ type: 'workspace-perf', ...data });
+    return { ok: true };
+  } catch (_) {
+    return { ok: false, error: 'perf-bad-payload' };
+  }
+});
+
+ipcMain.handle('window:apply-chrome', () => {
+  applyWindowChrome();
+  return { ok: true };
+});
+
 ipcMain.handle('host:info', () => ({
   mode: 'electron-migration',
   version: app.getVersion(),
+  perf: PERF_ENABLED,
+  perfLogPath: PERF_ENABLED ? PERF_LOG_PATH : '',
   engineVisible,
   engineUrl: engine ? engine.webContents.getURL() : '',
   lastEngineEvent,
@@ -1677,12 +1870,19 @@ async function readEngineProjectInfo() {
     const info = await response.json();
     const project = info && info.project || {};
     const documentInfo = info && info.document || {};
+    const rawCounts = documentInfo.counts || {};
+    const counts = {};
+    for (const key of ['rows', 'words', 'characters']) {
+      const value = Number(rawCounts[key]);
+      if (Number.isFinite(value) && value >= 0) counts[key] = value;
+    }
     const data = {
       ok: true,
       project: String(project.name || '').slice(0, 200),
       file: String(documentInfo.name || '').slice(0, 200),
       sourceLang: String((project.sourceLang && project.sourceLang.code) || '').slice(0, 40),
       targetLang: String((documentInfo.targetLang && documentInfo.targetLang.code) || '').slice(0, 40),
+      counts,
     };
     engineProjectInfoCache = { url: pageUrl, at: Date.now(), data };
     return data;
@@ -1706,6 +1906,40 @@ ipcMain.handle('host:capture', async (_event, target) => {
   return true;
 });
 
+let perfMetricsTimer = null;
+function startPerfMetrics() {
+  if (!PERF_ENABLED || perfMetricsTimer) return;
+  const processIds = () => ({
+    browser: process.pid,
+    engine: engine && !engine.webContents.isDestroyed() ? engine.webContents.getOSProcessId() : 0,
+    workspace: workspace && !workspace.webContents.isDestroyed() ? workspace.webContents.getOSProcessId() : 0,
+  });
+  perfWrite({
+    type: 'perf-start',
+    version: app.getVersion(),
+    electron: process.versions.electron,
+    chrome: process.versions.chrome,
+    platform: process.platform,
+    arch: process.arch,
+    cpus: os.cpus().length,
+    totalMemMB: Math.round(os.totalmem() / 1048576),
+    logPath: PERF_LOG_PATH,
+    pids: processIds(),
+  });
+  perfMetricsTimer = setInterval(() => {
+    try {
+      const metrics = app.getAppMetrics().map((m) => ({
+        type: m.type,
+        pid: m.pid,
+        cpu: Number(((m.cpu && m.cpu.percentCPUUsage) || 0).toFixed(1)),
+        memMB: Math.round(((m.memory && m.memory.workingSetSize) || 0) / 1024),
+      }));
+      perfWrite({ type: 'app-metrics', pids: processIds(), metrics });
+    } catch (_) {}
+  }, 5000);
+  if (perfMetricsTimer.unref) perfMetricsTimer.unref();
+}
+
 app.whenReady().then(async () => {
   if (process.platform === 'darwin' && app.dock) {
     try { app.dock.setIcon(path.join(__dirname, 'assets', 'icon-256.png')); } catch (_) {}
@@ -1722,14 +1956,26 @@ app.whenReady().then(async () => {
   // A profile from an older Chromium major dies here, once, before any window
   // talks to memoQ: its stale cookie jar is exactly the 400 we chased.
   if (PROFILE_MIGRATION) await clearStaleLoginState(profile, PROFILE_MIGRATION);
+  try { profile.cookies.on('changed', () => scheduleSessionCookiePromotion(profile)); } catch (_) {}
   // Keep the UA consistent with the actual Chromium build. A spoofed version
   // mismatch (UA 158 vs Chromium 156 client hints) makes memoQ reject login.
-  const chromiumVersion = String(process.versions.chrome || '').trim();
-  const chromeUa = chromiumVersion || '158.0.0.0';
-  profile.setUserAgent(
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
-    + '(KHTML, like Gecko) Chrome/' + chromeUa + ' Safari/537.36'
-  );
+  // The OS token follows the real platform; SERAPI_UA overrides it for A/B runs.
+  const uaOverride = String(process.env.SERAPI_UA || '').trim();
+  if (uaOverride) {
+    profile.setUserAgent(uaOverride);
+    console.log('[serapi] engine UA from SERAPI_UA');
+  } else {
+    const systemVersion = (() => {
+      try { return typeof process.getSystemVersion === 'function' ? process.getSystemVersion() : ''; }
+      catch (_) { return ''; }
+    })();
+    profile.setUserAgent(netTrust.buildUserAgent({
+      platform: process.platform,
+      chromeVersion: process.versions.chrome,
+      macVersion: systemVersion,
+    }));
+  }
+  installNetworkTrust(profile);
   removeCookieSnapshots();
   if (!ISOLATED_PROFILE) {
     const marker = readProfileMarker();
@@ -1739,6 +1985,7 @@ app.whenReady().then(async () => {
   }
   startSidecar();
   createWindow();
+  startPerfMetrics();
   // ready-to-show can be skipped when the window is presented by the
   // did-finish-load fallback; make one tray attempt unconditional.
   setTimeout(() => { if (!tray) createTray(); }, 2600);

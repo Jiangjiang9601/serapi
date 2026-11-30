@@ -55,7 +55,9 @@ const HINTS = {
 };
 
 const CERT_HINT = '自签名证书、内网 CA 或域名不匹配都可能触发；'
-  + '先确认系统信任库里有该服务器证书，再考虑为该 origin 单独放行证书错误';
+  + '先确认系统信任库里有该服务器证书，再考虑把该 origin 写进 trusted_origins'
+  + '（默认在 ~/.serapi/app.json，SERAPI_CONFIG_PATH 可覆盖配置路径；'
+  + '取值必须与地址栏的 scheme+host+端口 完全一致，例如 https://memoq.example.com:8443）';
 
 function describeLoadError(code, desc) {
   const key = String(Number(code));

@@ -1,4 +1,5 @@
 (function () {
+  if (/Windows/i.test(navigator.userAgent || '')) document.body.classList.add('platform-win');
   const tabsEl = document.querySelector('#tabs');
   const addBtn = document.querySelector('#addBtn');
   const backBtn = document.querySelector('#backBtn');

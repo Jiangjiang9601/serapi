@@ -324,7 +324,10 @@ def _workspace_normalize(params):
             "name": str(project.get("name") or "memoQ"),
             "file": str(project.get("file") or ""),
             "languages": str(project.get("languages") or ""),
-            "progress": project.get("progress") or {"done": 0, "total": len(rows), "percent": 0},
+            # Do not invent progress from the loaded row window. The workspace
+            # uses the native /rows/meta response; None renders as "—" until
+            # that response arrives.
+            "progress": project.get("progress"),
             "current": current,
         },
         "current": current,
@@ -474,6 +477,11 @@ def _workspace_normalize_hits(params):
             "tgt": str(hit.get("tgtDecorated") or hit.get("tgt") or "").strip()[:240],
             "srcPlain": str(hit.get("srcPlain") or "").strip()[:240],
             "tgtPlain": str(hit.get("tgtPlain") or "").strip()[:240],
+            "srcTokens": hit.get("srcTokens") if isinstance(hit.get("srcTokens"), list) else [],
+            "tgtTokens": hit.get("tgtTokens") if isinstance(hit.get("tgtTokens"), list) else [],
+            "tagDefs": hit.get("tagDefs") if isinstance(hit.get("tagDefs"), list) else [],
+            "strictTags": bool(hit.get("strictTags")),
+            "tagPlanOk": hit.get("tagPlanOk") is not False,
             "meta": " · ".join(
                 [str(x).strip() for x in (hit.get("res"), hit.get("user"), hit.get("time")) if str(x or "").strip()]
             )[:240] or "TM",

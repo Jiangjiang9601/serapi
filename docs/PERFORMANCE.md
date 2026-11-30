@@ -18,10 +18,19 @@
 ## 已完成（低风险）
 
 - 写回前 `activateRow(target)`，并仅在“写入行与当前活动行不一致”时重试 3 次；这是编辑操作，允许激活目标行。
-- 状态轮询增加 `rowsSignature` 短路：Engine 行无变化时不调用 sidecar 归一化。
-- 状态轮询按已加载段数自适应退避：>400 段约 3 秒，>1200 段约 5 秒。
+- 状态轮询改为 `rowStatuses`（`POST /rows` `metaOnly`）只读刷新，不再把 `listRows` 缓存当权威；按已加载段数退避：≤400 段约 3 秒，>400 约 5 秒，>1200 约 8 秒。
+- 内容刷新仍用 `rowsSignature` 短路：Engine 行无变化时不调用 sidecar 归一化。
 - 滚动加载、跳行进行中时状态轮询让路。
 - 空工作区启动时提前绑定分段列表滚动和分割条监听，避免打开文档后功能“看起来坏掉”。
+
+## 诊断日志（临时，2026-11-30）
+
+- `SERAPI_PERF=1` 打开，`SERAPI_PERF_LOG=<path>` 指定 JSONL；默认写系统临时目录。
+- 主进程每 5 秒记录 `app.getAppMetrics()`（Browser/GPU/Tab 的 CPU、内存）和 engine/workspace 的 PID；不记录 URL、GUID、正文。
+- workspace 每 5 秒聚合输入/选区/草稿/渲染/状态刷新耗时，并记录 `event` timing（input 到下一帧）与 `long-animation-frame`；只记录数字。
+- 实测（16 核开发机，6× CPU 降速，软件合成）：452 次 input 处理器平均 0.13ms；`rowStatuses` 平均约 300ms/次；GPU 进程峰值约 4%。说明纯 JS 输入链路不是低配卡顿的主因，合成/GPU 路径更值得继续 A/B。
+- 更多菜单提供可选“性能模式”（`perf-lite`）：关闭背景图/毛玻璃/面板 filter，不改变正文和写回；默认关闭，低配或软件合成环境可手动开启。
+- 状态同步改为事件驱动：`row_status.observe` 把变化行 `rowIds` 带给 workspace，只对 1–2 行做 metaOnly/行缓存刷新；全量对账从 3/5/8 秒退避到 8/12/18 秒。避免 628 行每次全量轮询带来的 300–800ms 周期性开销。
 
 ## 下一阶段（按风险从低到高）
 

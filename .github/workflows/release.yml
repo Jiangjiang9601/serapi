@@ -72,17 +72,35 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
 
+      # One source of truth: every artifact name and release-note path below is
+      # built from APP_VERSION instead of a literal version. The previous
+      # release step hardcoded its file names and would fail on the next tag.
+      - name: Read app version
+        shell: pwsh
+        run: |
+          $match = Select-String -Path serapi_shared\version.py -Pattern 'APP_VERSION\s*=\s*"([^"]+)"'
+          if (-not $match) { throw "APP_VERSION not found in serapi_shared/version.py" }
+          $ver = $match.Matches[0].Groups[1].Value
+          "APP_VERSION=$ver" >> $env:GITHUB_ENV
+          Write-Host "app version: $ver"
+
+      - name: Verify package.json matches APP_VERSION
+        shell: pwsh
+        run: |
+          $pkg = node -p "require('./electron/package.json').version"
+          if ($pkg -ne $env:APP_VERSION) {
+            throw "electron/package.json says $pkg but APP_VERSION is $env:APP_VERSION; the packaged app would report the wrong version"
+          }
+          Write-Host "package.json ok: $pkg"
+
       - name: Verify version matches tag
         if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         run: |
           $tag = "${{ github.ref_name }}"
           $wanted = $tag -replace '^v', ''
-          $match = Select-String -Path serapi_shared\version.py -Pattern 'APP_VERSION\s*=\s*"([^"]+)"'
-          if (-not $match) { throw "APP_VERSION not found in serapi_shared/version.py" }
-          $appVer = $match.Matches[0].Groups[1].Value
-          if ($wanted -ne $appVer) { throw "tag $tag does not match APP_VERSION $appVer" }
-          Write-Host "version ok: $appVer"
+          if ($wanted -ne $env:APP_VERSION) { throw "tag $tag does not match APP_VERSION $env:APP_VERSION" }
+          Write-Host "version ok: $env:APP_VERSION"
 
       - name: Build sidecar and packages
         working-directory: electron
@@ -98,11 +116,14 @@ jobs:
         shell: pwsh
         working-directory: electron
         run: |
-          $portable = Get-Item 'dist\Serapi 2.0.1.exe'
-          $setup = Get-Item 'dist\Serapi-Setup-2.0.1.exe'
+          $ver = $env:APP_VERSION
+          $portable = Get-Item "dist\Serapi $ver.exe"
+          $setup = Get-Item "dist\Serapi-Setup-$ver.exe"
+          $notes = "..\docs\RELEASE_$ver.md"
+          if (-not (Test-Path $notes)) { throw "missing release notes: docs/RELEASE_$ver.md" }
           $portableHash = (Get-FileHash $portable.FullName -Algorithm SHA256).Hash
           $setupHash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash
-          $body = Get-Content '..\docs\RELEASE_2.0.1.md' -Raw
+          $body = Get-Content $notes -Raw
           $body += "`n`n## CI artifact checksums`n`n"
           $body += "portable: $($portable.Name)  $($portable.Length) bytes  SHA256 $portableHash`n"
           $body += "installer: $($setup.Name)  $($setup.Length) bytes  SHA256 $setupHash`n"
@@ -114,8 +135,8 @@ jobs:
         with:
           body_path: electron/dist/release-body.md
           files: |
-            electron/dist/Serapi 2.0.1.exe
-            electron/dist/Serapi-Setup-2.0.1.exe
+            electron/dist/Serapi ${{ env.APP_VERSION }}.exe
+            electron/dist/Serapi-Setup-${{ env.APP_VERSION }}.exe
           fail_on_unmatched_files: true
 
       - name: Upload artifact (manual runs)
@@ -124,5 +145,176 @@ jobs:
         with:
           name: Serapi-win64
           path: |
-            electron/dist/Serapi 2.0.1.exe
-            electron/dist/Serapi-Setup-2.0.1.exe
+            electron/dist/Serapi ${{ env.APP_VERSION }}.exe
+            electron/dist/Serapi-Setup-${{ env.APP_VERSION }}.exe
+
+  # macOS arm64 build. Runs after the Windows job so the release already exists
+  # and this job only appends its assets.
+  #
+  # Signing is optional on purpose: with the MAC_CSC_* secrets the app is signed
+  # and notarized; without them the job still publishes an unsigned dmg/zip that
+  # opens via right-click -> Open. That keeps "there is no Mac download at all"
+  # from being the failure mode while an Apple Developer account is being sorted
+  # out. Secrets (all optional, together):
+  #   MAC_CSC_LINK                  base64 .p12 with a Developer ID Application cert
+  #   MAC_CSC_KEY_PASSWORD          password for that .p12
+  #   APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID   notarization
+  build-mac:
+    needs: build
+    # Two architectures, one axis. `macos-latest` resolves to arm64 on this
+    # repository (asking for `macos-14` explicitly is rejected as an unsupported
+    # runner configuration), `macos-13` is the x86_64 image.
+    #
+    # max-parallel: 1 keeps the two legs from updating the same GitHub Release at
+    # the same time; the extra wall-clock is a few minutes on a tag.
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - runner: macos-latest
+            arch: arm64
+            machine: arm64
+          - runner: macos-13
+            arch: x64
+            machine: x86_64
+    runs-on: ${{ matrix.runner }}
+    # macOS-13 (Intel) capacity is scarce: the queue can exceed an hour while the
+    # arm64 leg finishes in five minutes. A stuck or failed Intel leg must not
+    # block the arm64 artifacts or turn the release run red.
+    continue-on-error: ${{ matrix.arch == 'x64' }}
+    env:
+      PYTHONUTF8: "1"
+
+    steps:
+      - name: Verify runner architecture
+        run: |
+          have="$(uname -m)"
+          want="${{ matrix.machine }}"
+          if [ "$have" != "$want" ]; then
+            echo "runner is $have, expected $want (label ${{ matrix.runner }})"
+            exit 1
+          fi
+          echo "arch ok: $have"
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: electron/package-lock.json
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Install Electron dependencies
+        working-directory: electron
+        run: npm ci
+
+      - name: Ensure Electron binary
+        working-directory: electron
+        run: |
+          unset ELECTRON_SKIP_BINARY_DOWNLOAD
+          if [ ! -d node_modules/electron/dist/Electron.app ]; then node node_modules/electron/install.js; fi
+          test -d node_modules/electron/dist/Electron.app
+
+      - name: Offline regression
+        run: |
+          python -m py_compile app/*.py
+          for t in tests/test_*.py; do python -u "$t"; done
+          node --check bridge/bridge.js
+          for t in tests/test_*.js; do node "$t"; done
+          (cd electron && npm test)
+
+      - name: Verify package.json matches APP_VERSION
+        run: |
+          want="$(grep -oE 'APP_VERSION[[:space:]]*=[[:space:]]*"[^"]+"' serapi_shared/version.py | head -1 | sed -E 's/.*"([^"]+)"/\1/')"
+          have="$(node -p "require('./electron/package.json').version")"
+          if [ "$have" != "$want" ]; then echo "electron/package.json says $have but APP_VERSION is $want"; exit 1; fi
+          echo "package.json ok: $have"
+
+      - name: Verify version matches tag
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          want="${GITHUB_REF_NAME#v}"
+          have="$(grep -oE 'APP_VERSION[[:space:]]*=[[:space:]]*"[^"]+"' serapi_shared/version.py | head -1 | sed -E 's/.*"([^"]+)"/\1/')"
+          test -n "$have" || { echo "APP_VERSION not found"; exit 1; }
+          test "$want" = "$have" || { echo "tag $GITHUB_REF_NAME does not match APP_VERSION $have"; exit 1; }
+
+      - name: Read signing secrets
+        id: signing
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -n "$CSC_LINK" ] && [ -n "$CSC_KEY_PASSWORD" ]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            if [ -n "$CSC_LINK" ] || [ -n "$CSC_KEY_PASSWORD" ]; then
+              echo "::warning::MAC_CSC_LINK and MAC_CSC_KEY_PASSWORD must both be set; building unsigned instead"
+            fi
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -n "$APPLE_ID" ] && [ -n "$APPLE_APP_SPECIFIC_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
+            echo "notarize=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "notarize=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build macOS artifacts (unsigned)
+        if: steps.signing.outputs.signed != 'true'
+        working-directory: electron
+        env:
+          SERAPI_PYTHON: python
+        run: |
+          npm run build:sidecar
+          npx electron-builder --mac dmg zip --${{ matrix.arch }}
+
+      - name: Build macOS artifacts (signed + notarized)
+        if: steps.signing.outputs.signed == 'true'
+        working-directory: electron
+        env:
+          SERAPI_PYTHON: python
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          npm run build:sidecar
+          npx electron-builder --mac dmg zip --${{ matrix.arch }} \
+            -c.mac.hardenedRuntime=true \
+            -c.mac.notarize=${{ steps.signing.outputs.notarize }}
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            electron/dist/*-arm64-mac.dmg
+            electron/dist/*-arm64-mac.zip
+            electron/dist/*-x64-mac.dmg
+            electron/dist/*-x64-mac.zip
+          fail_on_unmatched_files: true
+
+      - name: Upload artifact (manual runs)
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Serapi-macos-${{ matrix.arch }}
+          path: |
+            electron/dist/*-${{ matrix.arch }}-mac.dmg
+            electron/dist/*-${{ matrix.arch }}-mac.zip
