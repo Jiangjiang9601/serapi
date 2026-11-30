@@ -1,5 +1,23 @@
 # 真机冒烟结果
 
+## 2026-11-30 · Electron 2.0.4 · Windows 源码实例
+
+- 环境：维护者自有测试实例；长文档 2150 段；未记录真实 URL、账号、项目名或正文。
+- 离线：`tests/run_all.py --full` 98/98；Electron contracts 10/10；`check_i18n.py` 0 errors / 0 warnings。
+
+| 项 | 结果 |
+|---|---|
+| 完整段号骨架 | 通过：打开即显示 1..2150，总段数与文档一致 |
+| 分块加载 | 通过：滚动到 45%/60%/90% 分别加载视口附近块；总段数不缩水 |
+| 列表/编辑器一致 | 通过：未加载行为段号 + skeleton；加载后同一份正文可编辑 |
+| 滚动不改焦点 | 通过：选中第 1700 段后滚到第 500 段，currentNo 仍 1700，编辑器仍是第 1700 段，TM 命中仍为 1 |
+| 快速滚动后选段 | 通过：滚动到约 1700 段后点击 1700，加载完成仍是 1700，未被滚动同步改写 |
+| TM/TB 按 rowId | 通过：第 1205 段加载后 hitsLoading=false、hits=1 |
+| 性能基线 | 100 段请求约 163–181ms；200 段约 206–286ms；快速选段到可编辑约 175–382ms（网络抖动） |
+| 写回/确认 | 待真机验证：本轮未重跑 E65/E68/E71/E87；按 P0 不写成“已通过” |
+
+守卫：`tests/test_rows_scan.js`、`tests/test_hits_prefetch.js`、`tests/test_similar_patterns.js`、`electron/tests/workspace-contract.js`、`docs/SMOKE.md` E100/E102/E103。
+
 ## 2026-11-28 · Electron 迁移分支 · macOS arm64 宿主
 
 - 环境：Apple silicon 本机；Electron 30.5.1、Node 24、Python 3.14.10。全部使用合成 fixture，未访问真实 memoQ 服务器，未记录 URL/账号/项目/正文。

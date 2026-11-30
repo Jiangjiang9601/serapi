@@ -1,3 +1,5 @@
+> Windows/macOS 分工见 [RELEASE_WINDOWS_PRERELEASE.md](RELEASE_WINDOWS_PRERELEASE.md)。
+
 ## 0. P0 功能不变量门禁（2026-11-30 起，发布前置）
 
 > 详细映射见 `docs/P0_GUARD_INDEX.md`；任何一项未过，不得声称 P0 完整实现。
@@ -14,7 +16,7 @@
 
 # 发布检查清单（Release Gate）
 
-> **快节奏发布（2026-11-27 起）**：patch 版本完成 L0 + L1、且本次改动面做过真机验证后可直接发 latest；不再强制 Prerelease/3–7 天 soak。未跑全量 N1–N24 时，必须在 Release notes 明列未覆盖项。minor/major 仍要求完整冒烟。
+> **Windows Prerelease（2026-11-30 起）**：tag 只触发 Windows workflow，Release 默认 Prerelease；维护者本机不预打 Windows 包。macOS 由贡献者本机构建并补传到同一 Release；确认后维护者再 promote latest。细则见 `RELEASE_WINDOWS_PRERELEASE.md`。未跑全量 N1–N24 时，必须在 Release notes 明列未覆盖项。
 
 ## 1. 代码与测试
 

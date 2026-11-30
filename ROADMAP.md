@@ -1,6 +1,6 @@
 # ROADMAP
 
-> 当前主线：Serapi 2.0.3（Electron + Python sidecar）。
+> 当前主线：Serapi 2.0.4（Electron + Python sidecar）。
 > 待做需求池见 `docs/BACKLOG.md`；历史 1.x/PyQt 路线见 `docs/archive/1.x-pyqt/ROADMAP_1.x.md`。
 
 ## P0：发布前必须

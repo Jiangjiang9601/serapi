@@ -1,4 +1,4 @@
-# Serapi 交接文件（2.0.3 主线）
+# Serapi 交接文件（2.0.4 主线）
 
 > 给新工作区/新会话用。**不要**把真实 memoQ URL、项目/文档/术语库 GUID、用户名、原文/译文、抓包样例写进本文件、提交、Issue 或 fixture。
 >
@@ -7,9 +7,9 @@
 ## 身份与状态
 
 - 项目：**Serapi**，GitHub 仓库 `Mameko230/serapi`（public）
-- 当前版本：`2.0.3`，单一来源 `serapi_shared/version.py` 的 `APP_VERSION`
-- 最新 Release/tag：`v2.0.3`
-- 当前 `main`：在 `v2.0.3` 之后合入了 CI 门禁提交（以 `git log -1` 为准）
+- 当前版本：`2.0.4`，单一来源 `serapi_shared/version.py` 的 `APP_VERSION`
+- 最新 Release/tag：`v2.0.3`（本次准备 `v2.0.4`）
+- 当前 `main`：在 `v2.0.3` 之后合入 PR #6 i18n 骨架与本轮 2.0.4 改动（以 `git log -1` 为准）
 - 技术栈：Electron 45 宿主 + 本地 workspace + memoQ Engine BrowserView + Python stdio sidecar
 - 旧 PyQt/Qt 源码：仍保留为 legacy 回退与历史基线，不作为当前主线；移除计划见 `docs/PYQT6_RETIREMENT.md`
 
@@ -73,7 +73,7 @@ npm test
 
 ## 下一步优先级
 
-1. **PR #6 i18n 骨架**：先 rebase 到当前 `main`，避免其旧 diff 回退 2.0.3 功能；确认“骨架先合、文案分批迁移 + debt allowlist”；再评审合并。
+1. **PR #6 i18n 骨架**：已合入 `main`；后续按界面分批迁移文案。
 2. **新编辑器 Ctrl+E 术语添加**：当前只支持旧版，是直接功能缺口。
 3. **长文档性能**：先按 `docs/PERFORMANCE.md` 测量 500/1000/2500 段，再优化；不要盲改。
 4. **macOS 发布信任**：签名/公证、Gatekeeper 首次打开、真实登录/写回/菜单栏验证。
@@ -86,7 +86,7 @@ npm test
 3. 跑全量测试 + Electron contracts；必要时构建 portable/installer 并做真机冒烟；
 4. 本地 commit + tag `vX.Y.Z`；
 5. 用户明确确认后才推送 `main` 和 tag；当前本机使用 SSH remote；
-6. tag 推送后 GitHub Actions 构建并上传 Release。
+6. tag 推送后仅 Windows workflow 构建并上传 **Prerelease**；macOS 包由贡献者补传，确认后 promote latest；详见 `docs/RELEASE_WINDOWS_PRERELEASE.md`。
 
 没有用户明确指令：不 commit tag、不建 Release、不推版本号、不擅自跑全量测试。
 
@@ -98,6 +98,6 @@ npm test
 4. `electron/workspace/app.js` / `index.html` / `styles.css`
 5. `bridge/rows_api.js`、`bridge/segment_api.js`、`bridge/row_ops.js`
 6. `electron/sidecar.py`、`serapi_shared/version.py`
-7. `docs/RELEASE_2.0.3.md`、`docs/SMOKE_RESULTS.md`、`docs/BUGS.md`
+7. `docs/RELEASE_2.0.4.md`、`docs/SMOKE_RESULTS.md`、`docs/BUGS.md`
 
 本文件不要整篇塞进上下文；按索引取节。

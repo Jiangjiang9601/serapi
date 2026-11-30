@@ -9,7 +9,7 @@
 ## 0. Session 开场（输入纪律）
 
 - [ ] 只读固定简报：交接文档 + `docs/LIMITATIONS.md` + `docs/SMOKE.md` + `docs/BUGS.md`，按需展开，不全仓重读
-- [ ] `HANDOFF.md` 当前为 2.0.3 主线，按索引取节；1.x/PyQt 历史在 `docs/archive/1.x-pyqt/`，不要从旧文档继续开发
+- [ ] `HANDOFF.md` 当前为 2.0.4 主线，按索引取节；1.x/PyQt 历史在 `docs/archive/1.x-pyqt/`，不要从旧文档继续开发
 - [ ] 接收任务时只要三样：最小复现步骤、期望行为、实际行为（+相关日志片段，不要整份日志）
 
 ## 1. 提交纪律（小 diff 即省 token）
@@ -52,7 +52,7 @@
 
 ## 6. 版本纪律
 
-- [ ] **快节奏发布**：patch 版本在 L0 全量测试、L1 打包检查通过、改动面真机验证后可直接发 latest；不再强制 Prerelease + 3–7 天 soak
+- [ ] **Windows Prerelease**：tag 只跑 Windows workflow，Release 默认 Prerelease，本机不预打 Windows 包；macOS 由贡献者本机构建补包，确认后再 promote latest；细则见 `docs/RELEASE_WINDOWS_PRERELEASE.md`
 - [ ] minor/major 版本仍要求完整 N1–N24 冒烟通过
 - [ ] patch 未跑全量冒烟时，Release notes 必须明列未覆盖项
 - [ ] 不日内连发版本：每次发布 = CI + 文档 + 潜在热修的一整条 token 链，取消发布就是省钱
