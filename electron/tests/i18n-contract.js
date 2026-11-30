@@ -33,6 +33,11 @@ const foundPrefixes = new Set([...workspaceJs.matchAll(literalPrefix)].map((m) =
 const newDebt = [...foundPrefixes].filter((prefix) => !knownDebt.has(prefix));
 assert.deepEqual(newDebt, [],
   `new mixed-language prefix not recorded in tests/i18n-known-debt.json: ${newDebt.join(', ')}`);
+// The list has to shrink as well: an entry whose prefix no longer appears means
+// the debt was fixed and the record is now lying. Only-shrink keeps it credible.
+const staleDebt = [...knownDebt].filter((prefix) => !foundPrefixes.has(prefix));
+assert.deepEqual(staleDebt, [],
+  `these debts are gone, delete them from tests/i18n-known-debt.json: ${staleDebt.join(', ')}`);
 for (const key of ['write_blocked', 'write_failed', 'write_error', 'open_engine_failed', 'connect_failed']) {
   assert.ok(translate(payload, `workspace.toast.${key}`, { reason: 'x' }).includes('x')
     || translate(payload, `workspace.toast.${key}`) !== '',
@@ -57,6 +62,9 @@ assert.ok(!withoutHost.includes('{'), 'missing parameters must not leak a placeh
 assert.ok(withoutHost.startsWith('Connected to'), 'text still renders around the missing value');
 assert.deepEqual(reported, ['host'], 'a dropped parameter is reported, so typos stay diagnosable');
 
+// A broken catalog must yield no text, never the raw sidecar code.
+assert.equal(translateError({ locale: 'en', fallback: 'en', source: 'en', messages: {} }, { error: { code: 'E_INTERNAL_42' } }),
+  '', 'a missing generic key must not leak the sidecar code');
 const generic = translateError(payload, {});
 assert.ok(generic.includes('unknown'), 'generic text always has a code value');
 assert.ok(!generic.includes('{'), 'generic text never leaks a placeholder');
