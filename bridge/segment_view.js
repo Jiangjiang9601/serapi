@@ -211,15 +211,18 @@
       return parsed;
     }
 
-    function newWriteSegment(view, tokens) {
+    function newWriteSegment(view, tokens, sourceNewlineAttrs) {
       var schema = view.state.schema;
-      // 克隆段内已有换行 tag 的 attrs 作为 Enter 的格式（与原文一致）
+      // 目标段已有 mq:ch 时克隆它的 attrs 作为兜底；优先用同段原文的
+      // mq:ch 节点 attrs，否则 memoQ 会把它当成一颗全新的 tag，编号从 2 开始。
       var brAttrs = null;
       view.state.doc.forEach(function (node) {
         if (!brAttrs && node.type.name === 'tag' && node.attrs.name === 'mq:ch') {
           brAttrs = JSON.parse(JSON.stringify(node.attrs));
         }
       });
+      var sourceAttrs = Array.isArray(sourceNewlineAttrs) ? sourceNewlineAttrs : [];
+      var newlineCursor = 0;
       var nodes = [];
       for (var i = 0; i < tokens.length; i++) {
         var tk = tokens[i];
@@ -230,7 +233,19 @@
           if (!tk.attrs) return { ok: false, err: 'tag 缺少 attrs，无法重建' };
           nodes.push(schema.nodes.tag.create(tk.attrs));
         } else if (tk.t === 'newline') {
-          if (brAttrs) { nodes.push(schema.nodes.tag.create(brAttrs)); continue; }
+          // 第一个换行对应原文第一个 mq:ch；多出的换行复用最后一颗原文 attrs
+          // （memoQ 对同型特殊 tag 会共用编号，不会凭空多出 tag）。
+          var attrs = null;
+          if (sourceAttrs.length) {
+            attrs = sourceAttrs[Math.min(newlineCursor, sourceAttrs.length - 1)];
+          } else if (brAttrs) {
+            attrs = brAttrs;
+          }
+          newlineCursor += 1;
+          if (attrs) {
+            nodes.push(schema.nodes.tag.create(JSON.parse(JSON.stringify(attrs))));
+            continue;
+          }
           nodes.push(schema.nodes.tag.create({
             type: 'inline-self-closed', name: 'mq:ch', output: '',
             isSpecial: true, displayText: 'br',

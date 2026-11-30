@@ -1,0 +1,82 @@
+// 换行 Tag 写回契约：view 节点必须复用源段 mq:ch 的 PM attrs（含 output），
+// PUT symbols 也必须带同一个 output。合成 view/rows，不联网。
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const context = { window: {}, console, Promise, XMLHttpRequest: function () {} };
+vm.createContext(context);
+for (const file of ['segment_view.js', 'segment_api.js']) {
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'bridge', file), 'utf8'), context);
+}
+const viewApi = context.window.__mdSegmentView.create({});
+assert(viewApi && typeof viewApi.newWriteSegment === 'function');
+
+const createdTags = [];
+const schema = {
+  marks: {},
+  text: (text) => ({ isText: true, text }),
+  nodes: { tag: { create: (attrs) => { createdTags.push(attrs); return { type: { name: 'tag' }, attrs }; } } },
+};
+const doc = {
+  attrs: { rowId: 0, segmentType: 'target', locked: false },
+  forEach() {},
+  content: { size: 0 },
+  textBetween: () => '',
+};
+const view = {
+  dom: null,
+  state: { schema, doc, tr: { replaceWith: () => ({}) } },
+  dispatch() {},
+};
+
+const sourceAttrs = {
+  type: 'inline-closed', name: 'mq:ch', output: '1', isSpecial: true, displayText: 'br',
+  attributes: [{ type: 1, name: 'val', value: '\r\n' }],
+};
+const rawSourceTag = {
+  type: 2, tagType: 1, inlineTagType: 2, name: 'mq:ch',
+  display: { isSpecial: true, text: 'br' },
+  attributes: [{ type: 1, name: 'val', value: '\r\n' }],
+};
+let putBody = null;
+
+const api = context.window.__mdSegmentApi.create({
+  detect: () => 'new',
+  tryFocus: () => {},
+  findViewByRow: () => view,
+  activeView: () => view,
+  anyView: () => view,
+  readView: () => ({ srcTokens: [{ t: 'tag', name: 'mq:ch', display: { text: 'br' }, attrs: sourceAttrs }] }),
+  oldRead: () => ({}),
+  editFlags: () => ({ tracking: false, readOnly: false }),
+  writeView: viewApi.newWriteSegment,
+  refreshRow: () => {},
+  putRow: (rid, body) => {
+    putBody = body;
+    return { id: 0, meta: { status: 'edited' }, source: { symbols: [] }, target: { symbols: body.symbols } };
+  },
+  tokenSymbols: viewApi.newTokenSymbols,
+  rowStatus: () => 'edited',
+  symbolsText: () => 'AB',
+  symbolsPlain: () => 'AB',
+  rowsState: () => ({ rows: { 1: { rowNo: 1, rowId: '0', srcTags: [rawSourceTag] } } }),
+  oldWrite: () => ({}),
+  push: () => {},
+});
+
+const wrote = api.writeSegment(
+  [{ t: 'text', v: 'A' }, { t: 'newline' }, { t: 'text', v: 'B' }], '0');
+assert.strictEqual(wrote.ok, true, wrote);
+assert.ok(createdTags.length >= 1, 'view tag node created');
+const nlNode = createdTags.find((attrs) => attrs && attrs.name === 'mq:ch');
+assert.ok(nlNode, createdTags);
+assert.strictEqual(String(nlNode.output), '1', nlNode);
+assert.deepStrictEqual(JSON.parse(JSON.stringify(nlNode.attributes)), sourceAttrs.attributes);
+assert.ok(putBody && Array.isArray(putBody.symbols), putBody);
+const nlSymbol = putBody.symbols.find((sym) => sym && sym.name === 'mq:ch');
+assert.ok(nlSymbol, putBody.symbols);
+assert.strictEqual(String(nlSymbol.output), '1', nlSymbol);
+
+console.log('NEWLINE_WRITE_ATTRS_TEST: PASS');

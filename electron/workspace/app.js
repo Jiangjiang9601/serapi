@@ -15,6 +15,12 @@ const HITS_AUTO_REFRESH_MS = 20000;
 let hitsAutoRefreshTimer = 0;
 let termHighlightTimer = null;
 let projectInfo = {};
+let nativeProgress = null;
+let nativeCounts = null;
+let nativeProgressAt = 0;
+let nativeProgressAttemptAt = 0;
+let nativeProgressInFlight = false;
+let welcomeRefreshHistory = null;
 let workspaceSource = "empty";
 let dataSourceAnnounced = false;
 let qaConfig = null;
@@ -386,6 +392,79 @@ function updateDataSource() {
   }
 }
 
+function progressUnitLabel(unit) {
+  const key = String(unit || "").toLowerCase();
+  if (key === "words" || key === "word") return "词";
+  if (key === "characters" || key === "character" || key === "chars") return "字";
+  if (key === "segments" || key === "segment") return "段";
+  return key ? String(unit) : "";
+}
+
+function isJaZhPair() {
+  const src = String(projectInfo.sourceLang || "").toLowerCase();
+  const tgt = String(projectInfo.targetLang || "").toLowerCase();
+  return /^(ja|jpn|jp)(-|$)/.test(src) && /^(zh|zho|chi|chs|cht|cn)(-|$)/.test(tgt);
+}
+
+// memoQ 的 /rows/meta 只按它自己的统计单位返回 completed/all；不能用 words
+// 冒充字符数。日→中在 memoQ 个人设置切到字符后，unit 会变成 characters，
+// 这里随 unit 显示；否则如实显示词，并在 title 里给出原生总字符数。
+function renderNativeProgress() {
+  const status = document.querySelector("#statusProgress");
+  const foot = document.querySelector("#progressText");
+  const bar = document.querySelector(".mini-progress i");
+  const progress = nativeProgress && nativeProgress.progress;
+  if (!progress || !Number.isFinite(Number(progress.all))) {
+    if (status) status.textContent = "—";
+    if (foot) foot.textContent = "—";
+    if (bar) bar.style.width = "0%";
+    return;
+  }
+  const unit = progressUnitLabel(progress.unit);
+  const done = Number(progress.completed) || 0;
+  const all = Number(progress.all) || 0;
+  const percent = Math.max(0, Math.min(100, Number(progress.percentage) || 0));
+  const doneText = done.toLocaleString();
+  const allText = all.toLocaleString();
+  const suffix = unit ? " " + unit : "";
+  const totalChars = Number((nativeCounts || {}).characters);
+  const charHint = (isJaZhPair() && progress.unit === "words"
+    && Number.isFinite(totalChars) && totalChars > 0)
+    ? ` · 总 ${totalChars.toLocaleString()} 字` : "";
+  if (foot) foot.textContent = `${doneText} / ${allText}${suffix}`;
+  if (status) {
+    status.textContent = `${doneText} / ${allText}${suffix} · ${percent.toFixed(1)}%${charHint}`;
+    status.title = "";
+  }
+  if (bar) bar.style.width = `${percent}%`;
+  if (status && charHint) {
+    status.title = `memoQ 当前按词统计（${doneText} / ${allText} 词）。原生总字符数 ${totalChars.toLocaleString()} 字；如需精确字符进度，请在 memoQ 个人设置中把统计单位切换为字符。`;
+  }
+}
+
+async function refreshNativeProgress(force = false) {
+  const host = window.serapiHost;
+  if (!host || !host.invokeEngineApi) return false;
+  if (nativeProgressInFlight) return false;
+  const now = Date.now();
+  if (!force && now - nativeProgressAttemptAt < 8000) return false;
+  nativeProgressAttemptAt = now;
+  nativeProgressInFlight = true;
+  try {
+    const reply = await host.invokeEngineApi("rowMeta", []);
+    const value = reply && reply.ok ? reply.value : null;
+    if (!value || !value.ok || !value.progress) return false;
+    nativeProgress = { progress: value.progress, counts: value.counts || {} };
+    nativeProgressAt = Date.now();
+    renderNativeProgress();
+    return true;
+  } catch (_) {
+    return false;
+  } finally {
+    nativeProgressInFlight = false;
+  }
+}
+
 async function refreshPageMeta() {
   const host = window.serapiHost;
   if (!host || !host.invokeEngineApi) return;
@@ -393,6 +472,7 @@ async function refreshPageMeta() {
     const reply = await host.invokeEngineApi("pageMeta", []);
     const meta = reply && reply.ok && reply.value && reply.value.ok ? reply.value : null;
     if (!meta) return;
+    const previousFile = String(projectInfo.file || "");
     let project = String(meta.project || "memoQ").trim() || "memoQ";
     let file = String(meta.file || "").trim();
     let lang = Array.isArray(meta.languages) && meta.languages.length ? String(meta.languages[0]).trim() : "";
@@ -403,6 +483,7 @@ async function refreshPageMeta() {
           if (info.project) project = String(info.project).trim() || project;
           if (info.file) file = String(info.file).trim() || file;
           if (!lang && info.sourceLang && info.targetLang) lang = info.sourceLang + " → " + info.targetLang;
+          if (info.counts && typeof info.counts === "object") nativeCounts = info.counts;
         }
       } catch (_) {}
     }
@@ -417,6 +498,7 @@ async function refreshPageMeta() {
         if (info && info.ok) {
           srcLang = String(info.sourceLang || "").trim() || srcLang;
           tgtLang = String(info.targetLang || "").trim() || tgtLang;
+          if (info.counts && typeof info.counts === "object") nativeCounts = info.counts;
         }
       } catch (_) {}
     }
@@ -449,6 +531,20 @@ async function refreshPageMeta() {
     if (fileEl) { fileEl.textContent = file; fileEl.style.display = file ? "" : "none"; }
     if (langEl) { langEl.textContent = lang; langEl.style.display = lang ? "" : "none"; }
     if (sep) sep.style.display = file ? "" : "none";
+    if (previousFile && file && previousFile !== file) {
+      nativeProgress = null;
+      nativeCounts = null;
+      nativeProgressAt = 0;
+      nativeProgressAttemptAt = 0;
+    }
+    projectInfo = Object.assign({}, projectInfo, {
+      name: project || projectInfo.name || "memoQ",
+      file: file || projectInfo.file || "",
+      sourceLang: srcLang || projectInfo.sourceLang || "",
+      targetLang: tgtLang || projectInfo.targetLang || "",
+    });
+    renderNativeProgress();
+    refreshNativeProgress().catch(() => {});
   } catch (_) {}
 }
 
@@ -472,29 +568,34 @@ function applySnapshot(snapshot) {
   document.body.classList.remove("workspace-empty");
   const welcome = document.querySelector("#welcome");
   if (welcome) welcome.hidden = true;
+  // 段列表快照来自 Engine 行缓存，可能比服务端旧。已确认/已审校的行不能被
+  // 一次旧快照批量降级成“已编辑”；真实降级由 refreshVisibleStatuses() 的
+  // 服务端只读状态刷新来确认（它会绕过这里）。
+  const previousStatus = new Map(segments.map((seg) => [String(seg.key), seg.status]));
   segments = snapshot.segments;
+  for (const seg of segments) {
+    const prev = previousStatus.get(String(seg.key));
+    if (!prev) continue;
+    if (!statusDowngradeAllowed.has(String(seg.key))
+        && freshStatusAvailable !== false
+        && statusRank(prev) >= statusRank("confirmed") && statusRank(seg.status) < statusRank(prev)) {
+      seg.status = prev;
+    }
+  }
   contextLines = Array.isArray(snapshot.contextLines) ? snapshot.contextLines : [];
   qaIssues = Array.isArray(snapshot.qa) ? snapshot.qa : [];
   hits = Array.isArray(snapshot.hits) ? snapshot.hits : [];
-  projectInfo = snapshot.project || {};
+  projectInfo = Object.assign({}, projectInfo, snapshot.project || {});
   workspaceSource = snapshot.source || (snapshot.synthetic ? "synthetic" : "engine-listRows");
   state.current = Math.max(0, Math.min(segments.length - 1, Number(snapshot.current) || 0));
   state.currentLine = Math.max(0, Number(snapshot.currentLine) || 0);
   state.selectedHit = 0;
-  if (projectInfo.progress) {
-    const p = projectInfo.progress;
-    $("#progressText").textContent = `${Number(p.done || 0).toLocaleString()} / ${Number(p.total || 0).toLocaleString()}`;
-    const bar = document.querySelector(".mini-progress i");
-    if (bar) bar.style.width = `${Math.max(0, Math.min(100, Number(p.percent) || 0))}%`;
-    document.querySelector("#statusProgress").textContent =
-      `${Number(p.done || 0).toLocaleString()} / ${Number(p.total || 0).toLocaleString()} · ${Number(p.percent || 0).toFixed(1)}%`;
-  } else {
-    document.querySelector("#statusProgress").textContent = "—";
-  }
+  renderNativeProgress();
   document.querySelector("#contextPanel").hidden = contextLines.length === 0;
   const dictionary = snapshot.dictionary || null;
-  document.querySelector("#dictSection").hidden = !dictionary;
   if (dictionary) {
+    // 真实 Engine 快照固定 dictionary:null；不要因此隐藏用户主动查到的结果。
+    document.querySelector("#dictSection").hidden = false;
     document.querySelector("#dictTerm").textContent = dictionary.term || "";
     document.querySelector("#dictReading").textContent = dictionary.reading || "";
     document.querySelector("#dictMeaning").textContent = dictionary.meaning || "";
@@ -540,6 +641,108 @@ const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
+/* Opt-in performance diagnostics (SERAPI_PERF=1). Aggregates durations only;
+   never logs selection text or document content. */
+const PERF_ON = !!(window.serapiHost && window.serapiHost.perf);
+const perfBuckets = new Map();
+const perfLongTasks = [];
+const perfLongFrames = [];
+function perfAdd(name, ms, extra) {
+  if (!PERF_ON) return;
+  const value = Number(ms);
+  if (!Number.isFinite(value)) return;
+  const b = perfBuckets.get(name) || { count: 0, total: 0, max: 0, slow: 0 };
+  b.count += 1;
+  b.total += value;
+  b.max = Math.max(b.max, value);
+  if (value >= 50) b.slow += 1;
+  if (extra) {
+    b.meta = b.meta || {};
+    for (const key of Object.keys(extra)) {
+      if (typeof extra[key] === "number" || typeof extra[key] === "boolean") b.meta[key] = extra[key];
+    }
+  }
+  perfBuckets.set(name, b);
+}
+function perfFlush() {
+  if (!PERF_ON || !perfBuckets.size || !window.serapiHost.perfLog) return;
+  const buckets = {};
+  for (const [name, b] of perfBuckets) {
+    buckets[name] = {
+      count: b.count,
+      avg: Number((b.total / Math.max(1, b.count)).toFixed(2)),
+      max: Number(b.max.toFixed(2)),
+      slow: b.slow,
+      meta: b.meta || {},
+    };
+  }
+  perfBuckets.clear();
+  window.serapiHost.perfLog({
+    at: Date.now(),
+    hidden: !!document.hidden,
+    focused: document.hasFocus(),
+    buckets,
+    longTasks: perfLongTasks.splice(0, perfLongTasks.length),
+    longFrames: perfLongFrames.splice(0, perfLongFrames.length),
+  }).catch(() => {});
+}
+if (PERF_ON) {
+  setInterval(perfFlush, 5000);
+  try {
+    if (window.PerformanceObserver) {
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          perfLongTasks.push({ start: Math.round(entry.startTime), ms: Math.round(entry.duration) });
+          if (perfLongTasks.length > 40) perfLongTasks.shift();
+        }
+      }).observe({ entryTypes: ["longtask"] });
+    }
+  } catch (_) {}
+  try {
+    if (window.PerformanceObserver
+        && PerformanceObserver.supportedEntryTypes
+        && PerformanceObserver.supportedEntryTypes.includes("event")) {
+      // Input latency as the browser measures it: start of event -> next paint.
+      // Only events >=16ms are surfaced; buckets keep numeric fields only.
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          if (!entry || !entry.name) continue;
+          if (entry.name === "input" || entry.name === "compositionupdate") {
+            perfAdd("eventInput", entry.duration, {
+              delay: Math.round((entry.processingStart || entry.startTime) - entry.startTime),
+              handler: Math.round((entry.processingEnd || entry.processingStart) - (entry.processingStart || entry.startTime)),
+            });
+          } else if (entry.name === "keydown") {
+            perfAdd("eventKeydown", entry.duration, {
+              delay: Math.round((entry.processingStart || entry.startTime) - entry.startTime),
+              handler: Math.round((entry.processingEnd || entry.processingStart) - (entry.processingStart || entry.startTime)),
+            });
+          }
+        }
+      }).observe({ type: "event", buffered: true, durationThreshold: 16 });
+    }
+  } catch (_) {}
+  try {
+    if (window.PerformanceObserver
+        && PerformanceObserver.supportedEntryTypes
+        && PerformanceObserver.supportedEntryTypes.includes("long-animation-frame")) {
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          perfLongFrames.push({
+            start: Math.round(entry.startTime),
+            ms: Math.round(entry.duration),
+            blocking: Math.round(entry.blockingDuration || 0),
+            render: Math.round((entry.renderStart || 0)),
+            layout: Math.round((entry.styleAndLayoutStart || 0)),
+          });
+          if (perfLongFrames.length > 40) perfLongFrames.shift();
+        }
+      }).observe({ type: "long-animation-frame", buffered: true });
+    }
+  } catch (_) {}
+  window.addEventListener("beforeunload", perfFlush);
+}
+
 const DRAFT_PREFIX = "serapi:draft:";
 const draftTimers = new Map();
 
@@ -554,6 +757,7 @@ function draftLinesFromDom() {
 
 function saveDraft(seg, lines, tokens) {
   if (!seg || !Array.isArray(lines)) return;
+  const __perfT0 = PERF_ON ? performance.now() : 0;
   try {
     localStorage.setItem(draftKey(seg), JSON.stringify({
       lines, tokens: Array.isArray(tokens) ? tokens : null,
@@ -561,6 +765,7 @@ function saveDraft(seg, lines, tokens) {
       srcLen: String(seg.src || "").length, at: Date.now(),
     }));
   } catch (_) {}
+  if (PERF_ON) perfAdd("draft", performance.now() - __perfT0, { chars: lines.join(" ").length });
 }
 
 function saveDraftSoon(seg) {
@@ -722,6 +927,7 @@ function initSegmentScrollLoader() {
 }
 
 function renderSegmentList() {
+  const __perfT0 = PERF_ON ? performance.now() : 0;
   const rows = visibleSegments();
   $("#segList").innerHTML = rows.map((s) => {
     const active = segments[state.current] && Number(segments[state.current].no) === Number(s.no);
@@ -734,6 +940,7 @@ function renderSegmentList() {
       </div></div>`;
   }).join("");
   $("#segCount").textContent = rows.length;
+  if (PERF_ON) perfAdd("renderSegmentList", performance.now() - __perfT0, { rows: rows.length });
   if (!segListDelegationBound) {
     segListDelegationBound = true;
     $("#segList").addEventListener("click", (event) => {
@@ -822,9 +1029,20 @@ function renderContext() {
   before.forEach((item, i) => add(item, "前 " + (before.length - i), "before"));
   add(seg, "当前", "current");
   after.forEach((item, i) => add(item, "后 " + (i + 1), "after"));
-  const speakerLabel = speaker || "—";
-  $("#ctxSpeaker").textContent = speakerLabel;
-  $("#ctxSpeaker").title = speaker ? "同角色语境" : "memoQ 没有返回该段角色";
+  const preview = previewFor(seg);
+  const inherited = !!(preview.speakerInherited && speaker);
+  const speakerLabel = (speaker || "—") + (inherited ? " ↳" : "");
+  const chip = $("#ctxSpeaker");
+  chip.textContent = speakerLabel;
+  if (speaker && inherited) {
+    const from = Number(preview.speakerFrom) || 0;
+    chip.title = `角色：${speaker}（继承自${from ? `第 ${from} 段` : "上一条"}；客户文件此处未填写）`;
+    chip.setAttribute("aria-label", `${speaker}，继承角色`);
+  } else {
+    chip.title = speaker ? "同角色语境" : "memoQ 没有返回该段角色";
+    chip.removeAttribute("aria-label");
+  }
+  chip.classList.toggle("inherited", inherited);
   $("#contextTrack").innerHTML = cards.map((card) => {
     const item = card.seg;
     const src = String(item.src || "");
@@ -1049,6 +1267,8 @@ function insertTargetLineBreak(target) {
     seg.tgtLines = textLines;
     seg.tgt = textLines.join(" ");
     seg._dirty = true;
+    seg._userEdited = true;
+    seg._localEditSeq = (seg._localEditSeq || 0) + 1;
     state.currentLine = lineIndex + 1;
     renderEditor(seg);
     renderSegmentList();
@@ -1167,6 +1387,8 @@ async function insertNextTag() {
   seg.tgt = seg.tgtLines.join(" ");
   seg.tgtRuns = tokensToRuns(buildTargetTokensFromDom());
   seg._dirty = true;
+  seg._userEdited = true;
+  seg._localEditSeq = (seg._localEditSeq || 0) + 1;
   saveDraftSoon(seg);
   $("#statusNote").textContent = `已插入 Tag · 还剩 ${Math.max(0, remaining - 1)} 个`;
   if (autosaveNote()) autosaveNote().textContent = "草稿保存中…";
@@ -1188,6 +1410,7 @@ function codeRows(seg, qaLine = -1) {
       <div class="row-divider"></div>
       <div class="line-no">${String(i + 1).padStart(2, "0")}</div>
       <div class="line-text target-text" contenteditable="true" spellcheck="false">${renderRuns(tgtRuns)}</div>
+      <span class="line-limit" data-line="${i}" aria-hidden="true"></span>
     </div>`);
   }
   return rows.join("");
@@ -1239,20 +1462,156 @@ document.addEventListener("click", (event) => {
   openTagProfileFromPill(pill);
 });
 
-function updateEditorLimitHint(seg, overLines) {
+// 全角 1 / 半角 0.5，Tag 不计；和 bridge/lint.js、PyQt6 的计数一致。
+function weightedLength(text) {
+  const value = String(text == null ? "" : text);
+  let total = 0;
+  for (let i = 0; i < value.length; i++) {
+    total += value.charCodeAt(i) < 128 ? 0.5 : 1;
+  }
+  return total;
+}
+
+function limitNumber(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+function formatLimit(value) {
+  const n = Number(value) || 0;
+  return Number.isInteger(n) ? String(n) : n.toFixed(1);
+}
+
+function limitSettings() {
+  return (typeof tagProfileSettings !== "undefined" && tagProfileSettings) ? tagProfileSettings : {};
+}
+
+// 轻量实时限制：只算行数/逐行加权长度/整段长度，不跑全量 QA。
+function computeLimitSnapshot(seg) {
+  const limits = limitSettings();
+  const targetLines = Array.isArray(seg && seg.tgtLines) ? seg.tgtLines : [];
+  const sourceLines = Array.isArray(seg && seg.srcLines) ? seg.srcLines : [];
+  const lengths = targetLines.map((line) => weightedLength(line));
+  const sourceLengths = sourceLines.map((line) => weightedLength(line));
+  const rowLength = lengths.reduce((sum, n) => sum + n, 0);
+  const lineLimit = limitNumber(limits.lineLimit);
+  const rowLimit = limitNumber(limits.rowLimit);
+  const maxLines = limitNumber(limits.maxLines);
+  const overLines = new Set();
+  if (lineLimit) lengths.forEach((len, i) => { if (len > lineLimit) overLines.add(i); });
+  if (limits.compareSourceLines) {
+    lengths.forEach((len, i) => {
+      if (sourceLengths[i] !== undefined && len > sourceLengths[i]) overLines.add(i);
+    });
+  }
+  if (limits.compareSourceMaxLine && sourceLengths.length) {
+    const sourceMax = Math.max(...sourceLengths);
+    lengths.forEach((len, i) => { if (len > sourceMax) overLines.add(i); });
+  }
+  if (maxLines && lengths.length > maxLines) {
+    for (let i = maxLines; i < lengths.length; i++) overLines.add(i);
+  }
+  const rowOver = !!(rowLimit && rowLength > rowLimit);
+  const maxOver = !!(maxLines && lengths.length > maxLines);
+  return {
+    lineCount: lengths.length,
+    lengths,
+    sourceLengths,
+    rowLength,
+    maxLine: lengths.length ? Math.max(...lengths) : 0,
+    sourceMaxLine: sourceLengths.length ? Math.max(...sourceLengths) : 0,
+    overLines,
+    rowOver,
+    maxOver,
+    lineLimit,
+    rowLimit,
+    maxLines,
+    compareSourceLines: !!limits.compareSourceLines,
+    compareSourceMaxLine: !!limits.compareSourceMaxLine,
+  };
+}
+
+function limitChipText(snapshot) {
+  if (!snapshot) return "限制 —";
+  const bits = [];
+  if (snapshot.lineLimit) bits.push(String(snapshot.lineLimit));
+  if (snapshot.rowLimit) bits.push(String(snapshot.rowLimit));
+  if (snapshot.maxLines) bits.push(`${snapshot.maxLines} 行`);
+  return bits.length ? `限制 ${bits.join(" / ")}` : "限制 —";
+}
+
+function applyLimitSnapshot(seg, snapshot) {
+  if (!seg || !snapshot) return;
+  const pane = document.querySelector("#codePane");
+  if (!pane) return;
+  const rows = Array.from(pane.querySelectorAll(".code-row"));
+  rows.forEach((row, i) => {
+    const len = snapshot.lengths[i];
+    const over = snapshot.overLines.has(i);
+    const rowOver = snapshot.rowOver && i === rows.length - 1 && !over;
+    row.classList.toggle("over-limit", over || rowOver);
+    const badge = row.querySelector(".line-limit");
+    if (badge) {
+      if (snapshot.lineLimit || over) {
+        const extra = snapshot.lineLimit && len > snapshot.lineLimit
+          ? ` +${formatLimit(len - snapshot.lineLimit)}` : "";
+        badge.textContent = snapshot.lineLimit
+          ? `${formatLimit(len)}/${snapshot.lineLimit}${extra}` : formatLimit(len);
+        badge.classList.toggle("over", !!over);
+      } else {
+        badge.textContent = "";
+        badge.classList.remove("over");
+      }
+    }
+  });
+  const overCount = snapshot.overLines.size + (snapshot.rowOver ? 1 : 0);
+  const stat = document.querySelector("#editorStat");
+  if (stat) {
+    const srcTotal = snapshot.sourceLengths.reduce((sum, n) => sum + n, 0);
+    stat.textContent = `${snapshot.lineCount} 行 · ${formatLimit(srcTotal)} / ${formatLimit(snapshot.rowLength)} 字`
+      + (overCount ? ` · ${overCount} 行超限` : "");
+  }
+  const summary = document.querySelector("#editorLimitSummary");
+  if (summary) {
+    const hasLimits = !!(snapshot.lineLimit || snapshot.rowLimit || snapshot.maxLines
+      || snapshot.compareSourceLines || snapshot.compareSourceMaxLine);
+    summary.hidden = !hasLimits && !overCount;
+    summary.classList.toggle("over", !!overCount);
+    if (!summary.hidden) {
+      const bits = [`本段 ${snapshot.lineCount} 行`];
+      bits.push(`最长 ${formatLimit(snapshot.maxLine)}${snapshot.lineLimit ? `/${snapshot.lineLimit}` : ""}`);
+      bits.push(`整段 ${formatLimit(snapshot.rowLength)}${snapshot.rowLimit ? `/${snapshot.rowLimit}` : ""}`);
+      if (snapshot.maxLines) bits.push(`限制 ${snapshot.maxLines} 行`);
+      const sourceBits = [];
+      if (snapshot.compareSourceLines) sourceBits.push("逐行对照原文");
+      if (snapshot.compareSourceMaxLine) sourceBits.push(`原文最长 ${formatLimit(snapshot.sourceMaxLine)}`);
+      summary.innerHTML = bits.map((bit) => `<span>${esc(bit)}</span>`).join("<span>·</span>")
+        + (sourceBits.length ? `<span>·</span><span>${esc(sourceBits.join(" / "))}</span>` : "")
+        + (overCount ? `<span>·</span><b>${overCount} 行超限</b>` : "");
+    }
+  }
+  const chip = document.querySelector("#limitChip");
+  if (chip) {
+    chip.textContent = limitChipText(snapshot);
+    chip.classList.toggle("over", !!overCount);
+  }
+  updateEditorLimitHint(seg, snapshot.overLines, snapshot);
+}
+
+function updateEditorLimitHint(seg, overLines, snapshot) {
   const el = document.querySelector("#editorLimitHint");
   if (!el) return;
-  const limits = (typeof tagProfileSettings !== "undefined" && tagProfileSettings) ? tagProfileSettings : {};
+  const limits = limitSettings();
   const parts = [];
   if (limits.lineLimit) parts.push(`每行≤${limits.lineLimit}`);
   if (limits.rowLimit) parts.push(`整段≤${limits.rowLimit}`);
   if (limits.maxLines) parts.push(`≤${limits.maxLines}行`);
-  const targetLines = (seg && seg.tgtLines ? seg.tgtLines.length : 0);
-  const targetChars = String((seg && seg.tgt) || "").length;
+  const targetLines = snapshot ? snapshot.lineCount : (seg && seg.tgtLines ? seg.tgtLines.length : 0);
+  const targetChars = snapshot ? snapshot.rowLength : weightedLength(seg && seg.tgt);
   const over = overLines && overLines.size ? overLines.size : 0;
   el.textContent = over
-    ? `本段 ${targetLines} 行/${targetChars} 字 · ${over} 行超限`
-    : (parts.length ? `本段 ${targetLines} 行/${targetChars} 字 · 限制 ${parts.join(" / ")}` : `本段 ${targetLines} 行/${targetChars} 字 · 未设限制`);
+    ? `本段 ${targetLines} 行/${formatLimit(targetChars)} 字 · ${over} 行超限`
+    : (parts.length ? `本段 ${targetLines} 行/${formatLimit(targetChars)} 字 · 限制 ${parts.join(" / ")}` : `本段 ${targetLines} 行/${formatLimit(targetChars)} 字 · 未设限制`);
   el.classList.toggle("over", !!over);
 }
 
@@ -1261,20 +1620,328 @@ function selRowsUpTo(index) {
     .filter((row) => Number(row.dataset.line) <= Number(index));
 }
 
+/* ---- 标点/空格显形：只做视觉层，不改正文。
+   CSS Custom Highlight 负责标点下划线；绝对定位 overlay 负责空格蓝点。
+   overlay 是 pointer-events:none，不进入 contenteditable，也不参与写回。 */
+const PUNCT_FULL = new Set("、。，．！？：；「」『』（）［］｛｝〜～…—・");
+const PUNCT_HALF = new Set(", .!?:;()[]{}~");
+const PUNCT_PAIR_FULL_TO_HALF = {
+  "、": ",", "。": ".", "，": ",", "．": ".", "！": "!", "？": "?", "：": ":",
+  "；": ";", "（": "(", "）": ")", "［": "[", "］": "]", "｛": "{", "｝": "}",
+  "〜": "~", "～": "~", "・": "·", "…": "...", "—": "-",
+};
+const PUNCT_PAIR_HALF_TO_FULL = {
+  ",": "，", ".": "。", "!": "！", "?": "？", ":": "：", ";": "；",
+  "(": "（", ")": "）", "[": "［", "]": "］", "{": "｛", "}": "｝",
+  "~": "～", "-": "—", "·": "・",
+};
+const PUNCT_NAMES = {
+  "～": "全角波浪号", "~": "半角波浪号", "〜": "波型 dash", "・": "全角中点",
+  "·": "半角中点", "　": "全角空格", " ": "半角空格", "！": "全角感叹号",
+  "!": "半角感叹号", "？": "全角问号", "?": "半角问号", "：": "全角冒号",
+  ":": "半角冒号", "，": "全角逗号", ",": "半角逗号", "。": "句号",
+  ".": "半角句点", "、": "顿号", "「": "左引号", "」": "右引号",
+};
+let punctMode = "weak";
+let showSpaces = true;
+let perfLite = false;
+let punctRaf = 0;
+let punctComposing = false;
+let punctTipTarget = null;
+let punctTipTimer = 0;
+
+function loadPunctuationPrefs() {
+  try {
+    const mode = localStorage.getItem("serapi:punctMode");
+    if (["weak", "strong", "off"].includes(mode)) punctMode = mode;
+    const spaces = localStorage.getItem("serapi:showSpaces");
+    if (spaces === "0" || spaces === "false") showSpaces = false;
+  } catch (_) {}
+}
+
+function savePunctuationPrefs() {
+  try {
+    localStorage.setItem("serapi:punctMode", punctMode);
+    localStorage.setItem("serapi:showSpaces", showSpaces ? "1" : "0");
+  } catch (_) {}
+}
+
+function loadPerformanceMode() {
+  try { perfLite = localStorage.getItem("serapi:perfLite") === "1"; } catch (_) {}
+}
+
+function savePerformanceMode() {
+  try { localStorage.setItem("serapi:perfLite", perfLite ? "1" : "0"); } catch (_) {}
+}
+
+function applyPerformanceMode() {
+  document.body.classList.toggle("perf-lite", perfLite);
+  const toggle = document.querySelector("#perfLiteToggle");
+  if (toggle) toggle.checked = perfLite;
+}
+
+function applyPunctuationMode() {
+  document.body.classList.remove("punct-weak", "punct-strong", "punct-off");
+  document.body.classList.add("punct-" + punctMode);
+  document.querySelectorAll("#punctMode button").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.punctMode === punctMode);
+  });
+  const check = document.querySelector("#showSpacesToggle");
+  if (check) check.checked = showSpaces;
+}
+
+function punctKind(ch) {
+  if (ch === " " || ch === "　") return "space";
+  if (PUNCT_FULL.has(ch)) return "full";
+  if (PUNCT_HALF.has(ch)) return "half";
+  return "";
+}
+
+function punctNodes() {
+  const pane = document.querySelector("#codePane");
+  if (!pane) return [];
+  const out = [];
+  const walker = document.createTreeWalker(pane, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      const parent = node.parentElement;
+      if (!parent) return NodeFilter.FILTER_REJECT;
+      if (parent.closest(".tag-pill, .punct-overlay")) return NodeFilter.FILTER_REJECT;
+      if (!parent.closest(".line-text")) return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT;
+    },
+  });
+  let node = walker.nextNode();
+  while (node) { out.push(node); node = walker.nextNode(); }
+  return out;
+}
+
+function renderPunctuationView() {
+  const pane = document.querySelector("#codePane");
+  if (!pane) return;
+  const canHighlight = typeof CSS !== "undefined" && CSS.highlights && typeof Highlight !== "undefined";
+  let full = null;
+  let half = null;
+  if (canHighlight) {
+    full = new Highlight();
+    half = new Highlight();
+  }
+  const nodes = punctNodes();
+  let count = 0;
+  for (const node of nodes) {
+    const text = node.nodeValue || "";
+    for (let i = 0; i < text.length && count < 4000; i++) {
+      const ch = text[i];
+      const kind = punctKind(ch);
+      if (!kind || kind === "space") continue;
+      if (!canHighlight) continue;
+      const range = document.createRange();
+      range.setStart(node, i);
+      range.setEnd(node, i + 1);
+      if (kind === "full") full.add(range);
+      else half.add(range);
+      count += 1;
+    }
+  }
+  if (canHighlight) {
+    if (punctMode === "off") {
+      CSS.highlights.delete("punct-full");
+      CSS.highlights.delete("punct-half");
+    } else {
+      CSS.highlights.set("punct-full", full);
+      CSS.highlights.set("punct-half", half);
+    }
+  }
+
+  let overlay = pane.querySelector(".punct-overlay");
+  if (!showSpaces) {
+    if (overlay) overlay.innerHTML = "";
+    return;
+  }
+  if (!overlay) {
+    overlay = document.createElement("div");
+    overlay.className = "punct-overlay";
+    overlay.setAttribute("aria-hidden", "true");
+    pane.appendChild(overlay);
+  }
+  overlay.innerHTML = "";
+  const paneRect = pane.getBoundingClientRect();
+  overlay.style.width = `${Math.max(pane.scrollWidth, pane.clientWidth)}px`;
+  overlay.style.height = `${Math.max(pane.scrollHeight, pane.clientHeight)}px`;
+  const frag = document.createDocumentFragment();
+  let dots = 0;
+  for (const node of nodes) {
+    const text = node.nodeValue || "";
+    for (let i = 0; i < text.length && dots < 800; i++) {
+      const ch = text[i];
+      if (ch !== " " && ch !== "　") continue;
+      const range = document.createRange();
+      range.setStart(node, i);
+      range.setEnd(node, i + 1);
+      const rect = range.getBoundingClientRect();
+      if (!rect || rect.width <= 0 || rect.height <= 0) continue;
+      const dot = document.createElement("span");
+      dot.className = "space-dot " + (ch === "　" ? "full" : "half");
+      dot.style.left = `${rect.left - paneRect.left + pane.scrollLeft + rect.width / 2}px`;
+      dot.style.top = `${rect.top - paneRect.top + pane.scrollTop + rect.height * 0.64}px`;
+      frag.appendChild(dot);
+      dots += 1;
+    }
+  }
+  overlay.appendChild(frag);
+}
+
+function schedulePunctuationView() {
+  if (punctComposing) return;
+  if (punctRaf) return;
+  punctRaf = requestAnimationFrame(() => {
+    punctRaf = 0;
+    try { renderPunctuationView(); } catch (_) {}
+  });
+}
+
+function hidePunctTip() {
+  clearTimeout(punctTipTimer);
+  const tip = document.querySelector("#punctTip");
+  if (tip) tip.hidden = true;
+  punctTipTarget = null;
+}
+
+function scheduleHidePunctTip(delay) {
+  clearTimeout(punctTipTimer);
+  punctTipTimer = setTimeout(hidePunctTip, delay || 220);
+}
+
+function showPunctTip(node, offset, ch, x, y) {
+  const tip = document.querySelector("#punctTip");
+  if (!tip) return;
+  const sameTarget = punctTipTarget && punctTipTarget.node === node
+    && punctTipTarget.offset === offset && punctTipTarget.ch === ch;
+  const kind = punctKind(ch);
+  const code = "U+" + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, "0");
+  const name = (PUNCT_NAMES[ch] || (kind === "space" ? "空白字符" : "标点"))
+    + (kind === "space" ? (ch === "　" ? "（全角）" : "（半角）") : "");
+  const target = node.parentElement && node.parentElement.closest('[contenteditable="true"]');
+  let replacement = "";
+  if (kind === "space") replacement = ch === " " ? "　" : " ";
+  else if (kind === "full") replacement = PUNCT_PAIR_FULL_TO_HALF[ch] || "";
+  else if (kind === "half") replacement = PUNCT_PAIR_HALF_TO_FULL[ch] || "";
+  document.querySelector("#punctTipCode").textContent = code;
+  document.querySelector("#punctTipName").textContent = name;
+  const convert = document.querySelector("#punctConvert");
+  if (convert) {
+    convert.hidden = !(target && replacement);
+    convert.textContent = replacement
+      ? (kind === "space" ? (replacement === "　" ? "转全角空格" : "转半角空格") : (kind === "full" ? "转半角" : "转全角"))
+      : "转换";
+  }
+  if (!sameTarget) {
+    // Keep the popover still while the pointer is on the same punctuation;
+    // otherwise it follows the mouse and the convert button is impossible to hit.
+    tip.style.left = `${Math.min(window.innerWidth - 280, Math.max(8, x + 16))}px`;
+    tip.style.top = `${Math.min(window.innerHeight - 130, Math.max(8, y + 18))}px`;
+  }
+  tip.hidden = false;
+  punctTipTarget = { node, offset, ch, replacement, target };
+}
+
+function convertPunctTarget() {
+  const hit = punctTipTarget;
+  if (!hit || !hit.node || !hit.replacement) return;
+  try {
+    if (!hit.node.isConnected) return;
+    const text = hit.node.nodeValue || "";
+    if (text[hit.offset] !== hit.ch) return;
+    hit.node.nodeValue = text.slice(0, hit.offset) + hit.replacement + text.slice(hit.offset + 1);
+    if (hit.target) hit.target.dispatchEvent(new Event("input", { bubbles: true }));
+    hidePunctTip();
+    schedulePunctuationView();
+  } catch (_) {}
+}
+
+function initPunctuationUI() {
+  loadPunctuationPrefs();
+  loadPerformanceMode();
+  applyPunctuationMode();
+  applyPerformanceMode();
+  const perfToggle = document.querySelector("#perfLiteToggle");
+  if (perfToggle) {
+    perfToggle.addEventListener("click", (event) => event.stopPropagation());
+    perfToggle.addEventListener("change", () => {
+      perfLite = !!perfToggle.checked;
+      savePerformanceMode();
+      applyPerformanceMode();
+    });
+  }
+  document.querySelectorAll("#punctMode button").forEach((btn) => {
+    btn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      punctMode = btn.dataset.punctMode || "weak";
+      applyPunctuationMode();
+      savePunctuationPrefs();
+      renderPunctuationView();
+    });
+  });
+  const spaces = document.querySelector("#showSpacesToggle");
+  if (spaces) {
+    spaces.addEventListener("click", (event) => event.stopPropagation());
+    spaces.addEventListener("change", () => {
+      showSpaces = !!spaces.checked;
+      savePunctuationPrefs();
+      renderPunctuationView();
+    });
+  }
+  const pane = document.querySelector("#codePane");
+  if (pane) {
+    pane.addEventListener("mousemove", (event) => {
+      if (punctComposing) return;
+      const doc = document;
+      const pos = doc.caretPositionFromPoint
+        ? doc.caretPositionFromPoint(event.clientX, event.clientY)
+        : null;
+      if (!pos || !pos.offsetNode || pos.offsetNode.nodeType !== 3) { scheduleHidePunctTip(260); return; }
+      const node = pos.offsetNode;
+      if (!node.parentElement || !node.parentElement.closest(".line-text")
+          || node.parentElement.closest(".tag-pill, .punct-overlay")) { scheduleHidePunctTip(260); return; }
+      const text = node.nodeValue || "";
+      const ch = text[pos.offset] || text[pos.offset - 1] || "";
+      const kind = punctKind(ch);
+      if (!kind) { scheduleHidePunctTip(260); return; }
+      if (kind !== "space" && punctMode === "off") { scheduleHidePunctTip(260); return; }
+      clearTimeout(punctTipTimer);
+      const offset = text[pos.offset] ? pos.offset : Math.max(0, pos.offset - 1);
+      showPunctTip(node, offset, ch, event.clientX, event.clientY);
+    });
+    pane.addEventListener("mouseleave", () => {
+      scheduleHidePunctTip(220);
+    });
+  }
+  const tip = document.querySelector("#punctTip");
+  if (tip) {
+    tip.addEventListener("mouseenter", () => { clearTimeout(punctTipTimer); });
+    tip.addEventListener("mouseleave", () => { hidePunctTip(); });
+    document.querySelector("#punctConvert")?.addEventListener("click", (event) => {
+      event.stopPropagation();
+      convertPunctTarget();
+    });
+    document.querySelector("#punctIgnore")?.addEventListener("click", (event) => {
+      event.stopPropagation();
+      hidePunctTip();
+    });
+  }
+  document.addEventListener("compositionstart", () => { punctComposing = true; hidePunctTip(); });
+  document.addEventListener("compositionend", () => { punctComposing = false; schedulePunctuationView(); });
+  window.addEventListener("resize", schedulePunctuationView);
+  document.querySelector("#codePane")?.addEventListener("scroll", hidePunctTip, { passive: true });
+  schedulePunctuationView();
+}
+
 function renderEditor(seg) {
+  const __perfT0 = PERF_ON ? performance.now() : 0;
   $("#editorRow").textContent = "第 " + seg.no + " 段";
   $("#editorKey").textContent = seg.key;
-  const srcChars = (seg.src || "").length;
-  const tgtChars = (seg.tgt || "").length;
-  const limitLines = new Set(qaIssues.filter((q) => q.ruleKey === "lineLength").map((q) => Number(q.line)));
-  $("#editorStat").textContent = `${seg.srcLines.length} 行 · ${srcChars} / ${tgtChars} 字`
-    + (limitLines.size ? ` · ${limitLines.size} 行超限` : "");
+  const limitSnapshot = computeLimitSnapshot(seg);
   $("#codePane").innerHTML = codeRows(seg, qaIssues[0] ? qaIssues[0].line : -1);
-  limitLines.forEach((line) => {
-    const row = document.querySelector(`#codePane .code-row[data-line="${line}"]`);
-    if (row) row.classList.add("over-limit");
-  });
-  updateEditorLimitHint(seg, limitLines);
+  applyLimitSnapshot(seg, limitSnapshot);
   const qaLine = qaIssues.find((q) => q.severity === "error");
   if (qaLine) {
     const row = $("#codePane").querySelector(`.code-row[data-line="${qaLine.line}"]`);
@@ -1283,11 +1950,14 @@ function renderEditor(seg) {
       text.innerHTML = esc(text.textContent).replace(qaLine.match, `<span class="qa-mark">${qaLine.match}</span>`);
     }
   }
-  $$("#codePane .target-text").forEach((el) => el.addEventListener("input", () => {
+  $$("#codePane .target-text").forEach((el) => el.addEventListener("input", (event) => {
+    const __perfT0 = PERF_ON ? performance.now() : 0;
     $("#statusNote").textContent = "草稿 · 有未保存修改";
     $("#targetState").textContent = "草稿";
     pendingRowStatus.delete(String(seg.key));
     seg._dirty = true;
+    seg._userEdited = true;
+    seg._localEditSeq = (seg._localEditSeq || 0) + 1;
     const row = el.closest(".code-row");
     const rowIndex = row ? Number(row.dataset.line) : 0;
     if (row && row.classList.contains("source-only")) {
@@ -1307,7 +1977,11 @@ function renderEditor(seg) {
     seg.tgtRuns = targetRows.map((r) => targetLineTokens(r.querySelector(".target-text")));
     seg.tgtLines = draftLinesFromDom();
     seg.tgt = seg.tgtLines.join(" ");
+    applyLimitSnapshot(seg, computeLimitSnapshot(seg));
+    schedulePunctuationView();
     saveDraftSoon(seg);
+    if (PERF_ON) perfAdd("input", performance.now() - __perfT0,
+      { lines: targetRows.length, composing: !!(event && event.isComposing) });
   }));
   $$("#codePane .code-row").forEach((row) => {
     row.addEventListener("click", () => {
@@ -1317,7 +1991,11 @@ function renderEditor(seg) {
     });
   });
   $("#targetState").textContent = statusLabels[seg.status];
-  $("#infoSpeaker").textContent = seg.speaker || "—";
+  const infoInherited = !!(seg.speakerInherited && seg.speaker);
+  $("#infoSpeaker").textContent = (seg.speaker || "—") + (infoInherited ? " ↳" : "");
+  $("#infoSpeaker").title = infoInherited
+    ? `客户文件此处未填写，继承${seg.speakerFrom ? `自第 ${seg.speakerFrom} 段` : "上一条"}`
+    : "";
   $("#infoContext").textContent = seg.contextId || "—";
   $("#infoComments").textContent = Number.isFinite(seg.comments) ? seg.comments : "—";
   $("#infoLocked").textContent = seg.locked ? "是" : "—";
@@ -1326,6 +2004,9 @@ function renderEditor(seg) {
     `${seg.no} / ${segments.length ? segments[segments.length - 1].no : seg.no}`;
   document.querySelector("#railId").textContent = "#" + seg.no;
   requestAnimationFrame(updateSplitHandle);
+  if (PERF_ON) perfAdd("renderEditor", performance.now() - __perfT0,
+    { lines: (seg.tgtLines || []).length, tags: Array.isArray(seg.tgtTags) ? seg.tgtTags.length : 0 });
+  schedulePunctuationView();
 }
 
 function renderSegmentInfoExtras() {
@@ -1336,7 +2017,16 @@ function renderSegmentInfoExtras() {
   const preview = previewFor(seg);
   const extras = Array.isArray(preview.extras) ? preview.extras : [];
   const speaker = String(preview.speaker || seg.speaker || "").trim();
-  if (speaker) document.querySelector("#infoSpeaker").textContent = speaker;
+  if (speaker) {
+    const inherited = !!(preview.speakerInherited && speaker);
+    const el = document.querySelector("#infoSpeaker");
+    if (el) {
+      el.textContent = speaker + (inherited ? " ↳" : "");
+      el.title = inherited
+        ? `客户文件此处未填写，继承${preview.speakerFrom ? `自第 ${preview.speakerFrom} 段` : "上一条"}`
+        : "";
+    }
+  }
   if (Array.isArray(preview.extras)) {
     const ctx = preview.extras.find((x) => x && x.kind === "context");
     if (ctx && ctx.value) document.querySelector("#infoContext").textContent = String(ctx.value);
@@ -1469,7 +2159,7 @@ function renderHits() {
     return `<div class="hit ${typeClass} ${idx === state.selectedHit ? "selected" : ""}" data-index="${idx}" tabindex="0" title="Ctrl+${i + 1} 插入">
       <div class="hit-no">${i + 1}</div>
       <div class="hit-rate ${h.type === "TB" ? "tb" : (h.type === "AR" ? "ar" : "")}">${rateText}</div>
-      <div class="hit-text"><div class="hit-src">${esc(h.src)}</div><div class="hit-tgt">${esc(h.tgt)}</div></div></div>`;
+      <div class="hit-text"><div class="hit-src">${esc(h.src)}</div><div class="hit-tgt">${esc(h.tgt)}</div>${hitTagBadge(h)}</div></div>`;
   }).join("") : '<div class="rail-empty">当前段没有记忆或术语命中</div>';
   $$("#hitList .hit").forEach((el) => {
     const choose = () => selectHit(Number(el.dataset.index));
@@ -1662,9 +2352,9 @@ function renderHitDetail() {
   if (!h) { $("#hitDetail").innerHTML = ""; return; }
   const typeLabel = h.type === "TB" ? "术语" : (h.type === "AR" ? "AR 增强替换" : "TM 记忆");
   const detail = h.type === "TB" ? tbDetailHtml(h) : "";
-  $("#hitDetail").innerHTML = `<div class="detail-title"><span class="detail-rate">${h.type === "TB" ? "TB" : (h.type === "AR" ? "AR" : h.rate)}</span><span>${typeLabel}</span></div>
+  $("#hitDetail").innerHTML = `<div class="detail-title"><span class="detail-rate">${h.type === "TB" ? "TB" : (h.type === "AR" ? "AR" : h.rate)}</span><span>${typeLabel}</span>${hitTagBadge(h)}</div>
     <div class="detail-meta">${esc(h.meta)}</div>
-    <div class="detail-segments"><div><span>原文</span><p>${esc(h.src)}</p></div><div><span>译文</span><p>${esc(h.tgt)}</p></div></div>
+    <div class="detail-segments"><div><span>原文</span><p>${esc(h.src)}</p></div><div><span>译文</span><p>${hitTargetPreview(h)}</p></div></div>
     ${h.type === "TM" ? tmDiffHtml(h) : ""}
     ${detail}
     <div class="detail-actions"><b>双击插入</b><span>·</span><span>Ctrl+数字快捷插入</span>${h.type === "TB" && h.tbGuid && h.entryId ? `<span class="spacer"></span><span>右键编辑/删除</span>` : ""}</div>`;
@@ -1696,8 +2386,16 @@ function rememberTargetSelection() {
   markTargetLine(target.closest(".code-row"));
 }
 
-document.addEventListener("selectionchange", rememberTargetSelection);
-document.addEventListener("pointerdown", () => { rememberTargetSelection(); }, true);
+document.addEventListener("selectionchange", () => {
+  const t0 = PERF_ON ? performance.now() : 0;
+  rememberTargetSelection();
+  if (PERF_ON) perfAdd("selectionTarget", performance.now() - t0);
+});
+document.addEventListener("pointerdown", () => {
+  const t0 = PERF_ON ? performance.now() : 0;
+  rememberTargetSelection();
+  if (PERF_ON) perfAdd("selectionPointer", performance.now() - t0);
+}, true);
 
 function targetElementForRange(range) {
   if (!range) return null;
@@ -1754,9 +2452,174 @@ function insertTextAtTarget(text) {
     seg.tgtLines = draftLinesFromDom();
     seg.tgt = seg.tgtLines.join(" ");
     seg._dirty = true;
+    seg._userEdited = true;
+    seg._localEditSeq = (seg._localEditSeq || 0) + 1;
     saveDraftSoon(seg);
   }
   $("#statusNote").textContent = "草稿 · 有未保存修改";
+  $("#targetState").textContent = "草稿";
+  if (autosaveNote()) autosaveNote().textContent = "草稿保存中…";
+  return true;
+}
+
+function hitTagStats(hit) {
+  const tokens = hit && Array.isArray(hit.tgtTokens) ? hit.tgtTokens : [];
+  let tags = 0;
+  let newlines = 0;
+  for (const token of tokens) {
+    if (!token) continue;
+    if (token.t === "newline") { newlines += 1; continue; }
+    if (token.t !== "tag") continue;
+    const name = String(token.name || (token.attrs && token.attrs.name) || "");
+    const display = String(token.display || (token.attrs && token.attrs.displayText) || "");
+    if (isNewlineTag(name, display)) newlines += 1;
+    else tags += 1;
+  }
+  return { tags, newlines };
+}
+
+function hitTagBadge(hit) {
+  const stats = hitTagStats(hit);
+  if (!stats.tags && !stats.newlines) return "";
+  const bits = [];
+  if (stats.tags) bits.push(`Tag ×${stats.tags}`);
+  if (stats.newlines) bits.push(`换行 ×${stats.newlines}`);
+  return `<span class="hit-tag-badge" title="该命中带 Tag；插入时按当前原文映射">${bits.join(" · ")}</span>`;
+}
+
+function hitTokenLabel(token) {
+  const display = token.display;
+  return String((display && display.text) || (typeof display === "string" ? display : "")
+    || token.label || token.name || (token.attrs && token.attrs.name) || "tag");
+}
+
+function hitTargetPreview(hit) {
+  const tokens = hit && Array.isArray(hit.tgtTokens) ? hit.tgtTokens : [];
+  if (!tokens.length) return esc(hit && hit.tgt || "");
+  return tokens.map((token) => {
+    if (!token) return "";
+    if (token.t === "text") return esc(token.v || "");
+    if (token.t === "newline") return '<span class="tm-newline">↵</span>';
+    if (token.t === "tag") {
+      const label = hitTokenLabel(token);
+      const name = String(token.name || (token.attrs && token.attrs.name) || "");
+      const display = String(token.display || (token.attrs && token.attrs.displayText) || "");
+      return isNewlineTag(name, display)
+        ? '<span class="tm-newline">↵</span>'
+        : `<span class="tm-tag-preview" title="${esc(name || label)}">${esc(label)}</span>`;
+    }
+    return "";
+  }).join("");
+}
+
+function mapHitTokensToSource(seg, tokens) {
+  const pool = [];
+  for (const line of runsFor(seg, "src")) {
+    for (const run of line) {
+      if (run && run.t === "tag" && run.token) pool.push(run.token);
+    }
+  }
+  const bySig = new Map();
+  for (const tag of pool) {
+    const sig = tagSignature(tag);
+    if (!bySig.has(sig)) bySig.set(sig, []);
+    bySig.get(sig).push(tag);
+  }
+  const used = new Map();
+  const out = [];
+  let dropped = 0;
+  for (const token of tokens || []) {
+    if (!token) continue;
+    if (token.t === "text") {
+      if (token.v) out.push({ t: "text", v: String(token.v) });
+      continue;
+    }
+    if (token.t === "newline") { out.push({ t: "newline" }); continue; }
+    if (token.t !== "tag") continue;
+    const name = String(token.name || (token.attrs && token.attrs.name) || "");
+    const display = String(token.display || (token.attrs && token.attrs.displayText) || "");
+    if (isNewlineTag(name, display)) { out.push({ t: "newline" }); continue; }
+    const sig = tagSignature(token);
+    const candidates = bySig.get(sig) || [];
+    const index = used.get(sig) || 0;
+    const sourceTag = candidates[index];
+    if (!sourceTag) { dropped += 1; continue; }
+    used.set(sig, index + 1);
+    out.push({ t: "tag", label: hitTokenLabel(token), name, token: sourceTag });
+  }
+  return { tokens: out, dropped };
+}
+
+function insertHtmlAtTarget(html) {
+  let el = activeTargetText();
+  if (!el) return false;
+  const seg = segments[state.current];
+  const savedEl = targetElementForRange(savedTargetRange);
+  let range = null;
+  if (savedEl && savedEl.isConnected) {
+    el = savedEl;
+    range = savedTargetRange.cloneRange();
+  }
+  el.focus();
+  const sel = window.getSelection();
+  if (range && el.contains(range.commonAncestorContainer)) {
+    sel.removeAllRanges();
+    sel.addRange(range);
+    document.execCommand("insertHTML", false, html);
+    rememberTargetSelection();
+  } else if (sel && sel.rangeCount && el.contains(sel.anchorNode)) {
+    document.execCommand("insertHTML", false, html);
+    rememberTargetSelection();
+  } else {
+    range = document.createRange();
+    range.selectNodeContents(el);
+    range.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    document.execCommand("insertHTML", false, html);
+    rememberTargetSelection();
+  }
+  if (seg) {
+    seg.tgtRuns = tokensToRuns(buildTargetTokensFromDom());
+    seg.tgtLines = draftLinesFromDom();
+    seg.tgt = seg.tgtLines.join(" ");
+    seg._dirty = true;
+    seg._userEdited = true;
+    seg._localEditSeq = (seg._localEditSeq || 0) + 1;
+    saveDraftSoon(seg);
+  }
+  $("#statusNote").textContent = "草稿 · 有未保存修改";
+  $("#targetState").textContent = "草稿";
+  if (autosaveNote()) autosaveNote().textContent = "草稿保存中…";
+  return true;
+}
+
+function insertTokensAtTarget(tokens) {
+  const seg = segments[state.current];
+  if (!seg) return false;
+  const lines = tokensToRuns(tokens);
+  const hasNewline = lines.length > 1;
+  if (!hasNewline) {
+    const line = lines[0] || [];
+    const html = line.map((run) => run.t === "tag"
+      ? renderTagPill(run)
+      : esc(run.v || "")).join("");
+    return insertHtmlAtTarget(html);
+  }
+  // Multi-line TM (newline Tag) cannot be represented inside one target cell.
+  // Replace the target with the full mapped line structure; the normal save
+  // path will reuse the current source's newline tags.
+  seg.tgtRuns = lines;
+  seg.tgtLines = lines.map((line) => line.filter((run) => run.t === "text")
+    .map((run) => run.v).join(""));
+  seg.tgt = seg.tgtLines.join(" ");
+  seg._dirty = true;
+  seg._userEdited = true;
+  seg._localEditSeq = (seg._localEditSeq || 0) + 1;
+  pendingRowStatus.delete(String(seg.key));
+  saveDraftSoon(seg);
+  renderEditor(seg);
+  $("#statusNote").textContent = "草稿 · 已插入含换行 Tag 的 TM（覆盖整段）";
   $("#targetState").textContent = "草稿";
   if (autosaveNote()) autosaveNote().textContent = "草稿保存中…";
   return true;
@@ -1769,9 +2632,22 @@ function stripHitTagMarkers(text) {
 function insertHit(index) {
   const h = visibleHits()[index];
   if (!h) { toast("没有可插入的命中"); return; }
-  // TM decorated text uses [tag] placeholders. Inserting that literal into the
-  // target is wrong, and memoQ only carries tags that exist in the current
-  // source. Use the plain token text instead (tag-free insertion).
+  const seg = segments[state.current];
+  if (h.type === "TM" && seg && Array.isArray(h.tgtTokens) && h.tgtTokens.length) {
+    const stats = hitTagStats(h);
+    if (stats.tags || stats.newlines) {
+      const mapped = mapHitTokensToSource(seg, h.tgtTokens);
+      const keptTags = mapped.tokens.filter((t) => t.t === "tag" || t.t === "newline").length;
+      if (!keptTags || mapped.dropped) {
+        toast(`该 TM 含 ${stats.tags} 个 Tag（换行 ${stats.newlines} 个），当前原文没有全部对应，未插入（避免丢 Tag）`);
+        return;
+      }
+      if (!insertTokensAtTarget(mapped.tokens)) { toast("请先点进译文行"); return; }
+      toast(`已插入 TM（${stats.tags} 个 Tag${stats.newlines ? `，含 ${stats.newlines} 个换行` : ""}）`);
+      return;
+    }
+  }
+  // Plain TM/TB: keep the old text insertion path (no tags to map).
   const text = h.type === "TM"
     ? String(h.tgtPlain || stripHitTagMarkers(h.tgt || "")).trim()
     : String(h.tgt || "");
@@ -1951,7 +2827,11 @@ function rememberPaneSelections() {
     setPaneSelectionHighlight("target", capturePaneSelectionRange(".target-text"));
   }
 }
-document.addEventListener("selectionchange", rememberPaneSelections);
+document.addEventListener("selectionchange", () => {
+  const t0 = PERF_ON ? performance.now() : 0;
+  rememberPaneSelections();
+  if (PERF_ON) perfAdd("selectionPanes", performance.now() - t0);
+});
 
 function setTermStatus(text, error) {
   const el = document.querySelector("#termStatus");
@@ -2583,7 +3463,11 @@ function applyPreviewContext(rows) {
     previewRows[Number(row.rowNo)] = row;
     const seg = segments.find((item) => Number(item.no) === Number(row.rowNo));
     if (!seg) continue;
-    if (row.speaker) seg.speaker = String(row.speaker);
+    if (row.speaker) {
+      seg.speaker = String(row.speaker);
+      seg.speakerInherited = !!row.speakerInherited;
+      seg.speakerFrom = Number(row.speakerFrom) || 0;
+    }
     if (row.maxLen) seg.maxLen = Number(row.maxLen) || 0;
     if (Array.isArray(row.extras)) seg.previewExtras = row.extras;
   }
@@ -2659,42 +3543,66 @@ function localPersonalLookup(word) {
 }
 
 let dictTimer = null;
+let dictLookupSeq = 0;
+
+function dictSetView(term, reading, meaning, source) {
+  const section = document.querySelector("#dictSection");
+  if (!section) return;
+  const termEl = document.querySelector("#dictTerm");
+  const readingEl = document.querySelector("#dictReading");
+  const meaningEl = document.querySelector("#dictMeaning");
+  const sourceEl = document.querySelector("#dictSection .dict-source");
+  if (termEl) termEl.textContent = String(term || "");
+  if (readingEl) readingEl.textContent = String(reading || "");
+  if (meaningEl) meaningEl.textContent = String(meaning || "");
+  if (sourceEl) sourceEl.textContent = String(source || "本地词典");
+  section.hidden = false;
+}
 
 async function lookupSelectedWord(word) {
   const lookupText = String(word || "").trim();
+  if (!lookupText) return;
   if (lookupText) rememberAssetQuery(lookupText);
   const host = window.serapiHost;
   const section = document.querySelector("#dictSection");
   if (!host || !host.sidecar || !section) return;
-  const local = localPersonalLookup(word);
+  const seq = ++dictLookupSeq;
+  dictSetView(lookupText, "", "查询中…", "本地词典");
+  const local = localPersonalLookup(lookupText);
   if (local) {
-    document.querySelector("#dictTerm").textContent = local.word;
-    document.querySelector("#dictReading").textContent = "";
-    document.querySelector("#dictMeaning").textContent = local.entry;
-    document.querySelector("#dictSection .dict-source").textContent = local.name;
-    section.hidden = false;
+    if (seq !== dictLookupSeq) return;
+    dictSetView(local.word, "", local.entry, local.name);
     return;
   }
   try {
-    const reply = await host.sidecar.call("dictionary.query", { word });
+    const reply = await host.sidecar.call("dictionary.query", { word: lookupText });
+    if (seq !== dictLookupSeq) return;
     const result = reply && reply.ok ? reply.result : null;
-    if (!result || !result.ok || !Array.isArray(result.hits) || !result.hits.length) {
-      section.hidden = true;
+    if (!result || !result.ok) {
+      const reason = (result && (result.error || result.detail)) || (reply && reply.error) || "未知错误";
+      dictSetView(lookupText, "", "词典查询失败：" + String(reason).slice(0, 120), "本地词典");
       return;
     }
-    const hit = result.hits[0];
-    const entry = String((hit.entries && hit.entries[0]) || "").trim();
-    if (!entry) { section.hidden = true; return; }
+    const hits = Array.isArray(result.hits) ? result.hits : [];
+    const hit = hits.find((item) => item && Array.isArray(item.entries) && String(item.entries[0] || "").trim());
+    if (!hit) {
+      const candidates = Array.isArray(result.candidates) && result.candidates.length
+        ? "（候选：" + result.candidates.slice(0, 3).join("、") + "）" : "";
+      dictSetView(result.word || lookupText, "", "未找到「" + lookupText + "」" + candidates, "本地词典");
+      return;
+    }
+    const entry = String(hit.entries[0] || "").trim();
     const lines = entry.split("\n");
     const first = lines.shift() || "";
     let reading = "";
-    if (first.includes(word)) reading = first.replace(word, "").trim();
-    document.querySelector("#dictTerm").textContent = result.word || word;
-    document.querySelector("#dictReading").textContent = reading;
-    document.querySelector("#dictMeaning").textContent = lines.join(" · ").trim() || entry;
-    document.querySelector("#dictSection .dict-source").textContent = hit.name || "词典";
-    section.hidden = false;
-  } catch (_) {}
+    if (first.includes(lookupText)) reading = first.replace(lookupText, "").trim();
+    const more = hits.length > 1 ? " · 还有 " + (hits.length - 1) + " 个词库命中" : "";
+    dictSetView(result.word || lookupText, reading,
+      (lines.join(" · ").trim() || entry) + more, hit.name || "本地词典");
+  } catch (err) {
+    if (seq !== dictLookupSeq) return;
+    dictSetView(lookupText, "", "词典查询失败：" + String(err && err.message || err).slice(0, 120), "本地词典");
+  }
 }
 
 async function rejectCurrentSegment() {
@@ -2714,10 +3622,13 @@ async function rejectCurrentSegment() {
     }
     pendingRowStatus.set(String(seg.key), { status: "rejected", until: Date.now() + 8000 });
     seg.status = "rejected";
+    seg._dirty = false;
+    seg._userEdited = false;
     renderSegmentList();
     renderEditor(seg);
     $("#statusNote").textContent = `第 ${seg.no} 段 · 已拒绝`;
     toast("已拒绝当前段");
+    refreshNativeProgress(true).catch(() => {});
     // Nudge the native row so its badge/state is re-read after the server action.
     setTimeout(() => {
       try {
@@ -2738,6 +3649,8 @@ function copySourceToTarget() {
   seg.tgt = seg.tgtLines.join(" ");
   seg.tgtRuns = seg.tgtLines.map((line) => [{ t: "text", v: line }]);
   seg._dirty = true;
+  seg._userEdited = true;
+  seg._localEditSeq = (seg._localEditSeq || 0) + 1;
   pendingRowStatus.delete(String(seg.key));
   renderEditor(seg);
   const target = document.querySelector("#codePane .target-text");
@@ -2758,6 +3671,30 @@ async function saveCurrentSegment(confirm) {
   const tgtLines = targetEls.map((el) => String(el.textContent || ""));
   const tokens = buildTargetTokensFromDom();
   if (!tokens.length) tokens.push({ t: "text", v: "" });
+  const joined = tgtLines.join(" ");
+  const serverTgt = seg._serverTgt === undefined ? String(seg.tgt || "") : String(seg._serverTgt || "");
+  const settled = statusRank(seg.status) >= statusRank("confirmed");
+  const userEdited = !!seg._userEdited || !!seg._draftRestored;
+  const changed = userEdited || joined !== serverTgt;
+  // 目标文本的换行/空白表示可能与服务端规范化结果不同；已确认行只有真实
+  // 用户编辑才允许 PUT，否则一条无修改的 Ctrl+S 会把行写成 edited。
+  const shouldWrite = userEdited || (!settled && joined !== serverTgt);
+  if (!confirm && !userEdited && settled) {
+    pendingRowStatus.delete(String(seg.key));
+    $("#statusNote").textContent = `第 ${seg.no} 段 · 无修改，未写回`;
+    toast("无修改，未写回");
+    refreshVisibleStatuses().catch(() => {});
+    return;
+  }
+  // P0-05：没有真实编辑就不要发 PUT。memoQ 收到目标写入会把行记成 edited，
+  // 已确认段会被一条“无修改的 Ctrl+S”改成已编辑；也会让行缓存/左栏状态漂移。
+  if (!confirm && !changed) {
+    pendingRowStatus.delete(String(seg.key));
+    $("#statusNote").textContent = `第 ${seg.no} 段 · 无修改，未写回`;
+    toast("无修改，未写回");
+    refreshVisibleStatuses().catch(() => {});
+    return;
+  }
   try {
     const stateReply = await host.invokeEngineApi("editorState", []);
     const flags = (stateReply && stateReply.ok && stateReply.value) || {};
@@ -2776,10 +3713,16 @@ async function saveCurrentSegment(confirm) {
       toast((decision && (decision.reason || decision.error)) || "写入被策略阻止");
       return;
     }
-    const write = await host.invokeEngineApi("writeSegment", [tokens, seg.key]);
-    if (!write || !write.ok || !write.value || !write.value.ok) {
-      toast("写回失败：" + ((write && (write.value && write.value.err || write.error)) || "unknown"));
-      return;
+    if (shouldWrite) {
+      const write = await host.invokeEngineApi("writeSegment", [tokens, seg.key]);
+      if (!write || !write.ok || !write.value || !write.value.ok) {
+        toast("写回失败：" + ((write && (write.value && write.value.err || write.error)) || "unknown"));
+        return;
+      }
+    }
+    if (!confirm) {
+      // 等只读状态刷新先落地，避免旧缓存快照把刚写入的行短暂显示回旧状态。
+      engineRefreshQuietUntil = Math.max(engineRefreshQuietUntil, Date.now() + 900);
     }
     if (confirm) {
       const confirmed = await host.invokeEngineApi("confirmSegment", [seg.no]);
@@ -2793,18 +3736,21 @@ async function saveCurrentSegment(confirm) {
       pendingRowStatus.set(String(seg.key), { status: "confirmed", until: Date.now() + 12000 });
       engineRefreshQuietUntil = Date.now() + 2500;
     }
-    if (!confirm) {
-      pendingRowStatus.set(String(seg.key), { status: "edited", until: Date.now() + 2200 });
-      engineRefreshQuietUntil = Math.max(engineRefreshQuietUntil, Date.now() + 900);
-    }
     seg.tgtLines = tgtLines;
-    seg.tgt = tgtLines.join(" ");
+    seg.tgt = joined;
     seg.tgtRuns = tokensToRuns(tokens);
-    seg._serverTgt = tgtLines.join(" ");
+    seg._serverTgt = joined;
     seg._hasTags = tokens.some((token) => token && token.t === "tag");
-    seg.status = confirm ? "confirmed" : "edited";
+    // 保存不等于“已编辑”：状态以服务端 meta.status 为准。
+    // 确认先乐观 confirmed（pending 12s），等 row-action-result/只读刷新回填。
+    if (confirm) seg.status = "confirmed";
     seg._dirty = false;
+    seg._userEdited = false;
+    seg._localEditSeq = (seg._localEditSeq || 0) + 1;
+    seg._draftRestored = false;
     seg._detailLoaded = false;
+    if (confirm) statusDowngradeAllowed.delete(String(seg.key));
+    else if (shouldWrite) statusDowngradeAllowed.add(String(seg.key));
     clearDraft(seg);
     if (autosaveNote()) autosaveNote().textContent = "草稿已保存";
     renderSegmentList();
@@ -2813,11 +3759,27 @@ async function saveCurrentSegment(confirm) {
       ? `第 ${seg.no} 段 · 已保存并确认`
       : `第 ${seg.no} 段 · 已保存`;
     toast(confirm ? "已确认当前段" : "已保存当前段");
+    refreshNativeProgress(true).catch(() => {});
+    if (!confirm) {
+      pendingRowStatus.delete(String(seg.key));
+      // 旧版编辑器没有 rowStatuses：保留原来的“保存即 edited”语义；
+      // 新版由只读状态刷新回填，不能用本地乐观值。
+      if (!(await canUseFreshStatuses(host))) seg.status = "edited";
+      refreshVisibleStatuses().catch(() => {});
+      scheduleStatusSync(300);
+    } else {
+      // 确认回执/服务端状态可能晚到；用只读状态刷新收敛左栏。
+      setTimeout(() => { refreshVisibleStatuses().catch(() => {}); }, 800);
+      setTimeout(() => { refreshVisibleStatuses().catch(() => {}); }, 2200);
+    }
     if (confirm) {
       const confirmedNo = seg.no;
       setTimeout(() => {
         const current = segments[state.current];
         if (!current || Number(current.no) !== Number(confirmedNo)) return;
+        // If the translator already started typing (e.g. after a fast
+        // auto-advance or on the newly selected row), don't yank the editor.
+        if (current._userEdited) return;
         const start = segments.findIndex((item) => Number(item.no) === Number(confirmedNo));
         const next = segments.slice(start + 1).find((item) => !item.locked);
         if (next) {
@@ -3564,9 +4526,12 @@ document.querySelector("#concordanceClose")?.addEventListener("click", closeConc
   });
 }
 
+let dictSelectionBound = false;
 function initDictionarySelection() {
+  if (dictSelectionBound) return;
   if (!window.serapiHost || !window.serapiHost.sidecar) return;
-  document.addEventListener("selectionchange", () => {
+  dictSelectionBound = true;
+  const onDictionarySelection = () => {
     const selection = window.getSelection();
     if (!selection || selection.isCollapsed) return;
     const text = String(selection.toString() || "").trim();
@@ -3576,12 +4541,19 @@ function initDictionarySelection() {
     if (!el || !el.closest || !el.closest("#codePane")) return;
     clearTimeout(dictTimer);
     dictTimer = setTimeout(() => lookupSelectedWord(text), 220);
+  };
+  document.addEventListener("selectionchange", () => {
+    const t0 = PERF_ON ? performance.now() : 0;
+    onDictionarySelection();
+    if (PERF_ON) perfAdd("selectionDict", performance.now() - t0);
   });
   // Double-click inside a paired row is the deliberate lookup gesture.
   document.querySelector("#codePane").addEventListener("dblclick", () => {
     const selection = window.getSelection();
     const text = String(selection ? selection.toString() : "").trim();
-    if (text) lookupSelectedWord(text);
+    if (!text) return;
+    clearTimeout(dictTimer);
+    lookupSelectedWord(text);
   });
 }
 
@@ -3595,6 +4567,11 @@ let engineRefreshQuietUntil = 0;
 let lastRowsSignature = "";
 let currentDocumentUrl = "";
 const pendingRowStatus = new Map();
+// 已确认/已审校行默认不允许被旧快照或 metaOnly 缓存降级；只有本机真的发出
+// 一次写回后才放行，避免「确认后等一会又变编辑」和「Ctrl+S 无修改变编辑」。
+const statusDowngradeAllowed = new Set();
+const statusVerifyTimers = new Map();
+const statusVerifyInFlight = new Set();
 const STATUS_RANK = { untranslated: 0, draft: 0, edited: 1, rejected: 1, confirmed: 2, reviewer1: 3, reviewer2: 4 };
 function statusRank(status) { return STATUS_RANK[String(status || "")] ?? 0; }
 
@@ -3617,10 +4594,12 @@ function scheduleEngineRefresh(delay = 700) {
   engineRefreshTimer = setTimeout(refreshWorkspaceFromEngine, delay);
 }
 
-async function refreshWorkspaceFromEngine(force = false) {
+async function refreshWorkspaceFromEngineInner(force = false) {
   const host = window.serapiHost;
   if (!host || !host.invokeEngineApi || !host.sidecar || engineRefreshInFlight || jumpBusy) return false;
   if (Date.now() < engineRefreshQuietUntil) return false;
+  const activeEditing = segments[state.current];
+  if (!force && activeEditing && (activeEditing._userEdited || activeEditing._dirty)) return false;
   const epoch = workspaceEpoch;
   const activeKey = segments[state.current] ? segments[state.current].key : "";
   engineRefreshInFlight = true;
@@ -3629,7 +4608,14 @@ async function refreshWorkspaceFromEngine(force = false) {
     try { info = await host.info(); } catch (_) {}
     const docUrl = String((info && info.engineUrl) || "");
     const docChanged = !!docUrl && docUrl !== currentDocumentUrl;
-    if (docChanged) { jumpLockTarget = 0; jumpLockUntil = 0; }
+    if (docChanged) {
+      jumpLockTarget = 0;
+      jumpLockUntil = 0;
+      statusDowngradeAllowed.clear();
+      pendingRowStatus.clear();
+      for (const timer of statusVerifyTimers.values()) clearTimeout(timer);
+      statusVerifyTimers.clear();
+    }
     const listed = await host.invokeEngineApi("listRows", []);
     if (listed && listed.ok && listed.value && listed.value.ok
         && Array.isArray(listed.value.rows) && listed.value.rows.length) {
@@ -3646,6 +4632,8 @@ async function refreshWorkspaceFromEngine(force = false) {
       });
       if (normalized && normalized.ok && normalized.result) {
         if (epoch !== workspaceEpoch) return false;
+        const liveActive = segments[state.current];
+        if (!force && liveActive && (liveActive._userEdited || liveActive._dirty)) return false;
         // A periodic/status refresh must not replace the currently selected row
         // with a different window from the same document. That was the race that
         // pulled a successfully jumped row back to the previous active row.
@@ -3661,7 +4649,7 @@ async function refreshWorkspaceFromEngine(force = false) {
         for (const seg of segments) {
           const pending = pendingRowStatus.get(String(seg.key));
           if (!pending) continue;
-          if (statusRank(seg.status) < statusRank(pending.status)) {
+          if (Date.now() < pending.until && statusRank(seg.status) < statusRank(pending.status)) {
             // A list snapshot older than the last native action must not pull the
             // row status backwards (the "confirmed then draft" jitter).
             seg.status = pending.status;
@@ -3680,6 +4668,9 @@ async function refreshWorkspaceFromEngine(force = false) {
         renderHits();
         updateDataSource();
         lastRowsSignature = signature;
+        // 快照状态来自行缓存；立即用服务端只读状态校正一次，避免旧缓存把
+        // 已确认行批量降级成已编辑（左栏 6 行误报的直接来源）。
+        setTimeout(() => { refreshVisibleStatuses().catch(() => {}); }, 0);
         loadSegmentDetail(state.current);
         engineRefreshTries = 0;
         toast(`memoQ 文档已就绪：${segments.length} 段`);
@@ -3696,6 +4687,15 @@ async function refreshWorkspaceFromEngine(force = false) {
     engineRefreshTimer = setTimeout(refreshWorkspaceFromEngine, 3000);
   }
   return false;
+}
+
+async function refreshWorkspaceFromEngine(force = false) {
+  const __perfT0 = PERF_ON ? performance.now() : 0;
+  try {
+    return await refreshWorkspaceFromEngineInner(force);
+  } finally {
+    if (PERF_ON) perfAdd("workspaceRefresh", performance.now() - __perfT0, { force: !!force });
+  }
 }
 
 let engineDataPollTimer = null;
@@ -3727,62 +4727,346 @@ function resetHeaderPlaceholder() {
 
 let statusSyncTimer = null;
 let statusSyncInFlight = false;
+let statusRefreshSeq = 0;
 
 function scheduleStatusSync(delay) {
   clearTimeout(statusSyncTimer);
   statusSyncTimer = setTimeout(syncRowStatuses, delay || 1800);
 }
 
-let lastStatusSyncSignature = "";
-async function syncRowStatuses() {
-  const host = window.serapiHost;
-  if (!host || !host.invokeEngineApi || !host.sidecar || statusSyncInFlight) {
-    scheduleStatusSync(1200);
-    return;
+function segmentRowId(seg) {
+  const key = Number(seg && seg.key);
+  if (Number.isFinite(key) && key >= 0) return key;
+  const no = Number(seg && seg.no);
+  return Number.isFinite(no) && no > 0 ? no - 1 : null;
+}
+
+// 左栏状态必须以服务端 meta.status 为准。listRows 返回的是 Engine 行缓存，
+// 写入回包/旧窗口都可能让它比服务器旧；缓存快照一应用就会把已确认行批量
+// 降级成“已编辑”。这里只做一次 metaOnly 只读刷新，不碰正文和缓存窗。
+let freshStatusAvailable = null;
+async function canUseFreshStatuses(host) {
+  if (freshStatusAvailable !== null) return freshStatusAvailable;
+  try {
+    const caps = await host.invokeEngineApi("capabilities", []);
+    freshStatusAvailable = !!(caps && caps.ok && caps.value && caps.value.ok
+      && caps.value.features && caps.value.features.rowStatuses);
+  } catch (_) {
+    freshStatusAvailable = false;
   }
-  if (workspaceSource !== "engine-listRows") { scheduleStatusSync(1200); return; }
-  if (segLoadMoreInFlight || jumpBusy) { scheduleStatusSync(1600); return; }
-  statusSyncInFlight = true;
+  return freshStatusAvailable;
+}
+
+// 旧版编辑器没有 rowStatuses：保留原来的 listRows 状态同步。
+async function legacySyncRowStatuses(host) {
   try {
     const listed = await host.invokeEngineApi("listRows", []);
-    if (listed && listed.ok && listed.value && listed.value.ok && Array.isArray(listed.value.rows)) {
-      const signature = rowsSignature(listed.value.rows);
-      if (signature === lastStatusSyncSignature) {
-        statusSyncInFlight = false;
-        scheduleStatusSync(Math.max(1200, segments.length > 500 ? 3200 : 1400));
-        return;
+    if (!listed || !listed.ok || !listed.value || !listed.value.ok
+        || !Array.isArray(listed.value.rows)) return false;
+    const byNo = new Map();
+    for (const row of listed.value.rows) byNo.set(Number(row.rowNo), row.status);
+    let changed = false;
+    for (const seg of segments) {
+      const status = byNo.get(Number(seg.no));
+      if (!status || status === seg.status) continue;
+      const key = String(seg.key);
+      if (!statusDowngradeAllowed.has(key)
+          && statusRank(seg.status) >= statusRank("confirmed")
+          && statusRank(status) < statusRank(seg.status)) {
+        scheduleStatusVerification(seg);
+        continue;
       }
-      lastStatusSyncSignature = signature;
-      const normalized = await host.sidecar.call("workspace.normalize", {
-        rows: listed.value.rows,
-        project: { name: "memoQ", file: "", languages: "", progress: null },
-      });
-      const next = normalized && normalized.ok && normalized.result ? normalized.result.segments : null;
-      if (Array.isArray(next)) {
-        for (const incoming of next) {
-          const seg = segments.find((x) => String(x.key) === String(incoming.key) || Number(x.no) === Number(incoming.no));
-          if (!seg || !incoming.status || incoming.status === seg.status) continue;
-          const pending = pendingRowStatus.get(String(seg.key));
-          if (pending && Date.now() < pending.until && statusRank(incoming.status) < statusRank(pending.status)) continue;
-          seg.status = incoming.status;
-          pendingRowStatus.set(String(seg.key), { status: incoming.status, until: Date.now() + 5000 });
-          const row = document.querySelector(`#segList .seg[data-no="${seg.no}"]`);
-          if (row) {
-            row.dataset.status = seg.status;
-            const badge = row.querySelector(".badge");
-            if (badge) { badge.className = "badge " + (statusClass[seg.status] || ""); badge.textContent = statusLabels[seg.status] || seg.status; }
-          }
-        }
-        const current = segments[state.current];
-        if (current) {
-          $("#targetState").textContent = statusLabels[current.status] || current.status;
-          $("#statusNote").textContent = `第 ${current.no} 段 · ${statusLabels[current.status] || current.status}`;
+      const pending = pendingRowStatus.get(key);
+      if (pending && Date.now() < pending.until && statusRank(status) < statusRank(pending.status)) continue;
+      seg.status = status;
+      changed = true;
+    }
+    if (changed) {
+      renderSegmentList();
+      const current = segments[state.current];
+      if (current) {
+        $("#targetState").textContent = statusLabels[current.status] || current.status;
+        $("#statusNote").textContent = `第 ${current.no} 段 · ${statusLabels[current.status] || current.status}`;
+      }
+    }
+    return changed;
+  } catch (_) {
+    return false;
+  }
+}
+
+function applyVerifiedStatus(seg, status) {
+  if (!seg || !status || seg.status === status) return false;
+  seg.status = status;
+  renderSegmentList();
+  const current = segments[state.current];
+  if (current && String(current.key) === String(seg.key)) {
+    $("#targetState").textContent = statusLabels[current.status] || current.status;
+    $("#statusNote").textContent = `第 ${current.no} 段 · ${statusLabels[current.status] || current.status}`;
+  }
+  return true;
+}
+
+// A stale metaOnly/listRows read must not downgrade a just-confirmed row. If
+// two independent native reads agree on a lower status, the local optimistic
+// value is wrong and must be corrected (e.g. a confirm that never reached the
+// server). If they disagree, keep the higher local status.
+async function verifyStatusWithTwoSources(key, expectedStatus) {
+  if (statusVerifyInFlight.has(key)) return;
+  statusVerifyInFlight.add(key);
+  try {
+    const seg = segments.find((item) => String(item.key) === String(key));
+    if (!seg || seg.status !== expectedStatus) return;
+    const pending = pendingRowStatus.get(key);
+    if (pending && Date.now() < pending.until) return;
+    const id = segmentRowId(seg);
+    if (id === null) return;
+    const host = window.serapiHost;
+    if (!host || !host.invokeEngineApi) return;
+    const readSources = async () => {
+      const [metaReply, listReply] = await Promise.all([
+        host.invokeEngineApi("rowStatuses", [id]),
+        host.invokeEngineApi("listRows", []),
+      ]);
+      const metaRows = metaReply && metaReply.ok && metaReply.value && metaReply.value.rows;
+      const metaStatus = Array.isArray(metaRows) && metaRows[0] ? metaRows[0].status : "";
+      const listed = listReply && listReply.ok && listReply.value && listReply.value.rows;
+      const listRow = Array.isArray(listed)
+        ? listed.find((row) => Number(row.rowNo) === Number(current.no)) : null;
+      const listStatus = listRow && listRow.status ? listRow.status : "";
+      return { metaStatus, listStatus };
+    };
+    let { metaStatus, listStatus } = await readSources();
+    let current = segments.find((item) => String(item.key) === String(key));
+    if (!current || current.status !== expectedStatus) return;
+    const lower = (status) => !!status && statusRank(status) < statusRank(current.status);
+    const accepted = () => {
+      const metaLower = lower(metaStatus);
+      const listLower = lower(listStatus);
+      return (metaLower && listLower)
+        || (!metaStatus && listLower)
+        || (metaLower && !listStatus);
+    };
+    // A conflict or a missing metaOnly row is not enough to decide. Refresh the
+    // single Engine row cache (read-only) and ask again; this is also the path
+    // that catches an edit made directly in memoQ before the next bulk poll.
+    let forcedRefresh = false;
+    if (!accepted() && (lower(metaStatus) || lower(listStatus) || !metaStatus || !listStatus)) {
+      await host.invokeEngineApi("refreshRowCacheByRow", [current.no]).catch(() => {});
+      await new Promise((resolve) => setTimeout(resolve, 320));
+      const reread = await readSources();
+      metaStatus = reread.metaStatus;
+      listStatus = reread.listStatus;
+      current = segments.find((item) => String(item.key) === String(key));
+      if (!current || current.status !== expectedStatus) return;
+      forcedRefresh = true;
+    }
+    if (forcedRefresh) {
+      // After a forced single-row read, the Engine row cache is the tie-breaker:
+      // it is what memoQ's own grid shows. metaOnly may still be stale.
+      if (listStatus && statusRank(listStatus) < statusRank(current.status)) {
+        applyVerifiedStatus(current, listStatus);
+      } else if (!listStatus && metaStatus && statusRank(metaStatus) < statusRank(current.status)) {
+        applyVerifiedStatus(current, metaStatus);
+      }
+    } else if (accepted()) {
+      applyVerifiedStatus(current, metaStatus || listStatus);
+    }
+  } catch (_) {
+  } finally {
+    statusVerifyInFlight.delete(key);
+  }
+}
+
+function scheduleStatusVerification(seg) {
+  if (!seg || !seg.key) return;
+  const key = String(seg.key);
+  if (statusVerifyTimers.has(key)) return;
+  const expectedStatus = seg.status;
+  const timer = setTimeout(() => {
+    statusVerifyTimers.delete(key);
+    verifyStatusWithTwoSources(key, expectedStatus).catch(() => {});
+  }, 2400);
+  statusVerifyTimers.set(key, timer);
+}
+
+const pendingStatusEventIds = new Set();
+let statusEventTimer = null;
+let statusEventInFlight = false;
+
+function applyEventStatus(seg, status) {
+  if (!seg || !status || seg.status === status) return false;
+  const key = String(seg.key);
+  const pending = pendingRowStatus.get(key);
+  if (pending && Date.now() < pending.until && statusRank(status) < statusRank(pending.status)) return false;
+  if (pending) pendingRowStatus.delete(key);
+  seg.status = status;
+  return true;
+}
+
+// Engine 的状态单元格变化会带 rowIds；只刷新这几行，不重新拉全文档。
+// 这是“实时同步”的主路径；metaOnly 批量刷新只做兜底。
+function scheduleStatusForRowIds(rowIds) {
+  const list = Array.isArray(rowIds) ? rowIds : [];
+  for (const id of list) {
+    if (id !== null && id !== undefined && String(id) !== "") pendingStatusEventIds.add(String(id));
+  }
+  if (!pendingStatusEventIds.size) return;
+  clearTimeout(statusEventTimer);
+  statusEventTimer = setTimeout(() => {
+    const ids = Array.from(pendingStatusEventIds);
+    pendingStatusEventIds.clear();
+    refreshStatusesForRowIds(ids).catch(() => {});
+  }, 120);
+}
+
+async function refreshStatusesForRowIds(rowIds) {
+  const host = window.serapiHost;
+  if (!host || !host.invokeEngineApi || !segments.length) return false;
+  if (statusEventInFlight) return false;
+  const wanted = new Set((rowIds || []).map((id) => String(id)));
+  const targets = segments.filter((seg) => wanted.has(String(segmentRowId(seg))));
+  if (!targets.length) return false;
+  statusEventInFlight = true;
+  try {
+    const [metaReply, listReply] = await Promise.all([
+      host.invokeEngineApi("rowStatuses", Array.from(wanted)),
+      host.invokeEngineApi("listRows", []),
+    ]);
+    const value = metaReply && metaReply.ok ? metaReply.value : null;
+    const fresh = new Map();
+    if (value && value.ok && Array.isArray(value.rows)) {
+      for (const row of value.rows) fresh.set(String(row.rowId), row.status);
+    }
+    const listed = listReply && listReply.ok && listReply.value && listReply.value.rows;
+    const byNo = new Map(Array.isArray(listed)
+      ? listed.map((row) => [Number(row.rowNo), row.status]) : []);
+    let changed = false;
+    const unresolved = [];
+    for (const seg of targets) {
+      const metaStatus = fresh.get(String(segmentRowId(seg))) || "";
+      const listStatus = byNo.get(Number(seg.no)) || "";
+      if (metaStatus && listStatus && metaStatus !== listStatus) {
+        // An Engine status-cell event is the strongest signal; when the two
+        // native reads disagree, refresh this single row and decide below.
+        unresolved.push(seg);
+        continue;
+      }
+      const status = listStatus || metaStatus;
+      if (status) {
+        if (applyEventStatus(seg, status)) changed = true;
+      } else {
+        unresolved.push(seg);
+      }
+    }
+    // metaOnly 偶尔省略行或与 Engine 快照冲突；强制刷新这几行的完整缓存再读。
+    if (unresolved.length) {
+      for (const seg of unresolved) {
+        await host.invokeEngineApi("refreshRowCacheByRow", [seg.no]).catch(() => {});
+      }
+      await new Promise((resolve) => setTimeout(resolve, 280));
+      const after = await host.invokeEngineApi("listRows", []);
+      const rows = after && after.ok && after.value && after.value.rows;
+      if (Array.isArray(rows)) {
+        const resolved = new Map(rows.map((row) => [Number(row.rowNo), row.status]));
+        for (const seg of unresolved) {
+          const status = resolved.get(Number(seg.no));
+          if (status && applyEventStatus(seg, status)) changed = true;
         }
       }
     }
-  } catch (_) {}
-  statusSyncInFlight = false;
-  const delay = segments.length > 1200 ? 5000 : segments.length > 400 ? 3000 : 1200;
+    if (changed) {
+      renderSegmentList();
+      const current = segments[state.current];
+      if (current) {
+        $("#targetState").textContent = statusLabels[current.status] || current.status;
+        $("#statusNote").textContent = `第 ${current.no} 段 · ${statusLabels[current.status] || current.status}`;
+      }
+    }
+    return changed;
+  } catch (_) {
+    return false;
+  } finally {
+    statusEventInFlight = false;
+  }
+}
+
+async function refreshVisibleStatuses() {
+  const host = window.serapiHost;
+  if (!host || !host.invokeEngineApi || !host.sidecar) return false;
+  if (workspaceSource !== "engine-listRows" || !segments.length) return false;
+  if (statusSyncInFlight || segLoadMoreInFlight || jumpBusy) return false;
+  if (!(await canUseFreshStatuses(host))) return legacySyncRowStatuses(host);
+  const ids = segments.map(segmentRowId).filter((id) => id !== null);
+  if (!ids.length) return false;
+  const __perfT0 = PERF_ON ? performance.now() : 0;
+  statusSyncInFlight = true;
+  const seq = ++statusRefreshSeq;
+  try {
+    const reply = await host.invokeEngineApi("rowStatuses", [ids]);
+    if (seq !== statusRefreshSeq) return false;
+    const value = reply && reply.ok ? reply.value : null;
+    if (!value || !value.ok || !Array.isArray(value.rows)) return false;
+    const fresh = new Map();
+    for (const row of value.rows) fresh.set(String(row.rowId), row.status);
+    let changed = false;
+    let missingSettled = 0;
+    for (const seg of segments) {
+      const status = fresh.get(String(segmentRowId(seg)));
+      if (!status) {
+        // metaOnly can omit a row entirely. For settled rows, verify through
+        // the row cache instead of silently keeping a stale local status.
+        if (missingSettled < 8 && statusRank(seg.status) >= statusRank("confirmed")) {
+          scheduleStatusVerification(seg);
+          missingSettled += 1;
+        }
+        continue;
+      }
+      const key = String(seg.key);
+      const allowDowngrade = statusDowngradeAllowed.has(key);
+      // metaOnly 也可能比服务端状态旧；没有本机写回时，不能把已确认/已审校
+      // 行降级成已编辑（E71 长文档实测的直接症状）。
+      if (!allowDowngrade && statusRank(seg.status) >= statusRank("confirmed")
+          && statusRank(status) < statusRank(seg.status)) {
+        scheduleStatusVerification(seg);
+        continue;
+      }
+      const pending = pendingRowStatus.get(key);
+      // 确认/拒绝的请求还在途时，允许短暂保留乐观状态；过期后以服务端为准。
+      if (pending && Date.now() < pending.until && statusRank(status) < statusRank(pending.status)) continue;
+      if (pending) pendingRowStatus.delete(key);
+      if (seg.status !== status) {
+        seg.status = status;
+        changed = true;
+        if (allowDowngrade && statusRank(status) < statusRank("confirmed")) statusDowngradeAllowed.delete(key);
+      }
+    }
+    if (changed) {
+      renderSegmentList();
+      const current = segments[state.current];
+      if (current) {
+        $("#targetState").textContent = statusLabels[current.status] || current.status;
+        $("#statusNote").textContent = `第 ${current.no} 段 · ${statusLabels[current.status] || current.status}`;
+      }
+    }
+    return changed;
+  } catch (_) {
+    return false;
+  } finally {
+    statusSyncInFlight = false;
+    if (PERF_ON) perfAdd("rowStatuses", performance.now() - __perfT0, { rows: ids.length });
+  }
+}
+
+async function syncRowStatuses() {
+  const host = window.serapiHost;
+  if (!host || !host.invokeEngineApi || !host.sidecar) { scheduleStatusSync(2500); return; }
+  if (workspaceSource !== "engine-listRows") { scheduleStatusSync(2500); return; }
+  if (segLoadMoreInFlight || jumpBusy) { scheduleStatusSync(2500); return; }
+  await refreshVisibleStatuses();
+  // Bulk reconciliation only. Real edits arrive through rows-updated rowIds and
+  // refresh 1–2 rows immediately; polling all 628 rows every 3s was unnecessary.
+  const delay = segments.length > 1200 ? 18000 : segments.length > 400 ? 12000 : 8000;
   scheduleStatusSync(delay);
 }
 
@@ -3838,7 +5122,12 @@ function initEngineEvents() {
       return;
     }
     if (event.type === "bridge-ready" || event.type === "rows-updated" || event.type === "row-changed") {
+      if (event.type === "bridge-ready") freshStatusAvailable = null;
       if (event.type === "bridge-ready" || event.type === "rows-updated") { refreshPageMeta(); refreshTagProfile(false); }
+      if (event.type === "rows-updated" && event.data && Array.isArray(event.data.rowIds)
+          && event.data.rowIds.length) {
+        scheduleStatusForRowIds(event.data.rowIds);
+      }
       scheduleStatusSync(250);
       if (event.type === "rows-updated") scheduleLoadedStatusRefresh(300);
       scheduleDetailSync(750);
@@ -3875,19 +5164,22 @@ function initEngineEvents() {
             : /confirm/.test(raw) ? "confirmed" : "edited");
         seg.status = mapped;
         seg._hasUnsaved = false;
-        pendingRowStatus.set(String(seg.key), { status: mapped, until: Number.MAX_SAFE_INTEGER });
+        // 只保护很短一段时间，让随后到达的只读状态刷新收敛；不再永久钉住，
+        // 否则服务端真的回退时左栏会一直显示“已确认”。
+        pendingRowStatus.set(String(seg.key), { status: mapped, until: Date.now() + 5000 });
         clearDraft(seg);
         renderSegmentList();
         if (segments[state.current] === seg) renderEditor(seg);
         $("#statusNote").textContent = `第 ${seg.no} 段 · ${statusLabels[mapped] || mapped}`;
         toast(`第 ${seg.no} 段 · ${statusLabels[mapped] || mapped}`);
+        setTimeout(() => { refreshVisibleStatuses().catch(() => {}); }, 500);
       } else {
         pendingRowStatus.delete(String(seg.key));
-        seg.status = "edited";
         renderSegmentList();
         if (segments[state.current] === seg) renderEditor(seg);
         $("#statusNote").textContent = `第 ${seg.no} 段 · 确认未生效`;
         toast("确认未生效：" + String(d.err || "服务端未返回确认状态").slice(0, 100));
+        refreshVisibleStatuses().catch(() => {});
       }
       return;
     }
@@ -3912,6 +5204,7 @@ async function loadSegmentDetail(index) {
     return;
   }
   seg._detailLoaded = true;
+  const editSeqAtRead = Number(seg._localEditSeq) || 0;
   if (workspaceSource === "engine-listRows") {
     qaIssues = [];
     hits = [];
@@ -3950,10 +5243,27 @@ async function loadSegmentDetail(index) {
     if (!detail) { seg._detailLoaded = false; return; }
     const safeDetail = Object.assign({}, detail);
     delete safeDetail.no; delete safeDetail.key; delete safeDetail.rowId;
-    Object.assign(seg, safeDetail);
-    seg._serverTgt = String(seg.tgt || "");
-    const restoredDraft = restoreDraft(seg);
-    seg._hasTags = Array.isArray(raw.value.tokens) && raw.value.tokens.some((t) => t && t.t === "tag");
+    const localEditing = !!seg._userEdited
+      || (Number(seg._localEditSeq) || 0) !== editSeqAtRead;
+    let restoredDraft = false;
+    if (localEditing) {
+      // The request may have been issued before the translator started typing.
+      // Merge metadata/status only; never replace the live target model or DOM.
+      const metadata = Object.assign({}, safeDetail);
+      delete metadata.tgt;
+      delete metadata.tgtLines;
+      delete metadata.tgtRuns;
+      delete metadata.tgtTags;
+      Object.assign(seg, metadata);
+      seg._hasTags = Array.isArray(seg.tgtRuns)
+        && seg.tgtRuns.some((line) => Array.isArray(line)
+          && line.some((run) => run && run.t === "tag"));
+    } else {
+      Object.assign(seg, safeDetail);
+      seg._serverTgt = String(seg.tgt || "");
+      restoredDraft = restoreDraft(seg);
+      seg._hasTags = Array.isArray(raw.value.tokens) && raw.value.tokens.some((t) => t && t.t === "tag");
+    }
     if (segments[state.current] !== seg) return;
     // Start the slow TM/TB request alongside segmentInfo/QA instead of after
     // all detail work finishes. The hits pane owns its own loading state.
@@ -3967,7 +5277,7 @@ async function loadSegmentDetail(index) {
         if (info.value.speaker) seg.speaker = String(info.value.speaker);
       }
     } catch (_) {}
-    if (host.lintEngine) {
+    if (!localEditing && host.lintEngine) {
       const config = await ensureQaConfig();
       const projectQa = tagProfileSettings || {};
       const lint = await host.lintEngine({
@@ -4000,12 +5310,20 @@ async function loadSegmentDetail(index) {
     }
     renderSegmentList();
     renderQA();
-    renderEditor(seg);
+    if (!localEditing) {
+      renderEditor(seg);
+    } else {
+      // Keep the caret/content exactly where the translator left it.
+      $("#targetState").textContent = statusLabels[seg.status] || seg.status;
+      applyLimitSnapshot(seg, computeLimitSnapshot(seg));
+    }
     if (restoredDraft) toast("已恢复本地草稿");
     else if (seg._draftConflict) toast("本地草稿与服务器版本不一致，未自动覆盖");
     loadHitsForSegment(seg, index);
     loadContextForSegment(seg, index);
-    $("#statusNote").textContent = `第 ${seg.no} 段 · 已载入译文`;
+    $("#statusNote").textContent = localEditing
+      ? `第 ${seg.no} 段 · 本地编辑已保留`
+      : `第 ${seg.no} 段 · 已载入译文`;
   } catch (_) {
     seg._detailLoaded = false;
   }
@@ -4329,6 +5647,7 @@ $$("[data-action]").forEach((el) => el.addEventListener("click", async () => {
   } else if (action === "账号" && window.serapiHost) {
     const welcome = document.querySelector("#welcome");
     if (welcome) welcome.hidden = false;
+    if (typeof welcomeRefreshHistory === "function") welcomeRefreshHistory().catch(() => {});
   } else if (action === "设置" || action === "主题与背景" || action === "编辑器字号" || action === "Tag 显示长短") {
     openSettings(el.dataset.setting || "");
   } else if (action === "Tag 规则") {
@@ -4383,6 +5702,7 @@ function updateSplitHandle() {
   const source = first.querySelector(".source-text");
   if (!source) return;
   handle.style.left = (source.getBoundingClientRect().right - bodyRect.left + 8) + "px";
+  schedulePunctuationView();
 }
 function initSplitter() {
   const handle = document.querySelector("#colResizer");
@@ -4684,6 +6004,8 @@ function mergeTargetLineIntoPrevious(target) {
   seg.tgtLines = textLines;
   seg.tgt = textLines.join(" ");
   seg._dirty = true;
+  seg._userEdited = true;
+  seg._localEditSeq = (seg._localEditSeq || 0) + 1;
   state.currentLine = rowIndex - 1;
   renderEditor(seg);
   renderSegmentList();
@@ -5083,7 +6405,8 @@ function updateWordLimitPreview() {
   if (limits.maxLines) bits.push(`≤ ${limits.maxLines} 行`);
   if (limits.compareSourceLines) bits.push("逐行对比原文");
   if (limits.compareSourceMaxLine) bits.push("不超过原文最长行");
-  el.textContent = bits.length ? bits.join(" · ") + "；超限行在编辑框内标暖色。" : "当前项目未设置字数限制；在编辑框内超限行会显示暖色提示。";
+  el.textContent = (bits.length ? bits.join(" · ") + "。" : "当前项目未设置字数限制。")
+    + "计数：全角 1 / 半角 0.5，Tag 不计（与 PyQt6 一致）；超限只警告，不拦截保存。";
 }
 
 function fillSettingsWordLimits(settings) {
@@ -5098,6 +6421,7 @@ function fillSettingsWordLimits(settings) {
     btn.classList.toggle("active", btn.dataset.compareMode === compareMode);
   });
   fillProjectQaForm(data);
+  fillLimitForm(data);
   updateWordLimitPreview();
 }
 
@@ -5113,6 +6437,95 @@ async function saveSettingsWordLimits() {
   updateWordLimitPreview();
   const seg = segments[state.current];
   if (seg) { seg._detailLoaded = false; await loadSegmentDetail(state.current); }
+}
+
+function fillLimitForm(data) {
+  const source = data || {};
+  const set = (id, value) => { const el = document.querySelector(id); if (el) el.value = value || ""; };
+  set("#limitLineInput", source.lineLimit);
+  set("#limitRowInput", source.rowLimit);
+  set("#limitMaxLines", source.maxLines);
+  const mode = source.compareSourceMaxLine ? "maxline" : (source.compareSourceLines ? "lines" : "off");
+  document.querySelectorAll("#limitCompareMode button").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.compareMode === mode);
+  });
+}
+
+function readLimitForm() {
+  const num = (id) => limitNumber((document.querySelector(id) || {}).value);
+  return {
+    lineLimit: num("#limitLineInput"),
+    rowLimit: num("#limitRowInput"),
+    maxLines: num("#limitMaxLines"),
+    compareSourceLines: (document.querySelector("#limitCompareMode .active") || {}).dataset?.compareMode === "lines",
+    compareSourceMaxLine: (document.querySelector("#limitCompareMode .active") || {}).dataset?.compareMode === "maxline",
+    weighted: true,
+  };
+}
+
+function openLimitPopover() {
+  const pop = document.querySelector("#limitPopover");
+  if (!pop) return;
+  const settings = (typeof currentProjectProfile === "function")
+    ? (currentProjectProfile().settings || tagProfileSettings || {})
+    : (tagProfileSettings || {});
+  fillLimitForm(settings);
+  pop.hidden = false;
+}
+
+function closeLimitPopover() {
+  const pop = document.querySelector("#limitPopover");
+  if (pop) pop.hidden = true;
+}
+
+async function applyLimitForm() {
+  const next = readLimitForm();
+  const set = (id, value) => { const el = document.querySelector(id); if (el) el.value = value || ""; };
+  set("#settingsLineLimit", next.lineLimit);
+  set("#settingsRowLimit", next.rowLimit);
+  set("#settingsMaxLines", next.maxLines);
+  const mode = next.compareSourceMaxLine ? "maxline" : (next.compareSourceLines ? "lines" : "off");
+  document.querySelectorAll("#settingsCompareMode button").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.compareMode === mode);
+  });
+  closeLimitPopover();
+  await saveSettingsWordLimits();
+  fillLimitForm(next);
+}
+
+function bindLimitPopover() {
+  const chip = document.querySelector("#limitChip");
+  const pop = document.querySelector("#limitPopover");
+  if (!chip || !pop) return;
+  chip.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (pop.hidden) openLimitPopover();
+    else closeLimitPopover();
+  });
+  document.querySelector("#limitClose")?.addEventListener("click", closeLimitPopover);
+  document.querySelector("#limitCancel")?.addEventListener("click", closeLimitPopover);
+  document.querySelector("#limitApply")?.addEventListener("click", () => { applyLimitForm().catch(() => {}); });
+  document.querySelectorAll("#limitCompareMode button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#limitCompareMode button").forEach((item) => item.classList.toggle("active", item === btn));
+    });
+  });
+  document.querySelectorAll("[data-limit-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const preset = btn.dataset.limitPreset;
+      if (preset === "game") fillLimitForm({ lineLimit: 30, rowLimit: 120, maxLines: 4 });
+      else if (preset === "novel") fillLimitForm({ lineLimit: 40, rowLimit: 200, maxLines: 6 });
+      else fillLimitForm({});
+    });
+  });
+  document.addEventListener("click", (event) => {
+    if (pop.hidden) return;
+    if (pop.contains(event.target) || chip.contains(event.target)) return;
+    closeLimitPopover();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !pop.hidden) closeLimitPopover();
+  });
 }
 
 function bindSettingsWordLimits() {
@@ -5171,7 +6584,11 @@ function renderSettingsState() {
 async function saveUiConfig(patch) {
   applyUiConfig({ ...uiConfig, ...patch });
   const host = window.serapiHost;
-  if (!host || !host.sidecar) return;
+  if (!host) return;
+  if (!host.sidecar) {
+    if (host.applyWindowChrome) host.applyWindowChrome().catch(() => {});
+    return;
+  }
   try {
     const reply = await host.sidecar.call("config.update", patch);
     if (reply && reply.ok && reply.result && reply.result.ok) {
@@ -5180,6 +6597,11 @@ async function saveUiConfig(patch) {
       const fallback = await host.updateUiConfig(patch);
       if (fallback && fallback.ok && fallback.config) applyUiConfig(fallback.config);
     }
+  } catch (_) {}
+  // The sidecar writes app.json, but only the main process can repaint the
+  // Windows caption. Without this call a theme switch left the old symbol color.
+  try {
+    if (host.applyWindowChrome) await host.applyWindowChrome();
   } catch (_) {}
 }
 
@@ -5191,6 +6613,8 @@ function initSettings() {
     btn.addEventListener("click", () => showSettingsSection(btn.dataset.settingsSection));
   });
   bindSettingsWordLimits();
+  bindLimitPopover();
+  initPunctuationUI();
   document.querySelectorAll("#hitOrder button").forEach((btn) => {
     btn.addEventListener("click", () => saveUiConfig({ hit_order: btn.dataset.hitOrder }));
   });
@@ -5340,20 +6764,81 @@ async function initWelcome(forceShow) {
   const force = query.has("welcome") || location.hash === "#welcome";
   const shouldShow = !query.has("workspace") && (forceShow || force || !config || !config.memoq_url);
   const input = document.querySelector("#serverInput");
+  const nameInput = document.querySelector("#serverName");
+  const remember = document.querySelector("#serverRemember");
   const history = document.querySelector("#serverHistory");
+  let nameFromHistory = false;
+  let selectedHistoryUrl = "";
   if (config && config.memoq_url) input.value = config.memoq_url;
-  if (config && Array.isArray(config.server_history)) {
-    const names = config.server_names || {};
-    history.innerHTML = config.server_history.filter(Boolean).slice(0, 4).map((url) => {
-      const name = names[url] || "";
-      let label = name || url;
-      try { label = name || new URL(url).host; } catch (_) {}
-      return `<button class="quick-server" data-url="${esc(url)}" title="${esc(url)}">${esc(label)}</button>`;
-    }).join("");
-    history.querySelectorAll(".quick-server").forEach((btn) => {
-      btn.addEventListener("click", () => { input.value = btn.dataset.url; input.focus(); });
-    });
+  if (config && config.memoq_url && nameInput) {
+    nameInput.value = String((config.server_names || {})[config.memoq_url] || "");
   }
+  const serverLabel = (url, names) => {
+    const name = String((names || {})[url] || "").trim();
+    let host = url;
+    try { host = new URL(url).host || url; } catch (_) {}
+    return name ? `（${name}）${host}` : host;
+  };
+  const renderHistory = (cfg) => {
+    if (!history) return;
+    const names = (cfg && cfg.server_names) || {};
+    const items = ((cfg && cfg.server_history) || []).filter(Boolean).slice(0, 4);
+    history.innerHTML = items.map((url) => `
+      <span class="quick-server" title="${esc(url)}">
+        <button type="button" class="quick-server-fill" data-url="${esc(url)}">${esc(serverLabel(url, names))}</button>
+        <button type="button" class="quick-server-remove" data-url="${esc(url)}" title="从常用服务器中移除">×</button>
+      </span>`).join("");
+    history.querySelectorAll(".quick-server-fill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        input.value = btn.dataset.url;
+        selectedHistoryUrl = btn.dataset.url;
+        nameFromHistory = true;
+        if (nameInput) nameInput.value = String(names[btn.dataset.url] || "");
+        if (remember) remember.checked = true;
+        input.focus();
+      });
+    });
+    history.querySelectorAll(".quick-server-remove").forEach((btn) => {
+      btn.addEventListener("click", async (event) => {
+        event.stopPropagation();
+        const url = btn.dataset.url;
+        const ok = await appConfirm({
+          title: "移除这台服务器？",
+          body: `${serverLabel(url, names)}\n只会删除本机历史，不会退出当前账号。`,
+          okText: "移除",
+        });
+        if (!ok) return;
+        try {
+          const reply = await host.sidecar.call("config.forget_server", { url });
+          if (!reply || !reply.ok || !reply.result || !reply.result.ok) {
+            toast("移除失败，请稍后再试");
+            return;
+          }
+          config = reply.result.config || config;
+          renderHistory(config);
+          if (input.value.trim() === url) {
+            input.value = "";
+            if (nameInput) nameInput.value = "";
+            selectedHistoryUrl = "";
+            nameFromHistory = false;
+          }
+        } catch (_) {
+          toast("移除失败，请稍后再试");
+        }
+      });
+    });
+  };
+  if (config) renderHistory(config);
+  welcomeRefreshHistory = async () => {
+    try {
+      const reply = await host.sidecar.call("config.get", {});
+      if (!reply || !reply.ok || !reply.result) return;
+      config = reply.result;
+      renderHistory(config);
+      if (config.memoq_url) input.value = config.memoq_url;
+      if (nameInput) nameInput.value = String((config.server_names || {})[input.value.trim()] || "");
+    } catch (_) {}
+  };
   if (shouldShow) {
     el.hidden = false;
     input.focus();
@@ -5368,22 +6853,26 @@ async function initWelcome(forceShow) {
       input.focus();
       return;
     }
+    const name = String((nameInput && nameInput.value) || "").trim().slice(0, 120);
+    const shouldSave = !remember || !!remember.checked;
     error.textContent = "";
     const btn = document.querySelector("#connectBtn");
     btn.disabled = true;
     btn.textContent = "连接中…";
     try {
-      const saved = await host.sidecar.call("config.remember_server", { url: raw });
-      let savedOk = !!(saved && saved.ok && saved.result && saved.result.ok);
-      if (!savedOk && host.rememberServer) {
-        const fallback = await host.rememberServer(raw);
-        savedOk = !!(fallback && fallback.ok);
-      }
-      if (!savedOk) {
-        // Some Windows profiles deny writes to ~/.serapi. Do not block the
-        // actual connection for a persistence failure; warn and continue.
-        error.textContent = "";
-        toast("服务器地址未能保存，但本次连接继续");
+      if (shouldSave) {
+        const saved = await host.sidecar.call("config.remember_server", { url: raw, name });
+        let savedOk = !!(saved && saved.ok && saved.result && saved.result.ok);
+        if (!savedOk && host.rememberServer) {
+          const fallback = await host.rememberServer(raw, name);
+          savedOk = !!(fallback && fallback.ok);
+        }
+        if (!savedOk) {
+          // Some Windows profiles deny writes to ~/.serapi. Do not block the
+          // actual connection for a persistence failure; warn and continue.
+          error.textContent = "";
+          toast("服务器地址未能保存，但本次连接继续");
+        }
       }
       const loaded = await host.loadEngine(raw);
       if (!loaded || !loaded.ok) {
@@ -5399,10 +6888,24 @@ async function initWelcome(forceShow) {
     }
   };
   document.querySelector("#connectBtn").addEventListener("click", connect);
+  input.addEventListener("input", () => {
+    if (nameFromHistory && input.value.trim() !== selectedHistoryUrl) {
+      if (nameInput) nameInput.value = "";
+      nameFromHistory = false;
+      selectedHistoryUrl = "";
+    }
+  });
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") connect(); });
+  if (nameInput) {
+    nameInput.addEventListener("input", () => { nameFromHistory = false; });
+    nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") connect(); });
+  }
 }
 
 document.addEventListener("keydown", (e) => {
+  if (PERF_ON && e.isComposing) {
+    perfAdd("keydownComposing", 0, { enter: e.key === "Enter" });
+  }
   if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey
       && e.target && e.target.closest && e.target.closest("#codePane .target-text")) {
     e.preventDefault();
@@ -5480,8 +6983,19 @@ document.addEventListener("keydown", (e) => {
 if (location.hash === "#dark") document.body.classList.add("dark");
 
 async function bootWorkspace() {
+  if (window.serapiHost && window.serapiHost.platform === "win32") {
+    document.body.classList.add("platform-win");
+  }
+  if (window.serapiHost && window.serapiHost.onWindowState) {
+    window.serapiHost.onWindowState((state) => {
+      const data = state || {};
+      document.body.classList.toggle("is-maximized", !!data.maximized);
+      document.body.classList.toggle("is-fullscreen", !!data.fullScreen);
+    });
+  }
   initSplitter();
   initSegmentScrollLoader();
+  initDictionarySelection();
   document.body.classList.add("workspace-empty");
   await loadWorkspaceSnapshot();
   await refreshTagProfile(true);
@@ -5512,7 +7026,6 @@ async function bootWorkspace() {
   initEngineEvents();
   scheduleEngineRefresh(2500);
   pollEngineForRealRows();
-  initDictionarySelection();
   loadSegmentDetail(state.current);
   maybeAutoUpdateCheck();
 }

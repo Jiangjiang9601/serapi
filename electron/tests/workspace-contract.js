@@ -8,9 +8,12 @@ const app = fs.readFileSync(path.join(root, 'workspace', 'app.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'workspace', 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'workspace', 'styles.css'), 'utf8');
 const tagProfile = fs.readFileSync(path.join(root, 'workspace', 'tag-profile.js'), 'utf8');
+const tabstripHtml = fs.readFileSync(path.join(root, 'tabstrip', 'index.html'), 'utf8');
 const allow = JSON.parse(fs.readFileSync(path.join(root, 'engine-api-allowlist.json'), 'utf8'));
 const autoreplace = fs.readFileSync(path.join(root, 'workspace', 'autoreplace.js'), 'utf8');
 const termsAdd = fs.readFileSync(path.join(root, '..', 'bridge', 'terms_add.js'), 'utf8');
+const sidecar = fs.readFileSync(path.join(root, 'sidecar.py'), 'utf8');
+const bridge = fs.readFileSync(path.join(root, '..', 'bridge', 'bridge.js'), 'utf8');
 
 assert.ok(app.includes('function insertHit('), 'hit insertion wired');
 assert.ok(app.includes('function openConcordance('), 'concordance overlay wired');
@@ -149,9 +152,97 @@ assert.ok(app.includes('function scheduleNativeFilter('), 'workspace drives nati
 assert.ok(app.includes('function runUpdateCheck('), 'workspace update check wired');
 assert.ok(app.includes('function engineAutoCloseEnabled('), 'engine auto-close setting wired');
 
+// Windows caption strip + native controls: 36px band matches TABSTRIP_HEIGHT.
+assert.ok(html.includes('class="titlebar-drag"'), 'workspace reserves a draggable caption strip');
+assert.match(css, /body\.platform-win \.titlebar-drag[\s\S]*app-region: drag/,
+  'Windows caption strip is draggable');
+assert.match(css, /body\.platform-win \.app \{ padding-top: 48px/,
+  'Windows caption strip does not overlap the topbar');
+assert.match(tabstripHtml, /body\.platform-win \{ padding-right: 146px/, 'Engine tabs reserve the caption-button zone');
+assert.match(tabstripHtml, /body\.platform-win \.tab[\s\S]*app-region: no-drag/,
+  'Engine tab controls stay clickable');
+assert.ok(allow.methods.includes('rowStatuses'), 'fresh row-status API is allowlisted');
+assert.ok(allow.methods.includes('rowMeta'), 'native progress API is allowlisted');
+assert.ok(app.includes('refreshVisibleStatuses') && app.includes('rowStatuses'),
+  'left list status is refreshed from the server, not only listRows cache');
+assert.ok(app.includes('statusDowngradeAllowed') && app.includes('const shouldWrite = userEdited'),
+  'confirmed rows are not downgraded by stale status and Ctrl+S skips no-edit writes');
+assert.ok(app.includes('const editSeqAtRead') && app.includes('if (localEditing)')
+  && app.includes('liveActive._userEdited'),
+  'async detail/snapshot cannot overwrite a segment being typed in');
+assert.ok(app.includes('if (current._userEdited) return;'),
+  'auto-advance is cancelled if the translator starts typing');
+assert.ok(app.includes('verifyStatusWithTwoSources') && app.includes('statusVerifyTimers'),
+  'a lower status must be confirmed by two native reads before downgrading locally');
+assert.ok(app.includes('scheduleStatusForRowIds') && app.includes('refreshStatusesForRowIds'),
+  'Engine status events refresh only the changed rows');
+assert.ok(bridge.includes("source: 'dom-status', rowIds: changed"),
+  'the bridge sends changed rowIds with status events');
+assert.ok(app.includes('refreshRowCacheByRow", [current.no]'),
+  'a stale/missing status row is refreshed from the native row before deciding');
+assert.match(app, /segments\.length > 1200 \? 18000/, 'bulk status reconciliation backs off on long documents');
+assert.ok(app.includes('seg._userEdited = true'),
+  'only real user edits allow a confirmed row to be written again');
+assert.ok(app.includes('speakerInherited') && app.includes('继承自')
+  && css.includes('.speaker-chip.inherited'),
+  'inherited speaker is visibly marked and explains where it came from');
+assert.ok(sidecar.includes('"tgtTokens"') && sidecar.includes('"tagDefs"'),
+  'TM token/tag definitions survive sidecar normalization');
+assert.ok(app.includes('hitTagBadge') && app.includes('mapHitTokensToSource')
+  && app.includes('insertTokensAtTarget'),
+  'TM tags are visible and mapped to the current source before insertion');
+assert.ok(css.includes('.hit-tag-badge') && css.includes('.tm-tag-preview'),
+  'TM tag/newline indicators are styled');
+assert.ok(app.includes('refreshNativeProgress') && app.includes('rowMeta'),
+  'progress comes from native rows/meta, not sidecar row-window defaults');
+assert.ok(html.includes('id="statusProgress" title="">—</b>'),
+  'empty workspace does not show a fake demo progress');
+assert.ok(html.includes('id="limitChip"') && html.includes('id="limitPopover"'),
+  'limits are editable from the editor header');
+assert.ok(app.includes('computeLimitSnapshot') && app.includes('applyLimitSnapshot'),
+  'limits are recomputed live from the edited lines');
+assert.ok(app.includes('charCodeAt(i) < 128 ? 0.5 : 1'),
+  'live limit counting matches the fullwidth-1/halfwidth-0.5 rule');
+assert.ok(html.includes('id="punctMode"') && html.includes('id="showSpacesToggle"'),
+  'punctuation and space visualization have explicit controls');
+assert.ok(app.includes('renderPunctuationView') && app.includes('CSS.highlights'),
+  'punctuation is highlighted without mutating the editable DOM');
+assert.ok(app.includes('space-dot') && css.includes('#7aa7e8'),
+  'spaces use the PyQt6-style blue dot overlay');
+assert.ok(html.includes('id="perfLiteToggle"') && css.includes('body.perf-lite'),
+  'low-spec users can disable blur/background without changing text');
+assert.ok(app.includes('const sameTarget =') && app.includes('scheduleHidePunctTip'),
+  'punctuation popover stays still so its convert button is clickable');
+assert.ok(app.includes('host.applyWindowChrome'),
+  'theme changes repaint the native caption instead of keeping the old symbol color');
+assert.ok(html.includes('id="serverName"') && html.includes('id="serverRemember"'),
+  'account page exposes a custom server name/ID and an explicit save toggle');
+assert.ok(app.includes('config.forget_server') && app.includes('quick-server-remove'),
+  'saved servers can be removed from the account page');
+assert.ok(app.includes('const shouldSave =') && app.includes('{ url: raw, name }'),
+  'server name/ID is saved only when the user opts in, matching PyQt6 server_names');
+assert.ok(app.includes('welcomeRefreshHistory'),
+  'account page refreshes its saved-server list when reopened');
+assert.ok(!sidecar.includes('"progress": project.get("progress") or'),
+  'sidecar does not synthesize progress from the loaded row window');
+assert.ok(app.includes('无修改，未写回'), 'Ctrl+S without edits must not PUT');
+assert.ok(!app.includes('Number.MAX_SAFE_INTEGER'), 'confirmed status is not pinned forever');
+assert.ok(app.includes('dictSelectionBound') && app.includes('dictLookupSeq'),
+  'dictionary binding is idempotent and races are sequenced');
+const bootStart = app.indexOf('async function bootWorkspace()');
+const dictInitAt = app.indexOf('initDictionarySelection();', bootStart);
+const emptyBranchAt = app.indexOf('if (!segments.length) {', bootStart);
+assert.ok(bootStart >= 0 && dictInitAt > bootStart && emptyBranchAt > dictInitAt,
+  'dictionary selection binds before the empty-workspace early return');
+assert.ok(!app.includes('document.querySelector("#dictSection").hidden = !dictionary'),
+  'snapshot applies must not hide a user dictionary result');
+assert.ok(html.includes('id="dictSection"') && html.includes('在原文或译文中选中一个词'),
+  'dictionary panel is visible with a selection hint');
 console.log('WORKSPACE_CONTRACT: PASS');
 
-assert.ok(fs.readFileSync(path.join(root, '..', 'bridge', 'segment_api.js'), 'utf8').includes('directWrite') && fs.readFileSync(path.join(root, '..', 'bridge', 'segment_api.js'), 'utf8').includes('direct: true'), 'direct row PUT fallback exists');
+const segmentApiSrc = fs.readFileSync(path.join(root, '..', 'bridge', 'segment_api.js'), 'utf8');
+assert.ok(segmentApiSrc.includes('directWrite') && segmentApiSrc.includes('direct: true'), 'direct row PUT fallback exists');
+assert.ok(segmentApiSrc.includes('sourceNewlineAttrs'), 'newline PM node reuses the source tag attrs');
 
 assert.ok(html.includes('id="bgFileInput"') && app.includes('bgFileInput?.addEventListener') && app.includes('readAsDataURL'), 'background picker avoids the native dialog');
 

@@ -58,6 +58,8 @@
           f.terms = !!(deps.projectGuid() || deps.docBase());
           // 新版自带 concordance 文档接口：POST /concordance 建上下文，GET 取结果。
           f.concordance = !!deps.docBase();
+          // 只读 metaOnly 状态刷新（左栏状态权威）；旧版走缓存状态同步。
+          f.rowStatuses = !!deps.docBase();
           // 新版原生命令 findAndReplace 带热键；Serapi 打开引擎浮层后派发 Ctrl+F。
           f.findReplace = true;
           f.readSegment = false;

@@ -189,6 +189,85 @@
     return true;
   }
 
+  // 状态权威读取：listRows 返回的是缓存快照，不能拿来纠正左栏状态。
+  // 只取 metaOnly，不拉正文/tag；返回每行当前服务端状态，并回写缓存。
+  function statuses(deps, rowIds) {
+    var ids = [];
+    for (var i = 0; i < (rowIds || []).length; i++) {
+      var n = Number(rowIds[i]);
+      if (isFinite(n) && n >= 0 && ids.indexOf(n) < 0) ids.push(n);
+    }
+    if (!ids.length) return Promise.resolve({ ok: true, rows: [] });
+    var base = deps.docBase();
+    if (!base) return Promise.resolve({ ok: false, err: '文档 API 路径未找到' });
+    var headers = deps.headers();
+    headers['Content-Type'] = 'application/json';
+    var st = deps.state();
+    var docKey = deps.path();
+    return deps.fetch(base + '/rows', {
+      method: 'POST', credentials: 'same-origin', headers: headers,
+      body: JSON.stringify({ rowIds: ids, scope: 'metaOnly' }),
+    }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (rows) {
+      if (st.doc !== docKey || !Array.isArray(rows)) throw new Error('行状态返回异常');
+      var out = [];
+      for (var j = 0; j < rows.length; j++) {
+        var row = rows[j] || {};
+        var id = Number(row.id);
+        if (!isFinite(id) || id < 0) id = Number(row.rowId);
+        if (!isFinite(id) || id < 0) id = ids[j];
+        if (!isFinite(id) || id < 0) continue;
+        // metaOnly 缺 status 时绝不能猜成 edited；跳过并保留当前状态。
+        if (!String((row.meta && row.meta.status) || '')) continue;
+        var status = deps.rowStatus(row.meta || {}, true);
+        var entry = st.rows && st.rows[id + 1];
+        if (entry) entry.status = status;
+        out.push({ rowId: String(id), rowNo: id + 1, status: status });
+      }
+      return { ok: true, rows: out };
+    }).catch(function (e) {
+      return { ok: false, err: String(e && e.message || e).slice(0, 160) };
+    });
+  }
+
+  // 原生进度/状态计数：GET /rows/meta。progress.unit 由 memoQ 统计设置决定
+  // （words / characters / segments），不能把 words 冒充成字；不传任何查询参数。
+  function rowMeta(deps) {
+    var base = deps.docBase();
+    if (!base) return Promise.resolve({ ok: false, err: '文档 API 路径未找到' });
+    var headers = deps.headers();
+    return deps.fetch(base + '/rows/meta', {
+      method: 'GET', credentials: 'same-origin', headers: headers,
+    }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (data) {
+      var p = data && data.progress;
+      if (!p || typeof p !== 'object') throw new Error('进度返回异常');
+      var progress = {
+        all: Number(p.all) || 0,
+        completed: Number(p.completed) || 0,
+        percentage: Number(p.percentage) || 0,
+        unit: String(p.unit || ''),
+        role: String(p.role || ''),
+      };
+      var counts = {};
+      var rawCounts = data && data.counts;
+      if (rawCounts && typeof rawCounts === 'object') {
+        for (var key in rawCounts) {
+          if (!Object.prototype.hasOwnProperty.call(rawCounts, key)) continue;
+          var n = Number(rawCounts[key]);
+          if (Number.isFinite(n) && n >= 0) counts[key] = n;
+        }
+      }
+      return { ok: true, progress: progress, counts: counts };
+    }).catch(function (e) {
+      return { ok: false, err: String(e && e.message || e).slice(0, 160) };
+    });
+  }
+
   function refresh(deps, rowId) {
     var rid = parseInt(rowId, 10);
     if (!isFinite(rid) || rid < 0) return false;
@@ -221,5 +300,5 @@
     return true;
   }
 
-  window.__mdRowsApi = { start: start, jump: jump, prev: prev, refresh: refresh };
+  window.__mdRowsApi = { start: start, jump: jump, prev: prev, refresh: refresh, statuses: statuses, meta: rowMeta };
 })();

@@ -113,6 +113,22 @@
           }
         }
         rows.sort(function (a, b) { return a.rowNo - b.rowNo; });
+        // Excel imports often put the speaker only on the first row of a block;
+        // later rows leave that cell blank. Carrying the last parsed speaker
+        // forward is what memoQ's own preview implies visually. Never invent a
+        // speaker when the document has no speaker column at all.
+        var lastSpeaker = '';
+        var lastSpeakerRow = 0;
+        for (var r = 0; r < rows.length; r++) {
+          if (rows[r].speaker) {
+            lastSpeaker = rows[r].speaker;
+            lastSpeakerRow = rows[r].rowNo;
+          } else if (lastSpeaker) {
+            rows[r].speaker = lastSpeaker;
+            rows[r].speakerInherited = true;
+            rows[r].speakerFrom = lastSpeakerRow;
+          }
+        }
         window.__md._previewCtx = { doc: docKey, status: 'done', rows: rows };
         deps.push('preview-context', { ok: true, rows: rows });
       }).catch(function (e) {

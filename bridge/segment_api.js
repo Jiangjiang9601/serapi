@@ -112,7 +112,21 @@
             var directMismatch = directWrite();
             return directMismatch || { ok: false, err: '写入行与当前活动行不一致，已拒绝' };
           }
-          var written = deps.writeView(view, tokens || []);
+          // 目标换行 tag 必须复用同段原文 mq:ch 的 PM attrs（type/output/
+          // attributes 全套），否则 memoQ 会把它当新 tag，编号直接变成 2。
+          var sourceNewlineAttrs = [];
+          try {
+            var srcViewTokens = deps.readView(view).srcTokens || [];
+            for (var sni = 0; sni < srcViewTokens.length; sni++) {
+              var sn = srcViewTokens[sni] || {};
+              var snName = String(sn.name || (sn.attrs && sn.attrs.name) || '');
+              var snDisplay = String((sn.display && sn.display.text) || '');
+              if (sn.t === 'tag' && (snName === 'mq:ch' || snDisplay === 'br')) {
+                sourceNewlineAttrs.push(JSON.parse(JSON.stringify(sn.attrs || {})));
+              }
+            }
+          } catch (eSrcNl) {}
+          var written = deps.writeView(view, tokens || [], sourceNewlineAttrs);
           if (!written || !written.ok) return written;
           if (typeof XMLHttpRequest !== 'function') {
             // 离线契约测试没有 XHR：保留旧行为，只刷新缓存，不伪装成已服务端保存。
@@ -151,6 +165,24 @@
                 }
               }
             } catch (eNl) {}
+          }
+          // row API 的原始 symbol 不一定带 output（编号）；从同段原文 PM 节点
+          // 补回编号，保证 PUT 与 view 写入是同一颗 tag。
+          if (sourceNewlineAttrs.length) {
+            var srcOutput = sourceNewlineAttrs[0].output;
+            if (srcOutput !== undefined && srcOutput !== null && String(srcOutput) !== '') {
+              if (newlineSymbol) newlineSymbol.output = srcOutput;
+              // newTokenSymbols 优先消费 sourceTags 里的 newline symbol，raw
+              // symbol 可能没有 output，必须一起补，否则 PUT 仍是一颗新 tag。
+              for (var sti = 0; sti < sourceTags.length; sti++) {
+                var stTag = sourceTags[sti] || {};
+                if ((String(stTag.name || '') === 'mq:ch'
+                     || String((stTag.display && stTag.display.text) || '') === 'br')
+                    && (stTag.output === undefined || stTag.output === null || String(stTag.output) === '')) {
+                  stTag.output = srcOutput;
+                }
+              }
+            }
           }
           var row = deps.putRow(rid, { side: 'target',
                                          symbols: deps.tokenSymbols(tokens || [],

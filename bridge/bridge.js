@@ -241,7 +241,7 @@
       }
       return __rowListOld;
     }
-    window.__md.api.listRows = function () { return newRowListOld().listRows(); }; window.__md.api.startRows = function () { return newRowsApiStart.apply(null, arguments); }; window.__md.api.prevRows = function (count) { return window.__mdRowsApi.prev(newRowsDeps(), count || 100); };
+    window.__md.api.listRows = function () { return newRowListOld().listRows(); }; window.__md.api.startRows = function () { return newRowsApiStart.apply(null, arguments); }; window.__md.api.prevRows = function (count) { return window.__mdRowsApi.prev(newRowsDeps(), count || 100); }; window.__md.api.rowStatuses = function (rowIds) { return newRowsRuntime().newRowsApiStatuses(rowIds || []); }; window.__md.api.rowMeta = function () { return newRowsRuntime().newRowsApiMeta(); };
     var __filterWorkflow = null;
     function newFilterWorkflow() {
       if (!__filterWorkflow) {
@@ -817,7 +817,7 @@
     window.__md.api.pageMeta = function () { return newPageInfo().pageMeta(); };
     window.__md.ready = true;
     window.__md.push('bridge-ready', { url: location.href, t: Date.now() });
-    try { window.__mdRowStatus.observe(function (ids) { for (var i = 0; i < (ids || []).length; i++) { try { newRefreshRowCache(ids[i]); } catch (e) {} } setTimeout(function () { window.__md.push('rows-updated', { source: 'dom-status' }); }, 260); }); } catch (e) {}
+    try { window.__mdRowStatus.observe(function (ids) { var changed = (ids || []).slice(); for (var i = 0; i < changed.length; i++) { try { newRefreshRowCache(changed[i]); } catch (e) {} } setTimeout(function () { window.__md.push('rows-updated', { source: 'dom-status', rowIds: changed }); }, 260); }); } catch (e) {}
     log('bridge ready');
 
     // 会话保活：memoQ 服务器会话闲置会过期，而桌面端可能长时间挂后台不碰网络。

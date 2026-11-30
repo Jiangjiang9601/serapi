@@ -50,6 +50,11 @@ const tables = [
     others: [row('話者・送信者 - Sheet1!D (注释)', 'Bob'),
              row('字数限制 - Sheet1!C (长度限制)', '3')],
   }),
+  // Excel blocks leave the speaker cell empty after the first row.
+  el('table', {
+    span: el('span', { attrs: { 'data-labIdx': '2', sourcecell: '[A]1' } }),
+    others: [row('字数限制 - Sheet1!C (长度限制)', '4')],
+  }),
 ];
 
 const context = {
@@ -73,7 +78,7 @@ const fetchMock = async (url) => {
   if (url.includes('/preview/meta')) {
     return { ok: true, json: async () => [{
       files: [{ name: 'doc0.htmlp',
-                rowIdsByStructuralIds: { '0': [0], '1': [1] } }],
+                rowIdsByStructuralIds: { '0': [0], '1': [1], '2': [2] } }],
     }] };
   }
   if (url.includes('/preview/html/')) {
@@ -97,13 +102,17 @@ const api = context.window.__mdPreviewContext.create({
   assert.ok(evt, pushes);
   assert.strictEqual(evt.data.ok, true);
   const rows = evt.data.rows;
-  assert.strictEqual(rows.length, 2);
+  assert.strictEqual(rows.length, 3);
   assert.strictEqual(rows[0].rowNo, 1);
   assert.strictEqual(rows[0].speaker, 'Alice');
   assert.strictEqual(rows[0].maxLen, 8);
   assert.ok(rows[0].extras.some((e) => e.kind === 'speaker' && e.value === 'Alice'));
   assert.strictEqual(rows[1].speaker, 'Bob');
   assert.strictEqual(rows[1].maxLen, 3);
+  assert.strictEqual(rows[2].speaker, 'Bob', 'blank Excel speaker cell inherits the last speaker');
+  assert.strictEqual(rows[2].speakerInherited, true);
+  assert.strictEqual(rows[2].speakerFrom, 2, 'inheritance points at the last row that named the speaker');
+  assert.strictEqual(rows[2].maxLen, 4);
 
   // 换行 tag 写回必须复用原文 tag 的 name/attributes（数字编号不强制）。
   const view = context.window.__mdSegmentView.create({});
@@ -116,6 +125,33 @@ const api = context.window.__mdPreviewContext.create({
   assert.deepStrictEqual(out[0].attributes, srcNl.attributes);
   const fallback = view.newTokenSymbols([{ t: 'newline' }]);
   assert.strictEqual(fallback[0].attributes[0].value, '\r\n');
+
+  // view 写入换行时必须复用原文 mq:ch 的完整 PM attrs（含 output 编号），
+  // 不能造一颗 output 为空的默认 tag，否则 memoQ 会重新编号成 2。
+  const createdTags = [];
+  const schema = {
+    marks: {},
+    text: (text) => ({ isText: true, text }),
+    nodes: { tag: { create: (attrs) => { createdTags.push(attrs); return { type: { name: 'tag' }, attrs }; } } },
+  };
+  const doc = {
+    attrs: { rowId: 0, segmentType: 'target', locked: false },
+    forEach() {},
+    content: { size: 0 },
+    textBetween: () => '',
+  };
+  const writeView = { state: { schema, doc, tr: { replaceWith: () => ({}) } }, dispatch() {} };
+  const srcNewlineAttrs = {
+    type: 'inline-closed', name: 'mq:ch', output: '1', isSpecial: true, displayText: 'br',
+    attributes: [{ type: 1, name: 'val', value: '\r\n' }],
+  };
+  const wroteNewline = view.newWriteSegment(writeView,
+    [{ t: 'text', v: 'A' }, { t: 'newline' }, { t: 'text', v: 'B' }],
+    [srcNewlineAttrs]);
+  assert.strictEqual(wroteNewline.ok, true, wroteNewline);
+  assert.strictEqual(createdTags.length, 1, createdTags);
+  assert.strictEqual(createdTags[0].output, '1', createdTags[0]);
+  assert.deepStrictEqual(createdTags[0].attributes, srcNewlineAttrs.attributes);
 
   // 行缓存保留原始 source tag；写回优先用它，避免 ProseMirror attrs 丢 tagType。
   const rawTag = { type: 2, tagType: 1, inlineTagType: 2, name: 'mq:ch',

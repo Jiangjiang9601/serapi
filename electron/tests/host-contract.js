@@ -52,6 +52,11 @@ const showWindowBody = main.split('function showWindow()')[1].split('\nfunction 
 assert.match(showWindowBody, /app\.focus\(\{ steal: true \}\)/,
   'showWindow brings the macOS app forward');
 assert.match(preload, /contextBridge\.exposeInMainWorld\('serapiHost'/, 'workspace host API is exposed');
+assert.match(main, /titleBarStyle: 'hidden'/, 'Windows uses a hidden native caption');
+assert.match(main, /titleBarOverlay/, 'Windows keeps native caption buttons');
+assert.match(main, /setTitleBarOverlay/, 'caption colors follow the app theme');
+assert.match(preload, /onWindowState/, 'workspace receives maximize/fullscreen state');
+assert.match(preload, /platform: process\.platform/, 'workspace can gate Windows-only caption CSS');
 assert.match(preload, /showEngine/, 'host API can show the engine view');
 assert.match(preload, /loadEngine/, 'host API can load a memoQ URL');
 assert.match(preload, /invokeEngineApi/, 'host API can call the engine API');
@@ -143,6 +148,10 @@ assert.match(main, /function switchEngineView/, 'Engine tab switching swaps the 
 assert.ok(!/engine\.webContents\.loadURL\(tab\.url\)/.test(main), 'switching tabs does not reload the shared view');
 assert.match(main, /host:project-info/, 'main exposes real project info to the workspace');
 assert.match(main, /api\/translation.*\/info/, 'project info uses the editor translation info endpoint');
+assert.match(main, /documentInfo\.counts/, 'project info carries native rows/words/characters totals');
+assert.match(main, /LEGACY_WINDOW_THEMES[\s\S]*dark:\s*'graphite'/, 'legacy dark config maps to readable graphite caption symbols');
+assert.match(main, /window:apply-chrome/, 'theme changes can repaint the native caption overlay');
+assert.match(preload, /applyWindowChrome/, 'preload exposes caption repaint to the workspace');
 assert.match(preload, /projectInfo:/, 'preload exposes projectInfo to the workspace');
 assert.match(main, /host:load-background/, 'main loads the persisted background from user data');
 assert.match(main, /host:save-background/, 'main saves the background and its settings to user data');
