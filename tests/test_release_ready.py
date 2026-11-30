@@ -88,8 +88,8 @@ assert re.search(r"\$wanted\s*-ne\s*\$env:APP_VERSION", workflow), \
     "CI must compare the tag (without v) with APP_VERSION"
 assert f"Serapi {current_version}.exe" not in workflow, \
     "artifact names must not be hardcoded to the current version"
-assert "tests\\test_*.py" in workflow and "tests\\test_*.js" in workflow, \
-    "CI should discover all offline tests"
+assert "python tests/run_all.py --full" in workflow, "CI should run the full offline suite"
+assert "app\\*.py" not in workflow, "CI must not compile the archived PyQt app"
 
 # 7) Release notes mention changes, contributors and the WebTrans delete limit.
 notes = read(os.path.join("docs", "RELEASE_2.0.0.md"))

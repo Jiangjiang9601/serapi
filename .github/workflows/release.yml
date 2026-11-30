@@ -55,18 +55,10 @@ jobs:
       - name: Offline regression
         shell: pwsh
         run: |
-          python -m py_compile (Get-ChildItem app\*.py).FullName
+          python tests/run_all.py --full
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($t in Get-ChildItem tests\test_*.py) {
-            python -u $t.FullName
-            if ($LASTEXITCODE -ne 0) { throw "failed: $($t.Name)" }
-          }
           node --check bridge/bridge.js
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($t in Get-ChildItem tests\test_*.js) {
-            node $t.FullName
-            if ($LASTEXITCODE -ne 0) { throw "failed: $($t.Name)" }
-          }
           Push-Location electron
           npm test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

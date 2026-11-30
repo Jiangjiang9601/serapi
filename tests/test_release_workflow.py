@@ -41,8 +41,10 @@ def check(text):
     if "npm test" not in text:
         problems.append("release offline gate must run all Electron contracts")
 
-    if "tests\\test_*.py" not in text and "tests/test_*.py" not in text:
-        problems.append("release 离线回归没有覆盖 Python 测试")
+    if "python tests/run_all.py --full" not in text:
+        problems.append("release offline gate must run the full test suite")
+    if "app\\*.py" in text:
+        problems.append("release offline gate still compiles removed PyQt app")
 
     if not CI_WORKFLOW.exists():
         problems.append("缺少 ci.yml：PR 没有 Windows CI 门禁")
