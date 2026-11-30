@@ -2,6 +2,16 @@
 
 记录已修复或待修复的 bug、根因类别和守卫位置。守卫必须能在同一类问题再次出现时失败。
 
+## 2026-12-01
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 段列表状态筛选（旧 全部/关注/审校/完成）只在已加载 `segments` 上本地过滤：长文档未加载块里的段永远不命中，却看起来像“全文筛选” | 逻辑错误 | 2.0.5 改为分类（全部/确认/R1/R2/拒绝）+ 全文状态索引（`rowStatuses` metaOnly 扫描）后本地判定；`tests/test_status_filter.js` + `tests/test_filter_runtime.js` + `electron/tests/workspace-contract.js` + `tests/test_full_document_ops.py`；SMOKE E104（待真机验证） |
+| 原文/译文过滤输入只做已加载段本地匹配；工作区里的 memoQ 原生 `filterReq` 路径是死代码，旧的 `startRows` + 重复全量刷新策略既慢又会把命中数当成文档总数 | 逻辑错误 | 2.0.5 统一为“全文语料 scanRows 一次 + 缓存 + debounce + 结果段号驱动列表”；`tests/test_status_filter.js` + `tests/test_filter_runtime.js` + `electron/tests/workspace-contract.js`；SMOKE E105（待真机验证） |
+| 快速切换分类/连续输入时，旧全文请求的迟到结果覆盖新分类结果 | 逻辑错误 | `electron/workspace/full-filter.js` 的请求序号守卫（每个 await 后校验 `state.seq`，旧结果标记 superseded 且不应用）；`tests/test_status_filter.js` + `tests/test_filter_runtime.js` 覆盖旧请求丢弃；SMOKE E104/E105 |
+| 旧原生过滤路径把过滤结果直接替换 `segments`/`documentRowTotal`，过滤后全文骨架、真实总段数、焦点行会丢失 | 状态模型 | 2.0.5 过滤只提供命中段号（`filterHits`），不再替换骨架/总数；清除恢复原骨架与滚动位置；`tests/test_filter_runtime.js` + `electron/tests/workspace-contract.js` + `docs/FULL_DOCUMENT_OPS.md`；SMOKE E103/E104 |
+| 状态分类使用本地缓存状态而非服务端状态，可能与 memoQ 不一致 | API 语义 | 状态索引走 `rowStatuses` metaOnly；缺行计“状态未知未计入”不猜；本地确认/拒绝/写回只补单行；`tests/test_status_filter.js` + `tests/test_filter_runtime.js` + workspace-contract；真实 memoQ 状态一致性待 SMOKE E104 验证 |
+
 ## 2026-11-30
 
 | bug | 根因类别 | 守卫 |

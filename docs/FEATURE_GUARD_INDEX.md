@@ -4,6 +4,18 @@
 > 每次新增功能、修 P0/P1 bug、改长文档/写回/焦点逻辑，都要在对应行补证据。
 > P0 红线本身见 `docs/MUST_DO.md` 和 `docs/P0_GUARD_INDEX.md`。
 
+## 2.0.5 新增/变更
+
+| 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
+|---|---|---|---|
+| 状态分类过滤 | 段列表恰好五个分类：`全部 / 确认 / R1 / R2 / 拒绝`；旧“关注/审校/完成”不出现 | `tests/test_status_filter.js`；`tests/test_filter_runtime.js`；`electron/tests/workspace-contract.js`；`tests/test_full_document_ops.py` | SMOKE E104（待真机验证） |
+| 状态分类全文命中 | 分类命中来自整份文档状态索引（扫描未加载块也算），段号保持真实文档段号，未加载命中行显示骨架 | `tests/test_status_filter.js`；`tests/test_filter_runtime.js`；workspace-contract | SMOKE E104（待真机验证） |
+| 全文过滤请求合并 | 停止输入后只触发一次全文过滤；快速切分类/连续输入时旧结果不覆盖新结果 | `tests/test_status_filter.js`（superseded/取消）；`tests/test_filter_runtime.js`；workspace-contract（sequence guard） | SMOKE E105（待真机验证） |
+| 原文/译文全文过滤 | 关键词与叠加条件按整份文档判定；语料不足时明确失败，不把局部结果当全文 | `tests/test_status_filter.js`；`tests/test_filter_runtime.js`；`tests/test_full_document_ops.py` | SMOKE E105（待真机验证） |
+| 清除过滤恢复骨架 | 清除/全部后恢复完整 1..N 骨架与原滚动位置，焦点/写回行不变 | `tests/test_filter_runtime.js`；workspace-contract；`tests/test_full_document_ops.py` | E104/E105 |
+| 过滤后跳行/自动跳段 | 只允许跳到命中段；自动跳段沿命中列表前进，不跳到被过滤掉的段 | workspace-contract；`tests/test_full_document_ops.py` | E104（待真机验证） |
+| 全文操作审计文档 | `docs/FULL_DOCUMENT_OPS.md` 覆盖状态过滤/文本过滤/查找替换/相似句/跳行/状态刷新/TM/TB/写回 | `tests/test_full_document_ops.py` | 文档评审 |
+
 ## 2.0.4 新增/变更
 
 | 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |

@@ -1,5 +1,20 @@
 # 真机冒烟结果
 
+## 2026-12-01 · Electron 2.0.5 · 状态分类过滤与全文过滤（仅离线，真机未跑）
+
+- 环境：无真实 memoQ 页面/服务器；本记录只包含离线结果，不代表真机通过。
+- 离线：`tests/run_all.py --full` 59/59；Electron contracts 10/10；`check_i18n.py` 0 errors / 0 warnings。
+- 新增守卫：`tests/test_status_filter.js`、`tests/test_filter_runtime.js`、`tests/test_full_document_ops.py`、`electron/tests/workspace-contract.js` 静态断言。
+
+| 项 | 结果 |
+|---|---|
+| E104 状态分类过滤（五分类、全文命中、旧请求丢弃、清除恢复） | ☐ 未验证（无真实 memoQ 文档；离线模型测试通过） |
+| E105 原文/译文全文过滤（未加载段命中、debounce/缓存、写回 rowId、跳行边界） | ☐ 未验证（无真实 memoQ 文档；离线模型测试通过） |
+| memoQ 原生 filterSet 状态字段 | ☐ 未验证（无真实响应样本；当前不假设支持） |
+| 真实长文档全文扫描耗时 / 10,000 段 | ☐ 未验证（需真机记录 E105） |
+
+守卫：`tests/test_status_filter.js`、`tests/test_filter_runtime.js`、`tests/test_full_document_ops.py`、`electron/tests/workspace-contract.js`；策略见 `docs/FULL_DOCUMENT_OPS.md`。
+
 ## 2026-11-30 · Electron 2.0.4 · Windows 源码实例
 
 - 环境：维护者自有测试实例；长文档 2150 段；未记录真实 URL、账号、项目名或正文。
