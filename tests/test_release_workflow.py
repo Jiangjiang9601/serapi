@@ -29,7 +29,7 @@ def check(text):
         if "macOS 包本轮不打" not in policy_text:
             problems.append("规则文档没有明确本轮 macOS 包不打")
     if "prerelease: true" not in text:
-        problems.append("tag release 必须默认标记为 prerelease，等待贡献者 macOS 回执")
+        problems.append("tag release 必须默认标记为 prerelease；本轮不等待 macOS 包")
     if "electron/dist/Serapi ${{ env.APP_VERSION }}.exe" not in text:
         problems.append("Windows portable 附件名必须从 APP_VERSION 取")
     if "electron/dist/Serapi-Setup-${{ env.APP_VERSION }}.exe" not in text:
@@ -38,6 +38,9 @@ def check(text):
         problems.append("发布说明路径必须从 APP_VERSION 取")
     if not re.search(r"\$wanted\s*-ne\s*\$env:APP_VERSION", text):
         problems.append("必须校验 tag 与 APP_VERSION 一致")
+    if "npm test" not in text:
+        problems.append("release offline gate must run all Electron contracts")
+
     if "tests\\test_*.py" not in text and "tests/test_*.py" not in text:
         problems.append("release 离线回归没有覆盖 Python 测试")
 

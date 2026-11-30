@@ -68,7 +68,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "failed: $($t.Name)" }
           }
           Push-Location electron
-          node tests\workspace-contract.js
+          npm test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
 
