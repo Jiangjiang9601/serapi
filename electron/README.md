@@ -181,8 +181,33 @@ works on macOS without `--no-sandbox` or `SERAPI_DISABLE_SINGLE_INSTANCE=1`.
 
 The sidecar binary is platform-specific: `serapi-sidecar.exe` on Windows,
 extension-less Mach-O on macOS. PyInstaller data paths use the host platform
-separator. macOS builds are unsigned (no Developer ID certificate); Gatekeeper
-requires right-click → Open on first launch of the zip/dmg build.
+separator. macOS builds are unsigned unless the release workflow has signing
+secrets (see below); Gatekeeper requires right-click → Open on first launch of
+an unsigned zip/dmg build.
+
+### Release automation
+
+`.github/workflows/release.yml` runs on a `v*` tag (or a manual dispatch):
+
+| job | runner | artifacts |
+|---|---|---|
+| `build` | `windows-latest` | portable exe + NSIS installer |
+| `build-mac` | `macos-14` (arm64) | `*-arm64-mac.dmg` + `*-arm64-mac.zip` |
+
+`build-mac` runs after `build`, so the release exists and the mac job only
+appends its assets.
+
+macOS signing is optional by design, so the missing Developer ID account is not
+a reason to have no Mac download at all:
+
+- Without secrets: the job publishes an **unsigned** dmg/zip. The release notes
+  must say “first launch: right-click → Open”.
+- With `MAC_CSC_LINK` (base64 `.p12` of a Developer ID Application cert) and
+  `MAC_CSC_KEY_PASSWORD`: the app is signed. Add `APPLE_ID`,
+  `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` to also notarize it.
+
+Nothing here needs a Mac in the room: the certificate’s CSR and `.p12` export
+work on Windows with OpenSSL, and notarization runs on the GitHub runner.
 
 Packaged layout:
 
