@@ -101,7 +101,14 @@ function translateError(payload, input) {
   const own = info.code ? translate(payload, errorKey(info.code), info.params) : '';
   if (own) return own;
   const generic = translate(payload, GENERIC_KEY, { code: info.code || 'unknown' });
-  return generic || info.code;
+  if (generic) return generic;
+  // The generic key is missing from every catalog: that is a bug in our catalogs,
+  // not something the user can act on. Never surface the raw sidecar code (it is
+  // the exact leak this layer exists to prevent); log it for diagnostics instead.
+  try {
+    console.warn('[i18n] no error text for code:', String(info.code || 'unknown').slice(0, 80));
+  } catch (_) {}
+  return '';
 }
 
 module.exports = { buildPayload, formatText, translate, translateError, resolveRoot };
