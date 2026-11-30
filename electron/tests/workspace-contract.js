@@ -174,6 +174,11 @@ assert.ok(app.includes('if (current._userEdited) return;'),
   'auto-advance is cancelled if the translator starts typing');
 assert.ok(app.includes('verifyStatusWithTwoSources') && app.includes('statusVerifyTimers'),
   'a lower status must be confirmed by two native reads before downgrading locally');
+const verifyAt = app.indexOf('async function verifyStatusWithTwoSources');
+const currentBeforeReader = app.indexOf('let current = segments.find', verifyAt);
+const readerAt = app.indexOf('const readSources', verifyAt);
+assert.ok(verifyAt >= 0 && currentBeforeReader > verifyAt && readerAt > currentBeforeReader,
+  'status verification initializes current before readSources closes over it');
 assert.ok(app.includes('scheduleStatusForRowIds') && app.includes('refreshStatusesForRowIds'),
   'Engine status events refresh only the changed rows');
 assert.ok(bridge.includes("source: 'dom-status', rowIds: changed"),

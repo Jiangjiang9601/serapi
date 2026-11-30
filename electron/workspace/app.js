@@ -4823,6 +4823,8 @@ async function verifyStatusWithTwoSources(key, expectedStatus) {
     if (id === null) return;
     const host = window.serapiHost;
     if (!host || !host.invokeEngineApi) return;
+    let current = segments.find((item) => String(item.key) === String(key));
+    if (!current || current.status !== expectedStatus) return;
     const readSources = async () => {
       const [metaReply, listReply] = await Promise.all([
         host.invokeEngineApi("rowStatuses", [id]),
@@ -4837,7 +4839,7 @@ async function verifyStatusWithTwoSources(key, expectedStatus) {
       return { metaStatus, listStatus };
     };
     let { metaStatus, listStatus } = await readSources();
-    let current = segments.find((item) => String(item.key) === String(key));
+    current = segments.find((item) => String(item.key) === String(key));
     if (!current || current.status !== expectedStatus) return;
     const lower = (status) => !!status && statusRank(status) < statusRank(current.status);
     const accepted = () => {
