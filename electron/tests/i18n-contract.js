@@ -21,6 +21,12 @@ assert.equal(translate(payload, 'workspace.toast.write_failed', { reason: 'Read-
 assert.equal(translate(payload, 'workspace.toast.write_blocked'), 'Writing is blocked by policy');
 const zhPayload = buildPayload('electron', 'zh-CN', repoCatalogs);
 assert.equal(translate(zhPayload, 'workspace.toast.write_failed', { reason: '只读' }), '写回失败：只读');
+// The sandboxed preload cannot require ./i18n, so its copy of translateError is
+// kept in sync by assertion: no raw sidecar code may reach the renderer.
+const preloadJs = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
+assert.doesNotMatch(preloadJs, /return generic \|\| info\.code/,
+  'preload must not fall back to the raw sidecar code');
+assert.match(preloadJs, /\[i18n\] no error text for code/, 'preload logs a missing generic key');
 const workspaceJs = fs.readFileSync(path.join(root, 'workspace', 'app.js'), 'utf8');
 // Mixed-language debt: 2.0.x still builds status text as a Chinese prefix plus
 // a raw error string. The workspace is not wired to serapiI18n yet, so those are

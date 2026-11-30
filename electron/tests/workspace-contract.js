@@ -10,6 +10,28 @@ const css = fs.readFileSync(path.join(root, 'workspace', 'styles.css'), 'utf8');
 const tagProfile = fs.readFileSync(path.join(root, 'workspace', 'tag-profile.js'), 'utf8');
 const tabstripHtml = fs.readFileSync(path.join(root, 'tabstrip', 'index.html'), 'utf8');
 const allow = JSON.parse(fs.readFileSync(path.join(root, 'engine-api-allowlist.json'), 'utf8'));
+
+// A committed merge-conflict marker (<<<<<<<) turns into a SyntaxError the
+// moment the renderer loads, and static grep assertions do not notice. Parse
+// every script that ships inside the workspace/tabstrip bundles.
+const { execFileSync } = require('node:child_process');
+const scriptFiles = [];
+for (const dir of ['workspace', 'tabstrip']) {
+  const full = path.join(root, dir);
+  if (!fs.existsSync(full)) continue;
+  for (const name of fs.readdirSync(full)) {
+    if (name.endsWith('.js')) scriptFiles.push(path.join(full, name));
+  }
+}
+assert.ok(scriptFiles.length >= 2, 'renderer scripts are discovered');
+for (const file of scriptFiles) {
+  try {
+    execFileSync(process.execPath, ['--check', file], { stdio: 'pipe' });
+  } catch (err) {
+    const detail = String((err && err.stderr) || (err && err.message) || err).split('\n').slice(0, 3).join(' ');
+    assert.fail(`${path.relative(root, file)} does not parse: ${detail}`);
+  }
+}
 const autoreplace = fs.readFileSync(path.join(root, 'workspace', 'autoreplace.js'), 'utf8');
 const termsAdd = fs.readFileSync(path.join(root, '..', 'bridge', 'terms_add.js'), 'utf8');
 const sidecar = fs.readFileSync(path.join(root, 'sidecar.py'), 'utf8');

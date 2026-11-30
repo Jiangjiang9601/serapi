@@ -3829,24 +3829,17 @@ async function saveCurrentSegment(confirm) {
         || i18nText("workspace.toast.write_blocked", null, "写入被策略阻止"));
       return;
     }
-<<<<<<< HEAD
     if (shouldWrite) {
       const write = await host.invokeEngineApi("writeSegment", [tokens, seg.key]);
       if (!write || !write.ok || !write.value || !write.value.ok) {
-        toast("写回失败：" + ((write && (write.value && write.value.err || write.error)) || "unknown"));
+        const failure = write && (write.value && write.value.err || write.error);
+        toast(i18nText("workspace.toast.write_failed", { reason: toastError(failure) }, toastError(failure)));
         return;
       }
     }
     if (!confirm) {
       // 等只读状态刷新先落地，避免旧缓存快照把刚写入的行短暂显示回旧状态。
       engineRefreshQuietUntil = Math.max(engineRefreshQuietUntil, Date.now() + 900);
-=======
-    const write = await host.invokeEngineApi("writeSegment", [tokens, seg.key]);
-    if (!write || !write.ok || !write.value || !write.value.ok) {
-      const failure = write && (write.value && write.value.err || write.error);
-      toast(i18nText("workspace.toast.write_failed", { reason: toastError(failure) }, toastError(failure)));
-      return;
->>>>>>> 0544701 (i18n: sidecar 错误码 → electron.error.<code> 渲染层映射与通用兜底)
     }
     if (confirm) {
       // Confirm with the exact rowId used by writeSegment. Passing only rowNo

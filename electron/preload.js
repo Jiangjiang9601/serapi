@@ -65,7 +65,14 @@ function translateError(input) {
   const own = info.code ? translate(i18nPayload, ERROR_KEY_PREFIX + info.code, info.params) : '';
   if (own) return own;
   const generic = translate(i18nPayload, ERROR_GENERIC_KEY, { code: info.code || 'unknown' });
-  return generic || info.code;
+  if (generic) return generic;
+  // Mirror the main process: a catalog gap must not surface the raw sidecar
+  // code in the UI. Sandboxed preloads cannot require ./i18n, so the two copies
+  // are kept in sync by contract assertions instead.
+  try {
+    console.warn('[i18n] no error text for code:', String(info.code || 'unknown').slice(0, 80));
+  } catch (_) {}
+  return '';
 }
 
 function loadCatalog() {
