@@ -1289,13 +1289,14 @@ async function clearStaleLoginState(profile, reason) {
 // logged in (the QtWebEngine ForcePersistentCookies equivalent).
 let cookiePromoteTimer = null;
 let cookiePromoteBusy = false;
+let cookiePromotePending = false;
 
 function scheduleSessionCookiePromotion(profile, delayMs) {
   if (!profile || cookiePromoteTimer) return;
   const wait = Number.isFinite(delayMs) ? delayMs : 1200;
   cookiePromoteTimer = setTimeout(async () => {
     cookiePromoteTimer = null;
-    if (cookiePromoteBusy) return;
+    if (cookiePromoteBusy) { cookiePromotePending = true; return; }
     cookiePromoteBusy = true;
     try {
       const all = await profile.cookies.get({});
@@ -1304,7 +1305,10 @@ function scheduleSessionCookiePromotion(profile, delayMs) {
       const now = Math.floor(Date.now() / 1000);
       for (const item of pending) {
         try {
-          await profile.cookies.set(sessionCookies.persistentPayload(item.cookie, item.url, now));
+          await profile.cookies.set(sessionCookies.persistentPayload(
+            item.cookie, item.url, now,
+            sessionCookies.ttlDaysFromEnv(process.env[sessionCookies.TTL_ENV])
+          ));
         } catch (err) {
           console.error('[serapi] session cookie promote failed:', String(err && err.message || err).slice(0, 120));
         }
@@ -1315,6 +1319,12 @@ function scheduleSessionCookiePromotion(profile, delayMs) {
       console.error('[serapi] session cookie scan failed:', String(err && err.message || err).slice(0, 120));
     } finally {
       cookiePromoteBusy = false;
+      // A cookie change that arrived during this pass was coalesced away by the
+      // single timer; run one more pass so it is not dropped for good.
+      if (cookiePromotePending) {
+        cookiePromotePending = false;
+        scheduleSessionCookiePromotion(profile, 400);
+      }
     }
   }, wait);
 }

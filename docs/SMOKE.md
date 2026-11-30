@@ -586,7 +586,10 @@ M4 的前置状态（贡献者 2026-11-29 实测）：bundle 未封装签名，�
 ## E72 登录过重启（session cookie 落盘，2026-11-29）
 
 memoQ 的登录是三个没有过期时间的 session cookie；Chromium 正常退出会丢弃它们。
-宿主把它们提升为 30 天持久 cookie，登录态应能跨重启。
+宿主把它们提升为持久 cookie（默认 30 天，`SERAPI_COOKIE_TTL_DAYS` 可改），登录态应能跨重启。
+
+这是有意的安全边界变化：把「关掉就失效」的会话变成「30 天内免登录」。共享机器或
+设备丢失时这个窗口更长，需要更短就设 `SERAPI_COOKIE_TTL_DAYS=1` 之类再启动。
 
 1. 登录到任务列表：日志出现 `[serapi] session cookies kept for the next launch: 3`
    （数量随服务器下发而定）。
@@ -594,6 +597,8 @@ memoQ 的登录是三个没有过期时间的 session cookie；Chromium 正常�
    不再出现登录表单。
 3. 退出前把 `~/Library/Application Support/Serapi/session/Partitions/serapi/Cookies`
    的时间戳记下来：登录后应被更新，重启后仍然有效。
-4. 反例（确认没把权限放大）：主动在 memoQ 里登出后再重启，应停在登录页。
-5. 记录：`electron/session-cookies.js`、`electron/tests/session-cookies-contract.js`、
+4. 反例（确认没把权限放大）：主动在 memoQ 里登出后再重启，应停在登录页；日志里
+   `[serapi] session cookies kept for the next launch` 不应把已删除的 cookie 又写回来。
+5. TTL 开关：`SERAPI_COOKIE_TTL_DAYS=1` 启动，登录后看 cookie 的过期时间约为 24 小时。
+6. 记录：`electron/session-cookies.js`、`electron/tests/session-cookies-contract.js`、
    `docs/BUGS.md` 2026-11-29 session cookie 条目。

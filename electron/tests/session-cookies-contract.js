@@ -35,8 +35,11 @@ const jar = [
   { name: 'old', value: '', domain: '.memoq.example.com', path: '/' },
   { name: 'kept', value: 'z', domain: '.memoq.example.com', path: '/', expirationDate: 4102444800 },
 ];
-const picked = sc.sessionCookiesToPromote(jar);
-assert.equal(picked.length, 2, 'empty values (deletions) and persistent cookies are skipped');
+const jarWithDeletion = jar.concat([
+  { name: 'gone', value: 'x', domain: '.memoq.example.com', path: '/', expirationDate: 1795999900 },
+]);
+const picked = sc.sessionCookiesToPromote(jarWithDeletion);
+assert.equal(picked.length, 2, 'empty values, expired cookies and persistent cookies are skipped');
 assert.deepEqual(picked.map((item) => item.cookie.name), ['CSRF-TOKEN', '.mQWeb.AspNetCore.Cookies']);
 assert.ok(picked.every((item) => item.url === 'https://memoq.example.com/'));
 assert.deepEqual(sc.sessionCookiesToPromote(null), []);
@@ -46,7 +49,12 @@ const now = 1796000000;
 const payload = sc.persistentPayload(jar[1], 'https://memoq.example.com/', now);
 assert.equal(payload.expirationDate, now + sc.DEFAULT_TTL_DAYS * 24 * 60 * 60);
 assert.equal(payload.value, 'y', 'the value is copied, never rewritten');
-assert.equal(payload.domain, '.memoq.example.com');
+assert.equal(payload.domain, undefined, 'a host-only cookie is not widened to the whole site');
+assert.equal(
+  sc.persistentPayload({ name: 'a', value: '1', domain: '.memoq.example.com', hostOnly: false }, 'https://memoq.example.com/', now).domain,
+  '.memoq.example.com',
+  'a domain cookie keeps its scope',
+);
 assert.equal(payload.path, '/');
 assert.equal(payload.secure, true);
 assert.equal(payload.httpOnly, true);
@@ -58,6 +66,13 @@ assert.equal(
   'the ttl is honoured',
 );
 
+// --- ttl knob --------------------------------------------------------------
+assert.equal(sc.ttlDaysFromEnv('7'), 7);
+assert.equal(sc.ttlDaysFromEnv('0'), sc.DEFAULT_TTL_DAYS, 'zero falls back to the default');
+assert.equal(sc.ttlDaysFromEnv(''), sc.DEFAULT_TTL_DAYS);
+assert.equal(sc.ttlDaysFromEnv(undefined), sc.DEFAULT_TTL_DAYS);
+assert.equal(sc.ttlDaysFromEnv('nope'), sc.DEFAULT_TTL_DAYS);
+
 // --- host wiring -----------------------------------------------------------
 assert.match(main, /require\('\.\/session-cookies'\)/, 'main uses the helper');
 assert.match(main, /profile\.cookies\.on\('changed'/, 'cookie changes trigger a promotion pass');
@@ -65,5 +80,8 @@ assert.match(main, /scheduleSessionCookiePromotion\(engine\.webContents\.session
   'a finished engine load triggers a promotion pass');
 assert.match(main, /cookies\.flushStore\(\)/, 'promoted cookies are flushed to disk');
 assert.match(main, /if \(!pending\.length\) return;/, 'no write happens when nothing needs promoting');
+assert.match(main, /ttlDaysFromEnv\(process\.env\[sessionCookies\.TTL_ENV\]\)/,
+  'the TTL comes from SERAPI_COOKIE_TTL_DAYS');
+assert.match(main, /cookiePromotePending/, 'a change that lands mid-pass is run again instead of dropped');
 
 console.log('SESSION_COOKIES_CONTRACT: PASS');
