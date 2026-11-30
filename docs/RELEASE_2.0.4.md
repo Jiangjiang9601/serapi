@@ -30,6 +30,11 @@
 - 新增语法/冲突标记门禁，workspace 前端脚本会在契约阶段执行解析检查；
 - 修复 preload 通用兜底遗漏、文档路径不一致和冲突标记阻断问题。
 
+### 代码归档
+
+- PyQt6 / 1.x 代码已归档到 `archive/1.x-pyqt` 分支和 `archive-1.x-pyqt-2026-12-01` tag；main 只保留 Electron 主线。
+- `i18n`、QA 规则和 `RowRef` 已迁入 `serapi_shared/`；sidecar 的 PyInstaller data 与测试同步更新。
+
 ### 诊断与隐私
 
 - 移除临时 `SERAPI_TRACE` 诊断代码与 `start-trace.cmd`，不再向 userData 写入诊断 JSONL；
@@ -37,7 +42,7 @@
 
 ## 验证
 
-- 全量离线测试：`98/98 passed`
+- 全量离线测试：`56/56 passed`
 - Electron contracts：`10/10 passed`
 - `scripts/check_i18n.py`：0 errors / 0 warnings
 - 真机（`CFO思考.xls`，2150 段）：完整段号骨架、100 段分块加载、滚动焦点不变、第 1700 段手动选中保持、TM 命中读取正常
@@ -66,10 +71,7 @@
 - 本轮 **macOS 包不打**，不跑 macOS workflow/runner；
 - Release 保持 Prerelease；后续需要 macOS 时再按 `docs/RELEASE_MACOS.md` 补包。
 
-## 本地构建校验（Windows）
+## Release 资产校验
 
-- portable：`Serapi 2.0.4.exe`，149,900,084 bytes，SHA256 `F9EACD8D5EFFC17ABA9E5C378D480235C639E427B24CC9FCCF636CCDEF3C6C77`
-- installer：`Serapi-Setup-2.0.4.exe`，194,057,288 bytes，SHA256 `44FD696EC1A79A6F1B3E8713E0DD5E9C09C255B3CF6A1D56550C3F209AA8ECD4`
-- `PACKAGE_CLEAN`：win-unpacked 无本地 Chromium profile/user data；
-- asar 已确认包含 `i18n/locales.json`、`i18n/zh-CN/{app,electron,inject}.json`、`i18n/en/{app,electron,inject}.json`。
-- 以上是本地构建校验；CI 上传包的 checksum 以 Release body 自动追加内容为准。
+- Windows portable/installer 由 release workflow 构建，checksum 见 Release body 的 `CI artifact checksums`；
+- 本轮不构建 macOS 包，也不运行 macOS workflow/runner。

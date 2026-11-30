@@ -3,7 +3,7 @@
 ## 2026-11-30 · Electron 2.0.4 · Windows 源码实例
 
 - 环境：维护者自有测试实例；长文档 2150 段；未记录真实 URL、账号、项目名或正文。
-- 离线：`tests/run_all.py --full` 98/98；Electron contracts 10/10；`check_i18n.py` 0 errors / 0 warnings。
+- 离线：`tests/run_all.py --full` 56/56（PyQt6/1.x 已归档）；Electron contracts 10/10；`check_i18n.py` 0 errors / 0 warnings。
 
 | 项 | 结果 |
 |---|---|

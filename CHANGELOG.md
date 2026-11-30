@@ -14,6 +14,12 @@
 - TM/TB 按 rowId 拉取与相邻预取；相似句抽屉、高精度句组、全文扫描；
 - 右栏恢复 QA / TM/TB+详情 / 段信息 / 词典顺序；文字对比度三档。
 
+### 代码归档
+
+- PyQt6 / 1.x 源码归档到 `archive/1.x-pyqt` 分支和 `archive-1.x-pyqt-2026-12-01` tag；
+- `app/i18n.py`、`app/qa_rules.json`、`app/rowref.py` 迁入 `serapi_shared/`；
+- 移除旧 PyQt 测试、`Serapi.spec`、旧 installer 配置和 PyQt 依赖。
+
 ### i18n 与门禁
 
 - 合入 PR #6 i18n 骨架（三命名空间、错误码映射、known-debt、语法门禁），现有文案不整体迁移；
@@ -21,7 +27,7 @@
 
 ### 验证
 
-- `tests/run_all.py --full`：98/98 passed；
+- `tests/run_all.py --full`：56/56 passed（PyQt6/1.x 测试已随代码归档）；
 - Electron contracts：10/10 passed；
 - `scripts/check_i18n.py`：0 errors / 0 warnings；
 - 真机 2150 段文档完成滚动/选中/段信息/TM 验证；写回/确认待发布前真机复核。
