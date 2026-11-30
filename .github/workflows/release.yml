@@ -152,7 +152,9 @@ jobs:
   #   APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID   notarization
   build-mac:
     needs: build
-    runs-on: macos-14
+    # macos-latest resolves to an arm64 image on this repository; asking for
+    # `macos-14` explicitly is rejected as an unsupported runner configuration.
+    runs-on: macos-latest
     env:
       PYTHONUTF8: "1"
 

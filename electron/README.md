@@ -192,7 +192,7 @@ an unsigned zip/dmg build.
 | job | runner | artifacts |
 |---|---|---|
 | `build` | `windows-latest` | portable exe + NSIS installer |
-| `build-mac` | `macos-14` (arm64) | `*-arm64-mac.dmg` + `*-arm64-mac.zip` |
+| `build-mac` | `macos-latest` (arm64) | `*-arm64-mac.dmg` + `*-arm64-mac.zip` |
 
 `build-mac` runs after `build`, so the release exists and the mac job only
 appends its assets.
