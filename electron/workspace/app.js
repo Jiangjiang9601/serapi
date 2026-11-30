@@ -3886,6 +3886,33 @@ function previewFor(seg) {
   return (seg && previewRows[Number(seg.no)]) || {};
 }
 
+function applySegmentInfo(data) {
+  if (!data || data.ok === false) return;
+  const rowNo = Number(data.rowNo);
+  const seg = segments.find((item) => Number(item.no) === rowNo);
+  if (!seg) return;
+  if (data.contextId !== undefined) seg.contextId = String(data.contextId || "");
+  if (data.originalId !== undefined) seg.originalId = String(data.originalId || "");
+  if (Array.isArray(data.comments)) seg.comments = data.comments.length;
+  if (data.speaker) seg.speaker = String(data.speaker);
+  if (segments[state.current] !== seg) return;
+  const info = document.querySelector("#infoContext");
+  if (info && data.contextId) info.textContent = String(data.contextId);
+  if (Array.isArray(data.comments)) {
+    const comments = data.comments.map((x) => String(x || "").trim()).filter(Boolean);
+    const target = document.querySelector("#infoComments");
+    if (target) {
+      if (!comments.length) target.textContent = "0";
+      else {
+        const first = comments[0].replace(/\s+/g, " ").slice(0, 32);
+        target.textContent = comments.length > 1 ? `${comments.length} 条：${first}…` : first;
+      }
+      target.title = comments.join("\n");
+    }
+  }
+  renderSegmentInfoExtras();
+}
+
 async function applyContextRows(rows, currentNo, currentText) {
   const host = window.serapiHost;
   if (!host || !host.sidecar) return;
@@ -5609,6 +5636,7 @@ function initEngineEvents() {
       return;
     }
     if (/^term-/.test(String(event.type || ""))) { handleTermEvent(event); return; }
+    if (event.type === "segment-info") { applySegmentInfo(event.data || {}); return; }
     if (event.type !== "preview-context") return;
     const data = event.data || {};
     if (!data.ok || !Array.isArray(data.rows) || !segments[state.current]) return;

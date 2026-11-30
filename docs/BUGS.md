@@ -24,6 +24,7 @@
 | 更新后本地词典完全查不到 | 打包/迁移路径 | portable 不带 dictionaries；个人库配置路径被固定路径覆盖，旧迁移标记跳过 assets；随包携带词典 + 配置路径解析 + v2 个人库补迁；`tests/test_assets.py`/`test_userdata_migration.py` + packaging-contract；SMOKE E89 |
 | QA 问题点击只看行，不跳转/不高亮对应文本 | 交互缺口 | 按 `q.line` 选中并滚动视觉行，CSS Highlight 标出 `q.match`，行加 `qa-focus`；不再改写编辑区 HTML；workspace-contract；SMOKE E90 |
 | 标点浮窗在离标点很远的行尾也出现 | 命中范围 | 仅在指针落在字符 range 的字形框内触发，浮窗以字符 baseline/box 为锚点固定；workspace-contract；SMOKE E91 |
+| 有段信息的行右栏显示空的“—” | 异步事件 | 新版 `segmentInfo` 立即返回空 stub，真正注释通过 `segment-info` 事件到达；工作区未监听该事件；补事件处理并更新段信息；workspace-contract + 定向 DOM 测试；SMOKE E92 |
 | TM 命中带 Tag/换行却按纯文本插入，用户不可见 | API 语义 | sidecar 保留 `tgtTokens/tagDefs` + Tag 徽标/映射插入；`tests/test_sidecar_hit_tokens.py` + `docs/SMOKE.md` E82 |
 
 ## 2026-11-27

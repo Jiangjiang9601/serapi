@@ -200,6 +200,9 @@ assert.ok(app.includes('function punctuationRect')
   'punctuation tooltip only triggers inside the glyph box');
 assert.ok(app.includes('anchorRect.left + anchorRect.width / 2'),
   'punctuation tooltip is positioned from the punctuation, not the mouse');
+assert.ok(app.includes('function applySegmentInfo')
+  && app.includes('event.type === "segment-info"'),
+  'async segment-info events update context/comments after the immediate stub response');
 assert.ok(app.includes('verifyStatusWithTwoSources') && app.includes('statusVerifyTimers'),
   'a lower status must be confirmed by two native reads before downgrading locally');
 const verifyAt = app.indexOf('async function verifyStatusWithTwoSources');
