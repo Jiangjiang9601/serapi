@@ -674,3 +674,23 @@ M4 的前置状态（贡献者 2026-11-29 实测）：bundle 未封装签名，�
 2. 双击插入带 Tag 的 TM，Tag 按当前原文同名/同属性映射，换行 Tag 不新建编号；
 3. 当前原文没有对应 Tag 时取消插入并提示，不得静默插成纯文本；
 4. 插入含换行 Tag 的 TM 后保存，Engine 中目标行结构与 Tag 编号应与插入内容一致。
+## E83 自签 / 内网 CA 服务器：证书放行（2026-11-29）
+
+前置：引擎页地址使用自签或内网 CA 的 https；日志前缀 `[serapi] net:`。
+白名单在应用配置里（默认 `~/.serapi/app.json`，或用 `SERAPI_CONFIG_PATH` 指定）：
+
+```json
+{ "trusted_origins": ["https://memoq.example.com", "https://memoq.example.com:8443"] }
+```
+
+0. 前置断言：宿主只处理 `contents.session === persist:serapi` 的证书错误。如果这个
+   对象比较不成立，日志里**一条 `[serapi] net:` 都不会有**（`SERAPI_DEBUG=1` 时会打印
+   `certificate-error ignored for a non-engine session`）——第 1 步的日志本身就是这条判断的证据。
+1. 不写白名单打开该地址：页面停在证书错误，`did-fail-load -202`；日志出现
+   `[serapi] net: certificate-error`，带 `origin / error / issuer / subject / trusted:false`。
+   欢迎页提示里应给出 `trusted_origins` 这条出路。
+2. 把**地址栏里的 scheme+host+端口**原样写进 `trusted_origins`，重启（或重新连接）：
+   日志同一条变为 `trusted:true`，页面继续加载到 memoQ 登录页。
+3. 边界：白名单不匹配子域、换 scheme、换端口都不生效；`https://host:443` 与 `https://host` 视为同一 origin。
+4. 记录：`electron/net-trust.js`、`electron/tests/net-trust-contract.js`（离线断言默认拒绝与精确匹配）、
+   `docs/BUGS.md` 2026-11-29 证书条目。

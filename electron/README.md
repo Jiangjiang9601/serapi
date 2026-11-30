@@ -57,6 +57,29 @@ the page loads, the login POST fails, and nothing in the app code is wrong.
 - Both are off unless the env var is set; `electron/tests/host-contract.js`
   asserts the redaction and the “keep localStorage” behaviour.
 
+## Certificates and the engine User-Agent
+
+A second, unrelated way to "not log in" is a certificate the system does not
+trust: a self-signed or private-CA memoQ server never reaches the login form
+(`did-fail-load -202`, `ERR_CERT_AUTHORITY_INVALID`). QtWebEngine shows a native
+prompt there; Electron denies by default, so the host has to answer it.
+
+- `certificate-error` is denied unless the page's **origin** is listed in the
+  app config (`<userData>/app.json`):
+
+  ```json
+  { "trusted_origins": ["https://memoq.example.com", "https://memoq.example.com:8443"] }
+  ```
+
+  Matching is exact: scheme, host and non-default port must match; an entry does
+  not cover a subdomain. Every decision logs origin, error, issuer and subject
+  under `[serapi] net: certificate-error`; no certificate is accepted silently.
+- The engine UA is built from the real platform and the real Chromium version,
+  because memoQ picks its editor from it. `SERAPI_UA=<string>` overrides it for
+  one run (A/B a memoQ change without rebuilding).
+- Guards: `electron/tests/net-trust-contract.js`; real-machine steps in
+  `docs/SMOKE.md` E52.
+
 ## Capture
 
 ```powershell
