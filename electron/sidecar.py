@@ -274,6 +274,9 @@ def _workspace_normalize(params):
                     name = str(run.get("name") or "")
                     label = str(run.get("label") or name)
                     if name in ("mq:ch", "br") or label.lower() == "br":
+                        # A newline tag is a visual line boundary for the
+                        # projection; it is not a visible Tag capsule.
+                        runs_out.append({"t": "newline"})
                         continue
                     runs_out.append({"t": "tag", "name": name, "label": label})
             for tag in raw_tags or []:
@@ -291,8 +294,28 @@ def _workspace_normalize(params):
                 tags_out.append({"name": name, "label": label or name})
             return runs_out, tags_out
 
+        def runs_to_lines(runs):
+            lines = [""]
+            for run in runs or []:
+                if run.get("t") == "newline":
+                    lines.append("")
+                elif run.get("t") == "text":
+                    lines[-1] += str(run.get("v") or "")
+            return lines or [""]
+
         src_runs, src_tags = tag_views(item.get("srcRuns"), item.get("srcTags"))
         tgt_runs, tgt_tags = tag_views(item.get("tgtRuns"), item.get("tgtTags"))
+        # Prefer the token/run projection when it actually carries line breaks.
+        # Older fixtures/API responses only provide a plain string with \n; keep
+        # that as the fallback instead of collapsing it to one empty line.
+        if src_runs:
+            projected = runs_to_lines(src_runs)
+            if len(projected) > 1 or len(src_lines) <= 1:
+                src_lines = projected
+        if tgt_runs:
+            projected = runs_to_lines(tgt_runs)
+            if len(projected) > 1 or len(tgt_lines) <= 1:
+                tgt_lines = projected
         rows.append({
             "no": row_no,
             "key": str(item.get("rowId") or ("row-%s" % row_no)),

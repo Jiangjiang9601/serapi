@@ -420,6 +420,7 @@ body.dark .line-limit.over { background: #4a3020; color: #f0b28c; }
 }
 .line-text:focus { outline: none; background: rgba(255,255,255,.38); box-shadow: 0 0 0 2px rgba(31,111,92,.22); }
 .line-text.target-text { color: var(--ink); font-size: var(--editor-fs, 16px); }
+body.target-select-all #codePane .target-text { background: var(--jade-soft); }
 .code-row.current .target-text { color: var(--ink); }
 body.dark .code-row:nth-child(even) { background: rgba(255,255,255,.035); }
 body.dark .line-text:focus { background: rgba(255,255,255,.06); }

@@ -1090,6 +1090,20 @@ function runsFor(seg, side) {
   return lines.map((line) => (line ? [{ t: "text", v: String(line) }] : []));
 }
 
+// One read-only projection for every consumer that needs visual lines:
+// renderer, line limits, QA line indexes and row badges. The token/run stream
+// is authoritative; tgtLines must never be a second, independently updated copy.
+function projectLines(seg, side) {
+  const lines = runsFor(seg, side);
+  return lines.map((runs, index) => {
+    const text = runs
+      .filter((run) => run && run.t === "text")
+      .map((run) => String(run.v || ""))
+      .join("");
+    return { index, runs, text, length: weightedLength(text) };
+  });
+}
+
 function tagPillClass(run, rule) {
   const r = rule || tagRuleFor(run.token || {});
   if (r.kind === "placeholder") return "tag-placeholder";
@@ -1260,7 +1274,7 @@ function insertTargetLineBreak(target) {
     lineRuns = lineRuns.slice();
     while (lineRuns.length <= lineIndex) lineRuns.push([]);
     lineRuns.splice(lineIndex, 1, beforeTokens, afterTokens);
-    let textLines = Array.isArray(seg.tgtLines) ? seg.tgtLines.slice() : [];
+    let textLines = projectLines(seg, "tgt").map((line) => line.text);
     while (textLines.length <= lineIndex) textLines.push("");
     textLines.splice(lineIndex, 1, beforeText, afterText);
     seg.tgtRuns = lineRuns;
@@ -1489,10 +1503,10 @@ function limitSettings() {
 // 轻量实时限制：只算行数/逐行加权长度/整段长度，不跑全量 QA。
 function computeLimitSnapshot(seg) {
   const limits = limitSettings();
-  const targetLines = Array.isArray(seg && seg.tgtLines) ? seg.tgtLines : [];
-  const sourceLines = Array.isArray(seg && seg.srcLines) ? seg.srcLines : [];
-  const lengths = targetLines.map((line) => weightedLength(line));
-  const sourceLengths = sourceLines.map((line) => weightedLength(line));
+  const projectedTarget = seg ? projectLines(seg, "tgt") : [];
+  const projectedSource = seg ? projectLines(seg, "src") : [];
+  const lengths = projectedTarget.map((line) => line.length);
+  const sourceLengths = projectedSource.map((line) => line.length);
   const rowLength = lengths.reduce((sum, n) => sum + n, 0);
   const lineLimit = limitNumber(limits.lineLimit);
   const rowLimit = limitNumber(limits.rowLimit);
@@ -1548,11 +1562,15 @@ function applyLimitSnapshot(seg, snapshot) {
   rows.forEach((row, i) => {
     const len = snapshot.lengths[i];
     const over = snapshot.overLines.has(i);
+    const sourceOnly = row.classList.contains("source-only");
     const rowOver = snapshot.rowOver && i === rows.length - 1 && !over;
-    row.classList.toggle("over-limit", over || rowOver);
+    row.classList.toggle("over-limit", !sourceOnly && (over || rowOver));
     const badge = row.querySelector(".line-limit");
     if (badge) {
-      if (snapshot.lineLimit || over) {
+      if (sourceOnly) {
+        badge.textContent = "";
+        badge.classList.remove("over");
+      } else if (snapshot.lineLimit || over) {
         const extra = snapshot.lineLimit && len > snapshot.lineLimit
           ? ` +${formatLimit(len - snapshot.lineLimit)}` : "";
         badge.textContent = snapshot.lineLimit
@@ -1952,6 +1970,7 @@ function renderEditor(seg) {
   }
   $$("#codePane .target-text").forEach((el) => el.addEventListener("input", (event) => {
     const __perfT0 = PERF_ON ? performance.now() : 0;
+    document.body.classList.remove("target-select-all");
     $("#statusNote").textContent = "草稿 · 有未保存修改";
     $("#targetState").textContent = "草稿";
     pendingRowStatus.delete(String(seg.key));
@@ -2369,6 +2388,68 @@ function targetElementOf(node) {
   return el && el.closest ? el.closest(".target-text") : null;
 }
 
+function targetTextElements() {
+  return Array.from(document.querySelectorAll("#codePane .code-row:not(.source-only) .target-text"));
+}
+
+function selectAllTargetText() {
+  const lines = targetTextElements();
+  if (!lines.length) return false;
+  const first = lines[0];
+  const last = lines[lines.length - 1];
+  const range = document.createRange();
+  range.setStart(first, 0);
+  range.setEnd(last, last.childNodes.length);
+  const sel = window.getSelection();
+  if (!sel) return false;
+  first.focus();
+  sel.removeAllRanges();
+  sel.addRange(range);
+  savedTargetRange = range.cloneRange();
+  document.body.classList.add("target-select-all");
+  return true;
+}
+
+function selectionCoversAllTargets() {
+  const lines = targetTextElements();
+  if (!lines.length) return false;
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount || sel.isCollapsed) return false;
+  const range = sel.getRangeAt(0);
+  const last = lines[lines.length - 1];
+  return range.startContainer === lines[0] && range.startOffset === 0
+    && range.endContainer === last && range.endOffset === last.childNodes.length;
+}
+
+function clearAllTargetText() {
+  const seg = segments[state.current];
+  if (!seg) return false;
+  document.body.classList.remove("target-select-all");
+  seg.tgtRuns = [[]];
+  seg.tgtLines = [""];
+  seg.tgt = "";
+  state.currentLine = 0;
+  seg._dirty = true;
+  seg._userEdited = true;
+  seg._localEditSeq = (seg._localEditSeq || 0) + 1;
+  pendingRowStatus.delete(String(seg.key));
+  saveDraftSoon(seg);
+  renderEditor(seg);
+  const first = targetTextElements()[0];
+  if (first) {
+    first.focus();
+    const range = document.createRange();
+    range.selectNodeContents(first);
+    range.collapse(true);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+  $("#statusNote").textContent = "草稿 · 已清空译文";
+  $("#targetState").textContent = "草稿";
+  return true;
+}
+
 function markTargetLine(rowEl) {
   if (!rowEl) return;
   $$("#codePane .code-row.current").forEach((row) => row.classList.remove("current"));
@@ -2389,9 +2470,13 @@ function rememberTargetSelection() {
 document.addEventListener("selectionchange", () => {
   const t0 = PERF_ON ? performance.now() : 0;
   rememberTargetSelection();
+  if (document.body.classList.contains("target-select-all") && !selectionCoversAllTargets()) {
+    document.body.classList.remove("target-select-all");
+  }
   if (PERF_ON) perfAdd("selectionTarget", performance.now() - t0);
 });
 document.addEventListener("pointerdown", () => {
+  document.body.classList.remove("target-select-all");
   const t0 = PERF_ON ? performance.now() : 0;
   rememberTargetSelection();
   if (PERF_ON) perfAdd("selectionPointer", performance.now() - t0);
@@ -2624,6 +2709,32 @@ function insertTokensAtTarget(tokens) {
   if (autosaveNote()) autosaveNote().textContent = "草稿保存中…";
   return true;
 }
+
+function insertPlainTextAtTarget(text) {
+  const clean = String(text || "").replace(/\r\n?/g, "\n");
+  if (!clean) return false;
+  if (!targetTextElements().length) return false;
+  // If the user selected the whole target, a paste replaces it; otherwise
+  // insert at the caret and turn pasted line breaks into real target rows.
+  if (selectionCoversAllTargets()) clearAllTargetText();
+  const lines = clean.split("\n");
+  for (let i = 0; i < lines.length; i += 1) {
+    if (i > 0) insertTargetLineBreak(activeTargetText());
+    if (lines[i]) insertTextAtTarget(lines[i]);
+  }
+  $("#statusNote").textContent = "草稿 · 已粘贴纯文本";
+  $("#targetState").textContent = "草稿";
+  return true;
+}
+
+document.querySelector("#codePane")?.addEventListener("paste", (event) => {
+  const target = targetElementOf(event.target);
+  if (!target) return;
+  event.preventDefault();
+  const text = event.clipboardData && event.clipboardData.getData
+    ? event.clipboardData.getData("text/plain") : "";
+  if (text) insertPlainTextAtTarget(text);
+}, true);
 
 function stripHitTagMarkers(text) {
   return String(text || "").replace(/\[[^\[\]]{1,48}\]/g, "");
@@ -3729,9 +3840,17 @@ async function saveCurrentSegment(confirm) {
       engineRefreshQuietUntil = Math.max(engineRefreshQuietUntil, Date.now() + 900);
     }
     if (confirm) {
-      const confirmed = await host.invokeEngineApi("confirmSegment", [seg.no]);
+      // Confirm with the exact rowId used by writeSegment. Passing only rowNo
+      // lets the bridge re-resolve a long document's row from a possibly stale
+      // window, so a different row can be confirmed while this one stays edited.
+      const confirmed = await host.invokeEngineApi("confirmSegment", [seg.no, seg.key]);
       if (!confirmed || !confirmed.ok || !confirmed.value || !confirmed.value.ok) {
         toast("保存完成，但确认失败");
+        return;
+      }
+      const confirmedRowId = String(confirmed.value.rowId || "");
+      if (confirmedRowId && confirmedRowId !== String(seg.key)) {
+        toast(`确认行不一致（写入 ${seg.key}，确认 ${confirmedRowId}），请重试`);
         return;
       }
       // confirmSegment returns "pending"; the real status arrives through a
@@ -6915,7 +7034,24 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey
       && e.target && e.target.closest && e.target.closest("#codePane .target-text")) {
     e.preventDefault();
+    if (selectionCoversAllTargets()) {
+      clearAllTargetText();
+      return;
+    }
     insertTargetLineBreak(e.target.closest("#codePane .target-text"));
+    return;
+  }
+  if (e.key === "Backspace" && !e.ctrlKey && !e.metaKey
+      && targetElementOf(e.target) && selectionCoversAllTargets()) {
+    e.preventDefault();
+    clearAllTargetText();
+    return;
+  }
+  const ctrlSelectAll = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a"
+    && targetElementOf(e.target);
+  if (ctrlSelectAll) {
+    e.preventDefault();
+    selectAllTargetText();
     return;
   }
   if (e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.metaKey) {

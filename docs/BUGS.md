@@ -16,6 +16,10 @@
 | Engine 改成已编辑但 Serapi 仍显示 R2；metaOnly 缺行时状态不更新 | API 语义 | 事件 rowIds + 单行强制刷新 + 双源校验；`workspace-contract` + `docs/SMOKE.md` E71/E80 |
 | Ctrl+Enter 自动跳段后立即输入，被异步详情回填覆盖 | 集成崩溃 | 编辑代际/脏保护 + 自动跳段取消；`workspace-contract` + `docs/SMOKE.md` E81 |
 | 长文档 Ctrl+Enter 确认后本地 R2、Engine 仍 edited | API 语义 | 空 `_serverTgt` 基线导致不必要的写回，写回与确认竞争；以 `seg.tgt` 兜底基线；`workspace-contract` + `docs/SMOKE.md` E71/E80 |
+| 字数限制把整段字数都算到第一行，第二行显示 0/N | 模型漂移 | 限制改读 `projectLines(tokens)`，不再读独立的 `tgtLines`；sidecar 也从 runs 投影行；`tests/test_workspace_lines.py` + workspace-contract；SMOKE E85 |
+| Ctrl+A 只能选中当前 contenteditable，Enter 不能清空全段 | 交互模型 | 编辑器级全选 + 全选后 Enter/Backspace 清空所有 target 行；workspace-contract；SMOKE E86 |
+| 网页/TM 纯文本粘贴带外部 HTML 样式 | 集成污染 | paste 只取 `text/plain`，多行按纯文本行重建；workspace-contract；SMOKE E86 |
+| 长文档确认落到错误行，本地 R2/Engine edited | P0-04 行 ID | 确认调用传 write 使用的 rowId，并校验返回 rowId；`bridge/row_ops.js` + workspace-contract；SMOKE E87 |
 | TM 命中带 Tag/换行却按纯文本插入，用户不可见 | API 语义 | sidecar 保留 `tgtTokens/tagDefs` + Tag 徽标/映射插入；`tests/test_sidecar_hit_tokens.py` + `docs/SMOKE.md` E82 |
 
 ## 2026-11-27

@@ -3,12 +3,17 @@
   if (window.__mdRowOps) return;
 
   function create(deps) {
-    function newRowAction(rowNo, action) {
+    function newRowAction(rowNo, action, rowIdOverride) {
       var base = deps.docBase();
       if (!base) return { ok: false, err: '新版文档 API 未就绪' };
       var target = parseInt(rowNo, 10);
       if (!isFinite(target) || target < 1) return { ok: false, err: '行号无效' };
-      var rowId = deps.rowIdWrite(target);
+      // The workspace already has the exact rowId used for writeSegment. Do not
+      // resolve it again from a long document's row-number cache: a stale window
+      // can confirm a different row than the one just written.
+      var rowId = (rowIdOverride !== undefined && rowIdOverride !== null && rowIdOverride !== '')
+        ? String(rowIdOverride)
+        : deps.rowIdWrite(target);
       if (rowId === null) {
         try {
           var cached = deps.rowsState().rows[target];
@@ -194,9 +199,9 @@
         { rowCount: Math.max(1, parseInt(rowCount, 10) || 1) }, req);
     }
 
-    function api_confirmSegment(rowNo) {
+    function api_confirmSegment(rowNo, rowIdOverride) {
       var kind = deps.detect();
-      if (kind === 'new') return newRowAction(rowNo, 'confirm');
+      if (kind === 'new') return newRowAction(rowNo, 'confirm', rowIdOverride);
       if (kind !== 'old') return { ok: false, err: 'confirmSegment 仅新版/旧版编辑器支持' };
       try {
         var inp = deps.pageConfirmInput();

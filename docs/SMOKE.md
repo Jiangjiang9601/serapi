@@ -694,6 +694,27 @@ M4 的前置状态（贡献者 2026-11-29 实测）：bundle 未封装签名，�
 3. 边界：白名单不匹配子域、换 scheme、换端口都不生效；`https://host:443` 与 `https://host` 视为同一 origin。
 4. 记录：`electron/net-trust.js`、`electron/tests/net-trust-contract.js`（离线断言默认拒绝与精确匹配）、
    `docs/BUGS.md` 2026-11-29 证书条目。
+## E85 行字数按视觉行投影（2026-11-30）
+
+1. 选一段目标有 2 个以上换行 Tag 的译文：行号、每行 `当前/上限`、整段字数应分别对应视觉行，第二行起不得显示 `0/24`；
+2. 同一段切换离开再回来，行计数不得退回第一行；
+3. 全角/半角计数仍按 1 / 0.5，Tag 不计；
+4. `tests/test_workspace_lines.py` 与 workspace-contract 必须通过。
+
+## E86 Ctrl+A/粘贴只走编辑器模型（2026-11-30）
+
+1. 焦点在译文行按 Ctrl+A：所有 target 行出现全选高亮；按 Enter 或 Backspace 后整段清空为一行空行；
+2. 从网页复制带颜色/字体的 HTML，粘贴后编辑区不得出现 `<span style>`/`<font>`/外部颜色；
+3. 从 TM 复制纯文本粘贴，只保留文本和当前编辑器样式；多行文本按行重建；
+4. 清空/粘贴后 Ctrl+S 写回的行数和字数为视觉行结果，不得丢换行 Tag。
+
+## E87 确认必须使用写回同一 rowId（2026-11-30）
+
+1. 长文档第 590/591 行附近选一段，编辑后 Ctrl+Enter；
+2. 写回和确认必须落到同一个 rowId；返回的 rowId 与 `seg.key` 不一致时应提示并拒绝显示“已确认”；
+3. 确认后 0/1/3/10 秒读取 Engine 状态，应稳定为确认态；不得出现本地 R2、Engine edited；
+4. 失败时保留本地正文，不得静默伪装确认成功。
+
 ## E84 登录过重启（session cookie 落盘，2026-11-29）
 
 memoQ 的登录是三个没有过期时间的 session cookie；Chromium 正常退出会丢弃它们。

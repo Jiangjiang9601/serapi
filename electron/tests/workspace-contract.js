@@ -174,6 +174,18 @@ assert.ok(app.includes('if (current._userEdited) return;'),
   'auto-advance is cancelled if the translator starts typing');
 assert.ok(app.includes('seg._serverTgt === ""'),
   'an empty private baseline cannot turn Ctrl+Enter into a spurious write');
+assert.ok(app.includes('confirmSegment", [seg.no, seg.key]')
+  && fs.readFileSync(path.join(__dirname, '..', '..', 'bridge', 'row_ops.js'), 'utf8')
+    .includes('rowIdOverride'),
+  'confirm uses the same rowId as write instead of re-resolving a long-document row number');
+assert.ok(app.includes('function projectLines') && app.includes('computeLimitSnapshot')
+  && app.includes('projectLines(seg, "tgt")'),
+  'line limits and rendered rows share one token projection');
+assert.ok(app.includes('function selectAllTargetText') && app.includes('selectionCoversAllTargets')
+  && app.includes('clearAllTargetText'),
+  'Ctrl+A selects all target rows and Enter/Backspace can clear the selected segment');
+assert.ok(app.includes('getData("text/plain")'),
+  'external paste is forced to plain text');
 assert.ok(app.includes('verifyStatusWithTwoSources') && app.includes('statusVerifyTimers'),
   'a lower status must be confirmed by two native reads before downgrading locally');
 const verifyAt = app.indexOf('async function verifyStatusWithTwoSources');
