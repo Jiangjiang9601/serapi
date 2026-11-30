@@ -1,29 +1,58 @@
-/* 过滤：新版 filter API + 旧版原生过滤面板。 */
+/* 过滤：新版 filter API + 旧版原生过滤面板。
+ *
+ * 新版 filterReq(direction, source, target, regex, statuses)：
+ *   - statuses 是 memoQ 原生状态枚举数组（五分类映射见 electron/workspace/full-filter.js）；
+ *   - 请求体固定 {filterSet:{status:[...], content:...}, sorting:'none'}；
+ *   - POST 只代表“请求已受理”，返回 {ok:true, pending:true, req}，结果
+ *     （rangesByRowIds → 0 基 rowIds → 1 基 rowNos）通过只读 filterState API 轮询。
+ *     rows-updated 事件不带 rowIds，不能当成状态过滤结果；
+ *   - 每次请求递增 req；迟到的旧响应只丢弃，不能覆盖新请求的 rowIds/状态。
+ *
+ * 旧版编辑器仍走原生过滤面板（同步调用），行为不变。
+ *
+ * 待真机验证：状态过滤的 rangesByRowIds 是否覆盖每个命中行；状态枚举是否完全一致。
+ */
 (function () {
   if (window.__mdFilterWorkflow) return;
   function create(deps) {
-    function filterReq(direction, sourceText, targetText, regex) {
+    // 新版：发起一次过滤请求，返回 pending + req；响应只认可 req 最新的那一次。
+    function startNew(filterSet, clear) {
+      var f = deps.filterState();
+      var req = Number(f.req || 0) + 1;
+      f.req = req;
+      f.status = 'pending';
+      f.error = '';
+      deps.filterPost(filterSet, function (err, rowIds) {
+        if (Number(f.req) !== req) return; // 旧请求的迟到响应：丢弃
+        if (err) {
+          f.status = 'error';
+          f.error = String(err).slice(0, 160);
+          try { deps.push('filter-error', { err: f.error }); } catch (e) {}
+          return;
+        }
+        var ids = Array.isArray(rowIds) ? rowIds : [];
+        var nos = [];
+        if (!clear) {
+          for (var i = 0; i < ids.length; i++) {
+            var id = Number(ids[i]);
+            if (isFinite(id) && id >= 0) nos.push(id + 1); // 0 基 rowId → 1 基段号
+          }
+        }
+        f.active = !clear;
+        f.rowIds = clear ? [] : ids;
+        f.rowNos = clear ? [] : nos;
+        f.status = 'done';
+        f.error = '';
+        deps.rowsReset();
+        try { deps.push('rows-updated', { source: clear ? 'filter-clear' : 'filter' }); } catch (e) {}
+      });
+      return { ok: true, pending: true, req: req };
+    }
+
+    function filterReq(direction, sourceText, targetText, regex, statuses) {
       try {
         if (deps.detect() === 'new') {
-          var f = deps.filterState();
-          f.status = 'pending';
-          f.error = '';
-          var filterSet = deps.filterSet(sourceText, targetText, regex);
-          var clear = !Object.keys(filterSet).length;
-          deps.filterPost(filterSet, function (err, rowIds) {
-            if (err) {
-              f.status = 'error';
-              f.error = String(err).slice(0, 160);
-              try { deps.push('filter-error', { err: f.error }); } catch (e) {}
-              return;
-            }
-            f.active = !clear;
-            f.rowIds = clear ? [] : rowIds;
-            f.status = 'done';
-            deps.rowsReset();
-            try { deps.push('rows-updated', { source: 'filter' }); } catch (e) {}
-          });
-          return { ok: true, pending: true };
+          return startNew(deps.filterSet(sourceText, targetText, regex, statuses), false);
         }
         if (deps.detect() !== 'old') return { ok: false, err: '过滤器仅旧版支持' };
         var target = direction === 'target';
@@ -47,25 +76,7 @@
     }
     function clearFilterReq() {
       try {
-        if (deps.detect() === 'new') {
-          var f = deps.filterState();
-          f.status = 'pending';
-          f.error = '';
-          deps.filterPost({}, function (err) {
-            if (err) {
-              f.status = 'error';
-              f.error = String(err).slice(0, 160);
-              try { deps.push('filter-error', { err: f.error }); } catch (e) {}
-              return;
-            }
-            f.active = false;
-            f.rowIds = [];
-            f.status = 'idle';
-            deps.rowsReset();
-            try { deps.push('rows-updated', { source: 'filter-clear' }); } catch (e) {}
-          });
-          return { ok: true, pending: true };
-        }
+        if (deps.detect() === 'new') return startNew({}, true);
         if (deps.detect() !== 'old') return { ok: false, err: '过滤器仅旧版支持' };
         var el = deps.pageFilterInput('source');
 
@@ -80,7 +91,29 @@
       } catch (e) { return { ok: false, err: '清除过滤器 ERR ' + e.message }; }
     }
 
-    return { filterReq, clearFilterReq };
+    // 只读快照：状态过滤结果（rowIds 0 基 / rowNos 1 基）、pending/done/error、请求序号。
+    function filterState() {
+      try {
+        if (deps.detect() === 'old') {
+          return { ok: true, editor: 'old', active: false, rowIds: [], rowNos: [],
+                   status: 'idle', error: '', req: 0 };
+        }
+        var f = deps.filterState();
+        return {
+          ok: true, editor: 'new', doc: String(f.doc || ''),
+          active: !!f.active,
+          rowIds: Array.isArray(f.rowIds) ? f.rowIds.slice() : [],
+          rowNos: Array.isArray(f.rowNos) ? f.rowNos.slice() : [],
+          status: String(f.status || 'idle'),
+          error: String(f.error || ''),
+          req: Number(f.req || 0),
+        };
+      } catch (e) {
+        return { ok: false, error: String(e && e.message || e).slice(0, 160) };
+      }
+    }
+
+    return { filterReq, clearFilterReq, filterState };
   }
   window.__mdFilterWorkflow = { create: create };
 })();

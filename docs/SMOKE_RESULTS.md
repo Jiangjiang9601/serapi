@@ -8,9 +8,9 @@
 
 | 项 | 结果 |
 |---|---|
-| E104 状态分类过滤（五分类、全文命中、旧请求丢弃、清除恢复） | ☐ 未验证（无真实 memoQ 文档；离线模型测试通过） |
+| E104 状态分类过滤（五分类、原生 filterSet.status、旧请求丢弃、回退标注、清除恢复） | ☐ 未验证（无真实 memoQ 文档；离线模型/运行时测试通过） |
 | E105 原文/译文全文过滤（未加载段命中、debounce/缓存、写回 rowId、跳行边界） | ☐ 未验证（无真实 memoQ 文档；离线模型测试通过） |
-| memoQ 原生 filterSet 状态字段 | ☐ 未验证（无真实响应样本；当前不假设支持） |
+| memoQ 原生 filterSet.status 的真实返回行 / 状态枚举完整性 | ☐ 未验证（有当前前端 bundle 字段证据；无真实响应样本；合成 fixture 已标 synthetic） |
 | 真实长文档全文扫描耗时 / 10,000 段 | ☐ 未验证（需真机记录 E105） |
 
 守卫：`tests/test_status_filter.js`、`tests/test_filter_runtime.js`、`tests/test_full_document_ops.py`、`electron/tests/workspace-contract.js`；策略见 `docs/FULL_DOCUMENT_OPS.md`。

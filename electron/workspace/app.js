@@ -637,6 +637,12 @@ async function loadEngineSnapshot() {
     try {
       const listed = await host.invokeEngineApi("listRows", []);
       if (listed && listed.ok && listed.value && listed.value.ok) {
+        if (listed.value.filtered) {
+          // 工作区重载后引擎仍停在上一次原生状态过滤上：清掉再重试，绝不把
+          // 命中数当成文档总段数。
+          await clearNativeStatusFilter();
+          continue;
+        }
         const rows = listed.value.rows;
         if (Array.isArray(rows) && rows.length) {
           const normalized = await host.sidecar.call("workspace.normalize", {
@@ -5577,7 +5583,21 @@ async function refreshWorkspaceFromEngineInner(force = false) {
       for (const timer of statusVerifyTimers.values()) clearTimeout(timer);
       statusVerifyTimers.clear();
     }
+    // 原生状态过滤只改 memoQ 的视图：过滤期间 listRows 的 total 是命中数而不是
+    // 文档总段数。工作区列表由 filterHits 驱动，暂停整文档刷新，绝不拿命中数
+    // 覆盖文档总段数/骨架。
+    if (filterNativeStatusActive || filterNativeStatusBusy) return false;
     const listed = await host.invokeEngineApi("listRows", []);
+    if (listed && listed.ok && listed.value && listed.value.ok && listed.value.filtered) {
+      // 残留的原生过滤（工作区重载/清除超时，可能 0 命中）：先清掉再刷新，不能
+      // 把命中数当成文档总段数。清除失败时节流重试。
+      if (!filterNativeStatusActive && !filterNativeStatusBusy
+          && Date.now() >= filterNativeClearRetryAt) {
+        filterNativeClearRetryAt = Date.now() + 5000;
+        clearNativeStatusFilter().catch(() => {});
+      }
+      return false;
+    }
     if (listed && listed.ok && listed.value && listed.value.ok
         && Array.isArray(listed.value.rows) && listed.value.rows.length) {
       const rows = listed.value.rows;
@@ -6134,6 +6154,16 @@ if (event.type === "row-action-result") {
     if (event.type === "bridge-ready" || event.type === "rows-updated" || event.type === "row-changed") {
       const evRows = event.data && Array.isArray(event.data.rowIds) ? event.data.rowIds : [];
             if (event.type === "bridge-ready") freshStatusAvailable = null;
+      if (event.type === "bridge-ready") {
+        // 引擎页重载后 bridge 的过滤状态随页面重建；旧的原生过滤标志必须作废，
+        // 否则刷新守卫会永远挡住整文档刷新。
+        filterNativeFilterAvailable = null;
+        filterNativeStatusActive = false;
+        filterNativeStatusBusy = 0;
+        filterNativeStatusHits = null;
+        filterNativeFallbackNotified = false;
+        filterNativeLastError = "";
+      }
       if (event.type === "bridge-ready" || event.type === "rows-updated") { refreshPageMeta(); refreshTagProfile(false); }
       if (event.type === "rows-updated" && event.data && Array.isArray(event.data.rowIds)
           && event.data.rowIds.length) {
@@ -6396,15 +6426,19 @@ function selectSegment(no, source) {
 /* ---- 全文过滤：状态分类 + 原文/译文条件 ----
  *
  * 策略（与 docs/FULL_DOCUMENT_OPS.md 一致）：
- *   1) 分类（全部/确认/R1/R2/拒绝）只做一次整份文档状态扫描
- *      （rowStatuses metaOnly，分块），之后在全文状态索引上按分类重新判定；
- *   2) 原文/译文本搜索与叠加条件复用一次整份文档扫描（scanRows entireRow），
- *      结果缓存复用，输入 debounce 后只过滤一次；
- *   3) 两者都用“整份文档命中段号”驱动段列表，段号保持真实文档段号，
- *      写回/确认仍按 rowId；不再在已加载块上做局部状态过滤冒充全文；
- *   4) memoQ 新版 filterSet 只有 source/target 文本字段证据，没有状态字段证据，
- *      因此状态分类不走原生 filter（待真机验证原生字段）；原生过滤代码仍保留在
- *      bridge/filter_api.js 供后续真机确认。
+ *   1) 分类（全部/确认/R1/R2/拒绝）走 memoQ 原生 filterSet.status（全文 API）：
+ *      POST /filter {filterSet:{status:[...]}, sorting:'none'} → rangesByRowIds
+ *      的 0 基 rowId → 1 基真实段号，直接驱动全文命中列表。字段/枚举证据来自
+ *      当前 memoQ 前端 bundle 的 getFilterSetFromUiState（见 bridge/filter_api.js）；
+ *      待真机验证：返回行是否覆盖全部命中行、枚举是否完全一致。
+ *   2) 原生 filter 不可用/明确失败时才回退全文状态扫描（rowStatuses metaOnly），
+ *      回退必须在过滤栏标注，不能把扫描结果伪装成原生结果。
+ *   3) 原文/译文本搜索与叠加条件复用一次整份文档扫描（scanRows entireRow），
+ *      与状态命中取交集；结果缓存复用，输入 debounce 后只过滤一次；
+ *   4) 命中段号保持真实文档段号，写回/确认仍按 rowId；不再在已加载块上做局部
+ *      过滤冒充全文；
+ *   5) 原生状态过滤激活期间 memoQ 视图是过滤后的，listRows.total 是命中数而不是
+ *      文档总段数：暂停基于 listRows 的整文档刷新，绝不拿命中数覆盖骨架总数。
  */
 const filterBar = document.querySelector("#filterBar");
 const filterText = document.querySelector("#filterText");
@@ -6414,6 +6448,10 @@ const FILTER_CORPUS_TTL_MS = 120000;
 const FILTER_STATUS_CHUNK = 800;
 const FILTER_SCAN_CHUNK = 300;
 const FILTER_TEXT_DEBOUNCE_MS = 350;
+// 原生状态过滤：POST 只返回 pending + req，结果靠只读 filterState 轮询。
+const FILTER_NATIVE_STATUS_POLL_MS = 80;
+const FILTER_NATIVE_STATUS_TIMEOUT_MS = 6000;
+const FILTER_NATIVE_CLEAR_TIMEOUT_MS = 2500;
 const filterRunState = window.SerapiFullFilter ? window.SerapiFullFilter.createRunState() : { seq: 0 };
 let filterStatusIndex = { doc: "", at: 0, total: 0, byNo: new Map(), inFlight: null, inFlightKey: "", gen: 0 };
 let filterTextCorpus = { doc: "", at: 0, total: 0, rows: [], byNo: new Map(), inFlight: null, inFlightKey: "", gen: 0 };
@@ -6424,6 +6462,185 @@ let filterBusy = false;
 let filterSavedScrollTop = null;
 let filterDebounceTimer = 0;
 let filterRecomputeTimer = 0;
+// 原生状态过滤状态机：
+//   filterNativeStatusActive = memoQ 视图当前处于我们设置的原生过滤下；
+//   filterNativeStatusBusy   = 正在请求/清除的计数（期间 memoQ 视图状态未知）；
+//   filterNativeStatusHits   = 原生 filter 命中的全文段号（本地确认/拒绝只补这里）；
+//   filterNativeFilterAvailable = capabilities.features.filter 缓存。
+let filterNativeStatusActive = false;
+let filterNativeStatusBusy = 0;
+let filterNativeStatusHits = null;
+let filterNativeFilterAvailable = null;
+let filterNativeFallbackNotified = false;
+let filterNativeLastError = "";
+let filterNativeClearRetryAt = 0;
+
+function nativeFilterBusyBegin() { filterNativeStatusBusy += 1; }
+function nativeFilterBusyEnd() { filterNativeStatusBusy = Math.max(0, filterNativeStatusBusy - 1); }
+
+function filterSleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, Math.max(0, Number(ms) || 0)));
+}
+
+function filterEngineErrText(reply, value) {
+  const source = value || (reply && reply.value) || null;
+  const text = String((source && (source.err || source.error))
+    || (reply && reply.error) || "");
+  return text ? "：" + text.slice(0, 120) : "";
+}
+
+// 原生状态过滤能力：新版编辑器 + capabilities.features.filter（文档 API 就绪）。
+async function canUseNativeStatusFilter(host) {
+  if (filterNativeFilterAvailable !== null) return filterNativeFilterAvailable;
+  if (!host || !host.invokeEngineApi) { filterNativeFilterAvailable = false; return false; }
+  try {
+    const caps = await host.invokeEngineApi("capabilities", []);
+    filterNativeFilterAvailable = !!(caps && caps.ok && caps.value && caps.value.ok
+      && caps.value.editor === "new"
+      && caps.value.features && caps.value.features.filter);
+  } catch (_) { filterNativeFilterAvailable = false; }
+  return filterNativeFilterAvailable;
+}
+
+// 发一次原生状态过滤并轮询结果。POST 返回 {pending:true, req}；只接受 req 匹配的
+// 最新状态。返回 {mode:'native', nos:[1 基段号], rowIds:[0 基 rowId]}。
+async function requestNativeStatusFilter(statuses) {
+  const host = window.serapiHost;
+  if (!host || !host.invokeEngineApi) throw new Error("Engine 未就绪");
+  const started = await host.invokeEngineApi("filterReq", ["source", "", "", false, statuses || []]);
+  const value = started && started.value;
+  if (!started || !started.ok) {
+    throw new Error("原生状态过滤调用失败" + filterEngineErrText(started, value));
+  }
+  if (!value || !value.ok) {
+    throw new Error("原生状态过滤未启动" + filterEngineErrText(null, value));
+  }
+  const req = Number(value.req);
+  if (!Number.isFinite(req) || req < 1) throw new Error("原生状态过滤缺少请求序号");
+  // 本轮过滤运行的序号：分类再切换后，旧轮询必须尽快退出，不能把旧分类结果应用回来。
+  const seq = Number(filterRunState.seq);
+  const deadline = Date.now() + FILTER_NATIVE_STATUS_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    if (Number(filterRunState.seq) !== seq) throw new Error("原生状态过滤已被新分类取消");
+    await filterSleep(FILTER_NATIVE_STATUS_POLL_MS);
+    const reply = await host.invokeEngineApi("filterState", []);
+    const st = reply && reply.value;
+    if (!reply || !reply.ok || !st || !st.ok) {
+      throw new Error("原生状态过滤状态读取失败" + filterEngineErrText(reply, st));
+    }
+    if (Number(st.req) !== req) continue; // 旧请求的状态：继续等本轮
+    if (st.status === "error") {
+      throw new Error(String(st.error || "memoQ 过滤失败").slice(0, 160));
+    }
+    if (st.status !== "done") continue; // pending
+    const nos = Array.isArray(st.rowNos)
+      ? st.rowNos.map(Number).filter((no) => Number.isFinite(no) && no >= 1)
+      : [];
+    return { mode: "native", nos, rowIds: Array.isArray(st.rowIds) ? st.rowIds.slice() : [] };
+  }
+  throw new Error("原生状态过滤超时（" + FILTER_NATIVE_STATUS_TIMEOUT_MS + "ms）");
+}
+
+// 清除引擎原生过滤。成功才解除刷新守卫；失败时保留守卫（memoQ 视图可能仍在过
+// 滤，listRows 的 total 不能当文档总段数），由下一次清除/切文档重试。
+async function clearNativeStatusFilter() {
+  const host = window.serapiHost;
+  if (!host || !host.invokeEngineApi) { filterNativeStatusActive = false; return true; }
+  nativeFilterBusyBegin();
+  try {
+    const started = await host.invokeEngineApi("clearFilterReq", []);
+    const value = started && started.value;
+    if (!started || !started.ok || !value || !value.ok) {
+      throw new Error("清除原生过滤失败" + filterEngineErrText(started, value));
+    }
+    const req = Number(value.req);
+    const deadline = Date.now() + FILTER_NATIVE_CLEAR_TIMEOUT_MS;
+    while (Date.now() < deadline) {
+      await filterSleep(60);
+      const reply = await host.invokeEngineApi("filterState", []);
+      const st = reply && reply.value;
+      if (!reply || !reply.ok || !st || !st.ok) throw new Error("清除原生过滤状态读取失败");
+      // 清除请求已被更新的过滤请求取代：让位给新请求，不算失败。
+      if (Number.isFinite(req) && Number(st.req) !== req) {
+        filterNativeStatusActive = false;
+        filterNativeStatusHits = null;
+        return true;
+      }
+      if (!st.active && st.status !== "pending") {
+        filterNativeStatusActive = false;
+        filterNativeStatusHits = null;
+        return true;
+      }
+    }
+    throw new Error("清除原生过滤超时");
+  } catch (err) {
+    filterNativeLastError = String(err && err.message || err).slice(0, 160);
+    return false;
+  } finally {
+    nativeFilterBusyEnd();
+  }
+}
+
+// 状态分类取数：正常路径就是原生 filter；只有明确失败才回退全文状态扫描，
+// 回退由 statusFallback 标记，过滤栏与 toast 都会写明。
+async function loadStatusFilterHits(categoryKey) {
+  const mod = window.SerapiFullFilter;
+  const statuses = mod ? mod.categoryNativeStatuses(categoryKey) : null;
+  const seq = Number(filterRunState.seq);
+  nativeFilterBusyBegin();
+  try {
+    const native = await requestNativeStatusFilter(statuses);
+    filterNativeStatusActive = true;
+    filterNativeLastError = "";
+    return native;
+  } catch (err) {
+    // 分类已被新点击取代：本轮直接作废，不能清掉新一轮刚发出的原生过滤。
+    if (Number(filterRunState.seq) !== seq) throw err;
+    filterNativeLastError = String(err && err.message || err).slice(0, 160);
+    // 引擎网格可能还停在上一次原生过滤上：先清除，避免把命中数当总段数。
+    await clearNativeStatusFilter();
+    const index = await loadFullStatusIndex(); // 再失败会走 onFailed
+    return { mode: "fallback-scan", statuses: index, reason: filterNativeLastError };
+  } finally {
+    nativeFilterBusyEnd();
+  }
+}
+
+// 统一判定入口：原生命中 / 回退扫描索引 / 文本语料 → 全文命中段号。
+function evaluateDocumentFilter(options) {
+  const mod = window.SerapiFullFilter;
+  const opts = options || {};
+  const native = opts.nativeStatus || null;
+  const nativeNos = native && native.mode === "native" ? native.nos : null;
+  const scan = native && native.mode === "fallback-scan" ? native.statuses : (opts.statuses || null);
+  const result = mod.computeHits({
+    total: opts.total,
+    category: opts.category,
+    query: opts.query,
+    conditions: opts.conditions,
+    statusNos: nativeNos,
+    statusAt: (no) => String((scan && scan.byNo ? scan.byNo.get(no) : "") || ""),
+    rowAt: (no) => (opts.corpus && opts.corpus.byNo ? opts.corpus.byNo.get(no) : null),
+    matcher: window.SerapiFilter ? window.SerapiFilter.matches : null,
+  });
+  if (native && native.mode === "fallback-scan") {
+    result.statusFallback = true;
+    result.statusFallbackReason = String(native.reason || "").slice(0, 120);
+    if (!filterNativeFallbackNotified) {
+      filterNativeFallbackNotified = true;
+      toast(i18nText("workspace.toast.filter_native_unavailable", {},
+        "memoQ 原生状态过滤不可用，已回退全文状态扫描"));
+    }
+  }
+  return result;
+}
+
+// 该分类对应的归一化状态（本地确认/拒绝后补原生命中用）。
+function normalizedStatusForCategory(key) {
+  const mod = window.SerapiFullFilter;
+  const statuses = mod ? mod.categoryStatuses(key) : null;
+  return statuses && statuses.length ? statuses[0] : "";
+}
 
 function filterDocumentKey() {
   const fromUrl = String(currentDocumentUrl || virtualDocumentUrl || "");
@@ -6469,7 +6686,11 @@ function renderFilterSummary() {
   const mod = window.SerapiFullFilter;
   const total = Number(filterMeta.total) || Number(documentRowTotal) || segments.length;
   const parts = [];
-  const label = mod && filterMeta.category !== "all" ? mod.categoryLabel(filterMeta.category) : "";
+  let label = mod && filterMeta.category !== "all" ? mod.categoryLabel(filterMeta.category) : "";
+  // 回退必须显式：扫描结果不能冒充原生 filterSet.status 结果。
+  if (label && filterMeta.statusSource === "scan") {
+    label += filterMeta.statusFallback ? "（回退全文扫描）" : "（扫描兜底）";
+  }
   if (label) parts.push("状态 " + label);
   const query = String(filterMeta.query || "").trim();
   if (query) parts.push("关键词 " + (query.length > 12 ? query.slice(0, 12) + "…" : query));
@@ -6626,12 +6847,28 @@ async function loadFullTextCorpus() {
   return promise;
 }
 
-// 本地已确认的状态变化（写回/确认/拒绝/只读刷新）先补进全文状态索引与语料，
-// 再在缓存上重算命中，避免每次确认都重新扫全文。
+// 本地已确认的状态变化（写回/确认/拒绝/只读刷新）先补进原生命中集合与全文状态
+// 索引/语料，再在缓存上重算命中，避免每次确认都重新请求原生过滤或扫全文。
 function noteFilterStatusChange(no, status) {
   const rowNo = Number(no);
   const value = String(status || "");
   if (!Number.isFinite(rowNo) || rowNo < 1 || !value) return;
+  const mod = window.SerapiFullFilter;
+  // 原生状态过滤激活时：只改本地的原生命中集合，不重发原生 filter（一次点击一次
+  // 请求）；引擎视图里该行要到下次点分类才会重排，工作区命中立即收敛。
+  // 分类正在切换时（state 已变、新的原生结果未到）先不补，等新一轮结果落定。
+  if (filterIsActive && filterMeta && filterMeta.statusSource === "native" && mod
+      && String(state.statusFilter || "all") === String(filterMeta.category || "all")) {
+    const accepted = mod.statusMatches(filterMeta.category, value);
+    const current = Array.isArray(filterNativeStatusHits) ? filterNativeStatusHits : [];
+    const index = current.indexOf(rowNo);
+    if (accepted && index < 0) {
+      filterNativeStatusHits = current.concat([rowNo]).sort((a, b) => a - b);
+    } else if (!accepted && index >= 0) {
+      filterNativeStatusHits = current.slice();
+      filterNativeStatusHits.splice(index, 1);
+    }
+  }
   const doc = filterDocumentKey();
   const statusCache = filterStatusIndex;
   if (statusCache.doc === doc && statusCache.byNo && statusCache.byNo.size) {
@@ -6690,6 +6927,9 @@ function mergeFilterCorpusRowsForHits() {
 function markFilterHitStatuses() {
   const statusMap = filterStatusIndex.byNo;
   const corpusMap = filterTextCorpus.byNo;
+  // 原生状态过滤命中行的状态就是该分类的归一化状态（未加载块也能显示徽标）。
+  const nativeStatus = filterMeta && filterMeta.statusSource === "native"
+    ? normalizedStatusForCategory(filterMeta.category) : "";
   for (const no of filterHits) {
     const seg = segments[no - 1];
     if (!seg || (!seg._virtual && !seg._loading)) continue;
@@ -6698,6 +6938,7 @@ function markFilterHitStatuses() {
       const row = corpusMap.get(no);
       if (row && row.status) status = row.status;
     }
+    if (!status && nativeStatus) status = nativeStatus;
     if (!status) continue;
     seg.status = status;
     seg._filterStatusKnown = true;
@@ -6772,6 +7013,7 @@ function applyDocumentFilterResult(result, meta, options) {
     const list = document.querySelector("#segList");
     filterSavedScrollTop = list ? list.scrollTop : 0;
   }
+  const statusSource = String((result && result.statusSource) || "");
   filterIsActive = true;
   filterHits = hits;
   filterMeta = {
@@ -6781,7 +7023,14 @@ function applyDocumentFilterResult(result, meta, options) {
     conditions: (meta && meta.conditions) || [],
     unknownStatus: Number(result && result.unknownStatus) || 0,
     missingRows: Number(result && result.missingRows) || 0,
+    statusSource,
+    statusFallback: !!(result && result.statusFallback),
+    statusFallbackReason: String((result && result.statusFallbackReason) || ""),
   };
+  // 原生命中集合单独保存：过滤中的本地确认/拒绝只补这里，不重发原生过滤。
+  filterNativeStatusHits = statusSource === "native" && Array.isArray(result && result.statusNos)
+    ? result.statusNos.slice() : null;
+  if (statusSource === "native") filterNativeFallbackNotified = false;
   mergeFilterCorpusRowsForHits();
   markFilterHitStatuses();
   setFilterBusy(false);
@@ -6796,6 +7045,18 @@ function clearAppliedFilter(options) {
   const wasActive = filterIsActive;
   // 清除后迟到的全文扫描结果不能再恢复筛选。
   if (window.SerapiFullFilter) window.SerapiFullFilter.cancel(filterRunState);
+  // 原生状态过滤只改 memoQ 视图：清除列表的同时把引擎过滤也清掉；清除失败时
+  // clearNativeStatusFilter 会保留刷新守卫，下次清除/切文档重试。
+  if (filterNativeStatusActive || filterNativeStatusBusy) {
+    clearNativeStatusFilter().then((ok) => {
+      if (!ok) {
+        toast(i18nText("workspace.toast.filter_failed",
+          { reason: "清除 memoQ 原生状态过滤失败" }, "清除 memoQ 原生状态过滤失败"));
+      }
+    }).catch(() => {});
+  }
+  filterNativeStatusHits = null;
+  filterNativeFallbackNotified = false;
   clearTimeout(filterDebounceTimer);
   filterIsActive = false;
   filterHits = [];
@@ -6819,27 +7080,37 @@ function scheduleFilterRecompute(delay) {
   filterRecomputeTimer = setTimeout(() => { recomputeDocumentFilter(); }, Math.max(0, Number(delay) || 0));
 }
 
-// 只用现有全文缓存重算命中（状态被本地确认等场景），不重新读取全文。
+// 只用现有命中/全文缓存重算命中（状态被本地确认、语料被补丁等场景），
+// 不重新请求原生过滤、也不重扫全文。
 function recomputeDocumentFilter() {
   if (!filterIsActive) return false;
   const mod = window.SerapiFullFilter;
   if (!mod) return false;
+  // 分类正在切换（state 已变、新结果未到）时不按旧分类的原生命中重算，
+  // 否则会拿旧分类的段号套到新分类上短暂显示错误结果。
+  if (filterMeta && String(state.statusFilter || "all") !== String(filterMeta.category || "all")) {
+    return false;
+  }
   const category = String(state.statusFilter || "all");
   const query = String(state.filterText || "").trim();
   const conditions = mod.normalizeConditions(state.filterConditions);
   const needsStatus = mod.categoryStatuses(category) !== null;
   const needsText = !!query || conditions.length > 0;
   if (!needsStatus && !needsText) { clearAppliedFilter(); return true; }
-  if (needsStatus && (!filterStatusIndex.byNo || !filterStatusIndex.byNo.size)) return false;
+  const nativeHits = needsStatus && filterMeta && filterMeta.statusSource === "native"
+    && Array.isArray(filterNativeStatusHits) ? filterNativeStatusHits : null;
+  if (needsStatus && !nativeHits
+      && (!filterStatusIndex.byNo || !filterStatusIndex.byNo.size)) return false;
   if (needsText && (!filterTextCorpus.byNo || !filterTextCorpus.byNo.size)) return false;
   const total = Number(documentRowTotal) || segments.length;
-  const result = mod.computeHits({
+  const result = evaluateDocumentFilter({
     total, category, query, conditions,
-    statusAt: (no) => (filterStatusIndex.byNo.get(no) || ""),
-    rowAt: (no) => (filterTextCorpus.byNo.get(no) || null),
-    matcher: window.SerapiFilter ? window.SerapiFilter.matches : null,
+    nativeStatus: nativeHits ? { mode: "native", nos: nativeHits } : null,
+    statuses: nativeHits ? null : { byNo: filterStatusIndex.byNo },
+    corpus: needsText ? { byNo: filterTextCorpus.byNo } : null,
   });
-  applyDocumentFilterResult(result, { total, category, query, conditions }, { keepScroll: true, recompute: true });
+  applyDocumentFilterResult(result, { total, category, query, conditions },
+    { keepScroll: true, recompute: true });
   return true;
 }
 
@@ -6864,22 +7135,34 @@ async function runDocumentFilter(reason) {
     setFilterInfo("文档尚未就绪，稍后再试");
     return;
   }
-  const needsScan = (needsStatus && !filterStatusIndexFresh()) || (needsText && !filterTextCorpusFresh());
+  // 分类切回“全部”（或只留文本条件）、或原生能力不可用时，先清掉引擎里的
+  // 原生状态过滤（否则 memoQ 视图仍过滤，listRows 的 total 不是文档总段数）。
+  const nativeStatus = needsStatus && await canUseNativeStatusFilter(window.serapiHost);
+  if (!nativeStatus && (filterNativeStatusActive || filterNativeStatusBusy)) {
+    await clearNativeStatusFilter();
+  }
+  const needsScan = (!nativeStatus && needsStatus && !filterStatusIndexFresh())
+    || (needsText && !filterTextCorpusFresh());
+  const showBusy = nativeStatus || needsScan;
   await mod.run(filterRunState, {
-    requirements: () => ({ status: needsStatus, text: needsText }),
+    requirements: () => ({
+      nativeStatus,
+      status: needsStatus && !nativeStatus,
+      text: needsText,
+    }),
     onStart: () => {
-      if (needsScan) setFilterBusy(true, needsText ? "正在读取全文…" : "正在读取全文状态…");
+      if (!showBusy) return;
+      // 明确区分“原生状态过滤请求中”和“全文读取中”，用户能看出数据来源。
+      setFilterBusy(true, nativeStatus
+        ? (needsText ? "正在请求 memoQ 状态过滤并读取全文…" : "正在请求 memoQ 状态过滤…")
+        : (needsText ? "正在读取全文…" : "正在读取全文状态…"));
     },
+    loadNativeStatus: () => loadStatusFilterHits(category),
     loadStatuses: () => loadFullStatusIndex(),
     loadCorpus: () => loadFullTextCorpus(),
-    evaluate: ({ statuses, corpus }) => mod.computeHits({
-      total,
-      category,
-      query,
-      conditions,
-      statusAt: (no) => (statuses && statuses.byNo.get(no) || ""),
-      rowAt: (no) => (corpus && corpus.byNo.get(no) || null),
-      matcher: window.SerapiFilter ? window.SerapiFilter.matches : null,
+    evaluate: ({ nativeStatus: loadedNative, statuses, corpus }) => evaluateDocumentFilter({
+      total, category, query, conditions,
+      nativeStatus: loadedNative, statuses, corpus,
     }),
     onApplied: (result) => applyDocumentFilterResult(result, { total, category, query, conditions }),
     onFailed: (err) => {
@@ -6933,6 +7216,14 @@ function resetDocumentFilterForDocumentChange() {
   clearTimeout(filterRecomputeTimer);
   if (window.SerapiFullFilter) window.SerapiFullFilter.cancel(filterRunState);
   resetDocumentFilterCaches();
+  // 新文档的 bridge 过滤状态按 location 自动重置；工作区这边的原生过滤状态
+  // 也全部作废，旧文档的迟到响应由请求序号丢弃。
+  filterNativeStatusActive = false;
+  filterNativeStatusBusy = 0;
+  filterNativeStatusHits = null;
+  filterNativeFallbackNotified = false;
+  filterNativeLastError = "";
+  filterNativeClearRetryAt = 0;
   state.statusFilter = "all";
   state.filterText = "";
   state.filterConditions = [];

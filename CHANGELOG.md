@@ -5,15 +5,20 @@
 ### 段列表状态分类过滤
 
 - 筛选分类改为恰好五个：`全部 / 确认 / R1 / R2 / 拒绝`，移除旧的“关注/审校/完成”；
-- 分类按 memoQ 过滤式交互：点击后触发一次整份文档状态扫描（`rowStatuses` metaOnly 分块），
-  命中结果是整份文档所有符合状态的段号（未加载块也算），段号保持真实文档段号；
-- 快速切换分类只重新判定状态（复用状态索引）；旧请求的迟到结果由序号守卫丢弃；
-- 过滤状态下确认/拒绝/写回只补单行状态，不整篇重扫；当前段被过滤掉时像 memoQ 一样落到第一个命中段。
+- 分类改为 memoQ 原生 `POST /filter` 的 `filterSet.status`（`trConfirmed / r1Confirmed /
+  r2Confirmed / rejected`，`全部` = 空 filterSet）：一次请求 + 只读 `filterState` 轮询，
+  结果 `rangesByRowIds` 的 0 基 rowId + 1 得到真实段号，覆盖整份文档（未加载块也算）；
+- 快速切换分类由请求序号 + 运行序号丢弃旧结果，旧 `POST /filter` 的迟到响应不覆盖新分类；
+- 原生不可用/明确失败才回退全文 `rowStatuses` 扫描，且过滤栏/toast 明确标注“回退全文扫描/
+  扫描兜底”，不冒充原生结果；原生过滤激活期间暂停基于 `listRows` 的整文档刷新，绝不把命中数
+  当文档总数；
+- 过滤状态下确认/拒绝/写回只补单行命中/语料，不整篇重扫、不重发原生过滤；当前段被过滤掉时
+  像 memoQ 一样落到第一个命中段。
 
 ### 原文/译文过滤统一为全文策略
 
-- 原文/译文搜索与叠加条件改为一次整份文档语料扫描（`scanRows`）后本地判定，结果缓存复用；
-  输入 debounce 350ms，切换条件不重新拉全文；扫描不完整时明确失败并保留上次筛选；
+- 原文/译文搜索与叠加条件改为一次整份文档语料扫描（`scanRows`）后本地判定，与状态命中取交集；
+  结果缓存复用；输入 debounce 350ms，切换条件不重新拉全文；扫描不完整时明确失败并保留上次筛选；
 - 过滤结果只提供命中段号驱动列表，不再替换可见骨架/文档总数；清除过滤恢复完整 1..N 骨架与原滚动位置；
 - 段列表过滤后用真实 rowId 保持编辑器/TM/TB/写回绑定；过滤状态下跳行只允许跳到命中段。
 
@@ -21,10 +26,12 @@
 
 - 新增 `docs/FULL_DOCUMENT_OPS.md`：状态过滤、原文/译文过滤、查找替换、相似句全文扫描、跳行、
   状态刷新、TM/TB、写回/确认分别标注全文 API / 全量 scan / 视口块与防“局部冒充全文”策略；
-- 新增 `tests/test_status_filter.js`、`tests/test_filter_runtime.js`（最小 DOM/host 启动工作区验证过滤流程）、
-  `tests/test_full_document_ops.py`，更新 `electron/tests/workspace-contract.js`
-  五个分类/全文扫描/序号守卫静态断言；
-- memoQ 原生 filterSet 是否支持状态字段没有夹具证据，标注 `待真机验证`，状态分类不使用原生 state 字段。
+- 新增 `tests/test_status_filter.js`、`tests/test_new_editor_filter.js`（原生状态过滤请求体/
+  `rangesByRowIds`→rowNos/迟到响应丢弃）、`tests/test_filter_runtime.js`（最小 DOM/host 启动
+  工作区验证过滤流程）、`tests/fixtures/api/filter_status.json`（合成）、`tests/test_full_document_ops.py`，
+  更新 `electron/tests/workspace-contract.js` 五个分类/原生过滤/回退标注/序号守卫静态断言；
+- 新增只读 `filterState` Engine API（加入 allowlist）；memoQ 原生 filter 的真实返回行覆盖范围与
+  状态枚举完整性仍标注 `待真机验证`，不写成已真机通过。
 
 ## 2.0.4（2026-11-30）
 

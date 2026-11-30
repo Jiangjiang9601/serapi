@@ -166,11 +166,11 @@ M4 的前置状态（贡献者 2026-11-29 实测）：bundle 未封装签名，�
 4. 已手动填写关闭标签时，选择建议不覆盖用户输入。
 
 
-## E20 原生过滤与统计（2026-11-29 历史记录，2.0.5 起工作区不再使用）
+## E20 原生过滤与统计（2026-11-29 历史记录；2.0.5 状态分类改用原生 filterSet.status）
 
-> 2.0.5 起工作区段列表过滤不再调用 memoQ 原生过滤面板：状态分类/原文译文过滤按整份文档
-> 在 Serapi 侧判定（见 E104/E105）。本节步骤仅用于回验 2.0.4 及更早产物；memoQ 原生
-> filterSet 的状态字段仍 `待真机验证`。
+> 2.0.5 起工作区段列表过滤不调用旧版原生过滤面板：状态分类改为 memoQ 新版
+> `POST /filter` 的 `filterSet.status`（见 E104），原文/译文过滤按整份文档语料在 Serapi 侧
+> 判定（见 E105）。本节步骤仅用于回验 2.0.4 及更早产物。
 
 1. 打开长文档，等待工作区段列表出现原文/译文。
 2. 在过滤栏输入原文关键词，确认 memoQ 原生列表被过滤，过滤栏显示 `memoQ 筛选：N 段`。
@@ -234,9 +234,10 @@ M4 的前置状态（贡献者 2026-11-29 实测）：bundle 未封装签名，�
 5. 打包版打开长文档：段列表、过滤、Tag 页、TM/TB 命中与源码版一致。
 
 
-## E28 原生过滤异步稳定性（2026-11-29 历史记录，2.0.5 起工作区不再使用）
+## E28 原生过滤异步稳定性（2026-11-29 历史记录；2.0.5 状态分类改用原生 filterState 轮询）
 
-> 2.0.5 工作区不再走原生过滤路径；对应的“旧请求丢弃/明确 loading”已由 E104/E105 覆盖。
+> 2.0.5 状态分类重新使用 memoQ 原生过滤，但改走 `POST /filter` + 只读 `filterState`
+> 轮询（见 E104），不再用旧过滤面板；对应的“旧请求丢弃/明确 loading”由 E104/E105 覆盖。
 > 本节仅用于回验 2.0.4 及更早产物。
 
 1. 长文档过滤栏输入关键词后立即观察：过滤栏应最终显示真实 `memoQ 筛选：N 段`，不能停在 `…`。
@@ -738,18 +739,34 @@ M4 的前置状态（贡献者 2026-11-29 实测）：bundle 未封装签名，�
 8. 守卫：`tests/test_status_filter.js`、`tests/test_filter_runtime.js`、`electron/tests/workspace-contract.js`、`tests/test_full_document_ops.py`；
    策略见 `docs/FULL_DOCUMENT_OPS.md`，真机结果记录到 `docs/SMOKE_RESULTS.md`。
 
-## E104 状态分类过滤（2026-12-01，待真机验证）
+## E104 状态分类过滤（原生 filterSet.status，2026-12-01，待真机验证）
 
 1. 段列表筛选只剩五个分类：`全部 / 确认 / R1 / R2 / 拒绝`；旧的“关注/审校/完成”不再出现；
-2. 打开长文档，点击“确认”：显示明确 loading（读取全文状态），完成后列出**整份文档**所有
-   confirmed 段（含未加载块里的段），段号是真实文档段号；过滤栏显示全文总段数与命中数；
-3. 依次点击 R1 / R2 / 拒绝：只重新判定状态（复用状态索引），命中集合与 memoQ 状态一致；
-   快速连续点击时以最后一次分类为准，旧分类结果不得回跳；
-4. 在过滤状态下确认/拒绝某段：该段在新分类下自动加入/移出列表，无需重新全量读取；
-5. 点击“全部”或“清除”：恢复完整骨架与滚动位置；
-6. 记录真实文档中状态未知段的提示（若出现）：必须显示“N 段状态未知未计入”，不得静默猜状态；
-7. 待真机验证：memoQ 原生 filterSet 是否支持状态字段（当前不假设支持，状态分类走全文状态扫描）；
-8. 守卫：`tests/test_status_filter.js`、`tests/test_filter_runtime.js`、`electron/tests/workspace-contract.js`、`tests/test_full_document_ops.py`；
+2. 打开长文档（2000 段以上），让部分块未加载；点击“确认”：过滤栏先显示
+   `正在请求 memoQ 状态过滤…`，随后列出**整份文档**所有 confirmed 段（含未加载块里的段），
+   段号是真实文档段号；过滤栏显示 `全文 N 段 · 命中 M 段`；
+   期间不应出现整篇 `rowStatuses` metaOnly 扫描（可看 `SERAPI_DEBUG=1` 的 engine api 日志：
+   请求应是 `filterReq` / `filterState`，不是成批 `rowStatuses`）；
+3. 依次点击 R1 / R2 / 拒绝：每次都只发一条 `filterReq`（`POST /filter`
+   `{filterSet:{status:["r1Confirmed"|"r2Confirmed"|"rejected"]}, sorting:"none"}`），
+   命中来自 `rangesByRowIds` 的 0 基 rowId + 1；快速连续点击时以最后一次分类为准，
+   旧分类的迟到响应不得回跳；
+4. 在过滤状态下确认/拒绝某段：该段在新分类下自动加入/移出列表，不重发原生过滤、
+   不重新全量读取；写回/确认仍绑定该段真实 rowId（P0-01/P0-04）；
+5. 点击“全部”或“清除”：恢复完整骨架与过滤前滚动位置；引擎视图的原生过滤也被清除
+   （清空后可正常整篇刷新，文档总段数不变）；
+6. 若出现原生失败/不可用：过滤栏必须显示“回退全文扫描”或“扫描兜底”，不得把扫描结果
+   伪装成原生结果；记录当时的错误文本与是否频繁出现；
+7. 待真机验证（不得写“已通过”）：
+   - `rangesByRowIds` 是否对**每个命中行**都返回 `key`（而不只是有文本 range 的行）、
+     空命中如何表示；
+   - 五分类映射 `trConfirmed / r1Confirmed / r2Confirmed / rejected` 是否与网页版完全一致，
+     `manuallyConfirmed` 等变体是否也归入“确认”；
+   - 原生过滤失败/回退是否出现；
+   - 10,000 段下 `POST /filter` + 轮询的耗时；
+8. 守卫：`tests/test_status_filter.js`、`tests/test_new_editor_filter.js`、
+   `tests/test_filter_runtime.js`、`electron/tests/workspace-contract.js`、
+   `tests/test_full_document_ops.py`；策略见 `docs/FULL_DOCUMENT_OPS.md`，
    真机结果记录到 `docs/SMOKE_RESULTS.md`。
 
 ## E103 滚动不改变焦点行（2026-11-30）

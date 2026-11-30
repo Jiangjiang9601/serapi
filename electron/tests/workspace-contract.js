@@ -65,6 +65,8 @@ assert.ok(allow.methods.includes('openFindReplace'), 'find/replace engine API al
 assert.match(autoreplace, /buildCandidate/, 'Japanese variable replacement helper present');
 assert.match(app, /buildAutoreplaceHit/, 'AR enhanced hit wired');
 assert.ok(allow.methods.includes('filterReq'), 'native filter API allowed');
+assert.ok(allow.methods.includes('filterState'), 'read-only native filter state API allowed');
+assert.ok(allow.methods.includes('clearFilterReq'), 'native filter clear API allowed');
 assert.ok(allow.methods.includes('termEntryReq'), 'term entry edit API allowed');
 assert.ok(allow.methods.includes('termDetailReq'), 'TB detail API allowed');
 assert.ok(app.includes('termDetailReq'), 'TB detail uses termDetailReq');
@@ -107,13 +109,45 @@ assert.ok(html.includes('full-filter.js'), 'full-document filter model is loaded
 assert.ok(fullFilter.includes("statuses: ['confirmed']") && fullFilter.includes("['reviewer1']")
   && fullFilter.includes("['reviewer2']") && fullFilter.includes("['rejected']"),
   'five categories map to the existing normalized statuses');
+// 2.0.5 正常路径：五分类 → memoQ 原生 filterSet.status 枚举（camelCase）。
+assert.ok(fullFilter.includes("nativeStatuses: ['trConfirmed']")
+  && fullFilter.includes("nativeStatuses: ['r1Confirmed']")
+  && fullFilter.includes("nativeStatuses: ['r2Confirmed']")
+  && fullFilter.includes("nativeStatuses: ['rejected']"),
+  'five categories map to memoQ native filterSet.status enums');
+assert.ok(fullFilter.includes('categoryNativeStatuses') && fullFilter.includes('statusNos')
+  && fullFilter.includes('statusSource'),
+  'full-document filter model consumes native filter row numbers');
+assert.ok(fullFilter.includes('loadNativeStatus') && fullFilter.includes('missing-native-status-loader'),
+  'full-document filter model can load native status hits');
 assert.ok(fullFilter.includes('superseded') && fullFilter.includes('runState.seq'),
   'full-document filter drops stale async results with a sequence guard');
 assert.ok(app.includes('SerapiFullFilter') && app.includes('filterRunState'),
   'workspace runs the full-document filter through the guarded model');
+assert.ok(app.includes('requestNativeStatusFilter') && app.includes('loadStatusFilterHits'),
+  'status categories call the native filter and map rangesByRowIds to segment numbers');
+assert.ok(app.includes('"filterState"') && app.includes('filterNativeStatusHits'),
+  'native filter results are polled through filterState and kept for local status patches');
+assert.ok(app.includes('clearNativeStatusFilter') && app.includes('filterNativeStatusActive'),
+  'workspace tracks and clears the engine native filter state');
+assert.ok(app.includes('statusFallback') && app.includes('回退全文扫描'),
+  'a failed native status filter must label the scan fallback, not masquerade as native');
+assert.ok(app.includes('filterNativeStatusActive || filterNativeStatusBusy')
+  && app.includes('listed.value.filtered'),
+  'filtered listRows totals never overwrite the document skeleton total');
+// 扫描兜底只在原生不可用/失败时使用；正常状态分类不再整篇 rowStatuses 扫描。
 assert.ok(app.includes('function loadFullStatusIndex') && app.includes('rowStatuses')
   && app.includes('FILTER_STATUS_CHUNK'),
-  'status categories scan the whole document with metaOnly row statuses');
+  'fallback status scan still exists for native-unavailable cases');
+const statusLoaderStart = app.indexOf('async function loadStatusFilterHits');
+const statusLoaderEnd = app.indexOf('function evaluateDocumentFilter', statusLoaderStart);
+const statusLoaderBody = statusLoaderStart >= 0 && statusLoaderEnd > statusLoaderStart
+  ? app.slice(statusLoaderStart, statusLoaderEnd) : '';
+assert.ok(statusLoaderBody.includes('requestNativeStatusFilter'),
+  'native status filter is the normal category path');
+assert.ok(statusLoaderBody.indexOf('requestNativeStatusFilter')
+  < statusLoaderBody.indexOf('loadFullStatusIndex'),
+  'full rowStatuses scan is only reached after the native filter attempt fails');
 assert.ok(app.includes('function loadFullTextCorpus') && app.includes('scanRows'),
   'source/target filtering scans the whole document corpus once');
 assert.ok(app.includes('function runDocumentFilter') && app.includes('filterTextCorpus'),
@@ -124,9 +158,10 @@ assert.ok(app.includes('function visibleSegments') && app.includes('filterHits[i
   'segment list renders full-document hit row numbers');
 assert.ok(app.includes('function applyDocumentFilterResult') && app.includes('filterSavedScrollTop'),
   'clearing the filter restores the full scaffold and scroll position');
-assert.ok(app.includes('正在读取全文') && app.includes('aria-busy'),
-  'category/text filtering shows an explicit loading state');
-assert.ok(!app.includes('loadAllFilteredRows') && !app.includes('scheduleNativeFilter'),
+assert.ok(app.includes('正在请求 memoQ 状态过滤') && app.includes('正在读取全文') && app.includes('aria-busy'),
+  'category/text filtering shows an explicit loading state with the data source');
+assert.ok(!app.includes('loadAllFilteredRows') && !app.includes('scheduleNativeFilter')
+  && !app.includes('waitNativeFilterState'),
   'old startRows/reload filter strategy is gone; full-document hits drive the list');
 assert.ok(!app.includes('function syncNativeFilterInfo'),
   'filter info reports the full-document result, not the native grid count');

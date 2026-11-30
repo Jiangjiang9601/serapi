@@ -254,10 +254,10 @@
       }
       return __filterWorkflow;
     }
-    window.__md.api.filterReq = function (direction, s, t, r) {
-      return newFilterWorkflow().filterReq(direction, s, t, r);
-    };
+    window.__md.api.filterReq = function (direction, s, t, r, statuses) { return newFilterWorkflow().filterReq(direction, s, t, r, statuses); };
     window.__md.api.clearFilterReq = function () { return newFilterWorkflow().clearFilterReq(); };
+    // 只读过滤状态：状态过滤的 rowIds/rowNos、pending/done/error、请求序号都从这里取。
+    window.__md.api.filterState = function () { return newFilterWorkflow().filterState(); };
 
     // 读指定行的原文（旧版：直接扫原文格 DOM，无需激活编辑器）
     var __pageApi = null;

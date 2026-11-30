@@ -1,0 +1,20 @@
+{
+  "_fixture": {
+    "synthetic": true,
+    "service": "memoQ editor filter",
+    "method": "POST /filter",
+    "note": "Synthetic status-filter sample. Shape follows the current memoQ frontend bundle contract: getFilterSetFromUiState exposes filterSet.status[] (camelCase enums); response is {rangesByRowIds:[{key,value}]}, key is the 0-based rowId. The value payload is a placeholder; real-machine row coverage and enum completeness are 待真机验证. No real server, project, document, user or translated text."
+  },
+  "request": {
+    "filterSet": {
+      "status": ["trConfirmed", "r1Confirmed"]
+    },
+    "sorting": "none"
+  },
+  "response": {
+    "rangesByRowIds": [
+      { "key": 2, "value": [] },
+      { "key": 7, "value": [] }
+    ]
+  }
+}

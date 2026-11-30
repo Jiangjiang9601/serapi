@@ -22,6 +22,7 @@
 | `resources_meta.json` | `GET /resources/meta` 术语库列表/只读标记 |
 | `terms_quick_add.json` | `POST /terms/quick-add` 请求/成功响应 |
 | `term_entry.json` | 术语条目 languages/terms/definition/builtInMetas 形状 |
+| `filter_status.json` | `POST /filter` 原生状态过滤请求/响应：`filterSet.status[]`、`rangesByRowIds.key` 为 0 基 rowId（合成，覆盖范围待真机验证） |
 
 脱敏示例：
 

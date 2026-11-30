@@ -93,7 +93,7 @@ function load(setup) {
   };
   const pushes = [];
   const fetches = [];
-  const state = { failFilter: false };
+  const state = { failFilter: false, filterDelay: 0 };
   const context = {
     console, URL, JSON, Date, Promise, Object, Array, String, Number, Boolean, Math,
     parseInt, isFinite, encodeURIComponent, decodeURIComponent,
@@ -115,13 +115,28 @@ function load(setup) {
       if (url.endsWith('/filter')) {
         if (state.failFilter) return Promise.resolve({ ok: false, status: 500 });
         const body = JSON.parse(opts.body);
-        const content = body.filterSet && body.filterSet.content;
-        const hasSrc = !!(content && content.source && content.source.text);
-        const ranges = hasSrc
-          ? [{ key: 2, value: [{}] }]
-          : [0, 1, 2, 3, 4].map((id) => ({ key: id, value: [{}] }));
-        return Promise.resolve({ ok: true, status: 200,
+        const filterSet = body.filterSet || {};
+        const content = filterSet.content;
+        const statusList = Array.isArray(filterSet.status) ? filterSet.status : [];
+        let keys;
+        if (statusList.length) {
+          // 合成响应：status → 0 基 rowId；真机响应形状/覆盖范围待验证。
+          keys = [];
+          if (statusList.indexOf('trConfirmed') >= 0) keys.push(2);
+          if (statusList.indexOf('r1Confirmed') >= 0) keys.push(0);
+          if (statusList.indexOf('rejected') >= 0) keys.push(3);
+        } else if (content && content.source && content.source.text) {
+          keys = [2];
+        } else {
+          keys = [0, 1, 2, 3, 4];
+        }
+        const ranges = keys.map((id) => ({ key: id, value: [{}] }));
+        const respond = () => ({ ok: true, status: 200,
                                  json: () => Promise.resolve({ rangesByRowIds: ranges }) });
+        const delay = Array.isArray(state.filterDelay)
+          ? (state.filterDelay.shift() || 0) : state.filterDelay;
+        if (delay) return new Promise((resolve) => setTimeout(() => resolve(respond()), delay));
+        return Promise.resolve(respond());
       }
       const body = JSON.parse(opts.body);
       const rows = body.rowIds.map((id) => ({
@@ -218,6 +233,57 @@ pushes.length = 0;
   const errPush = pushes.map((p) => JSON.parse(p)).find((p) => p.type === 'filter-error');
   assert.ok(errPush, pushes);
   assert.ok(String(errPush.data.err).indexOf('HTTP 500') >= 0, errPush.data.err);
+
+  // 6) 原生状态过滤：请求体 {filterSet:{status:[...]}, sorting:'none'}，
+  //    rangesByRowIds 的 0 基 rowId 必须换算成 1 基段号，filterState 只读可查。
+  state.failFilter = false;
+  state.filterDelay = 0;
+  fetches.length = 0;
+  pushes.length = 0;
+  ret = api.filterReq('source', '', '', false, ['trConfirmed']);
+  assert.strictEqual(ret.ok, true);
+  assert.strictEqual(ret.pending, true);
+  assert.strictEqual(typeof ret.req, 'number', 'filterReq 必须返回请求序号');
+  await tick();
+  const statusFilterReq = fetches.find((f) => f.url.endsWith('/filter'));
+  assert.ok(statusFilterReq, fetches.map((f) => f.url));
+  const statusBody = JSON.parse(statusFilterReq.opts.body);
+  assert.strictEqual(statusBody.sorting, 'none');
+  assert.strictEqual(JSON.stringify(statusBody.filterSet), JSON.stringify({ status: ['trConfirmed'] }),
+    '状态过滤只发 filterSet.status，不夹带文本条件');
+  let snapshot = api.filterState();
+  assert.strictEqual(snapshot.ok, true);
+  assert.strictEqual(snapshot.editor, 'new');
+  assert.strictEqual(snapshot.status, 'done');
+  assert.strictEqual(snapshot.active, true);
+  assert.strictEqual(snapshot.req, ret.req);
+  assert.strictEqual(JSON.stringify(Array.from(snapshot.rowIds)), '[2]', 'rowIds 保留 0 基 rowId');
+  assert.strictEqual(JSON.stringify(Array.from(snapshot.rowNos)), '[3]', '段号 = 0 基 rowId + 1');
+
+  // 7) 清除过滤：空 filterSet，rowIds/rowNos 清空。
+  ret = api.clearFilterReq();
+  assert.strictEqual(ret.ok, true);
+  await tick();
+  snapshot = api.filterState();
+  assert.strictEqual(snapshot.active, false);
+  assert.strictEqual(snapshot.req, ret.req);
+  assert.strictEqual(JSON.stringify(Array.from(snapshot.rowIds)), '[]');
+  assert.strictEqual(JSON.stringify(Array.from(snapshot.rowNos)), '[]');
+
+  // 8) 快速切换分类：旧状态过滤的迟到响应不得覆盖新分类的 rowIds/rowNos。
+  state.filterDelay = [150, 30]; // 旧分类慢、新分类快，模拟迟到响应
+  api.filterReq('source', '', '', false, ['r1Confirmed']);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  const newest = api.filterReq('source', '', '', false, ['rejected']);
+  await new Promise((resolve) => setTimeout(resolve, 220));
+  state.filterDelay = 0;
+  snapshot = api.filterState();
+  assert.strictEqual(snapshot.req, newest.req, 'filterState 必须停留在最新请求');
+  assert.strictEqual(snapshot.status, 'done');
+  assert.strictEqual(JSON.stringify(Array.from(snapshot.rowIds)), '[3]',
+    '旧分类（r1 → rowId 0）的迟到响应不能覆盖新分类（rejected → rowId 3）');
+  assert.strictEqual(JSON.stringify(Array.from(snapshot.rowNos)), '[4]');
+  assert.strictEqual(pushes.map((p) => JSON.parse(p)).some((p) => p.type === 'filter-error'), false);
 
   console.log('NEW_EDITOR_FILTER_TEST: PASS (offline only)');
 })().catch((err) => {

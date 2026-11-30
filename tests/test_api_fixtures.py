@@ -10,6 +10,7 @@ API = ROOT / "tests" / "fixtures" / "api"
 required = {
     "rows.json", "rows_confirm.json", "rows_reject.json",
     "resources_meta.json", "terms_quick_add.json", "term_entry.json",
+    "filter_status.json",
 }
 files = {p.name for p in API.glob("*.json")}
 assert required <= files, sorted(required - files)
@@ -47,5 +48,24 @@ assert quick["request"]["targetTerm"]["langCode"] == "zho-CN"
 entry = json.loads((API / "term_entry.json").read_text(encoding="utf-8"))
 assert set(entry["response"]["languages"]) == {"jpn", "zho-CN"}
 assert entry["response"]["languages"]["jpn"]["definition"]
+
+# 原生状态过滤：filterSet.status 数组 + rangesByRowIds.key 是 0 基 rowId。
+filter_status = json.loads((API / "filter_status.json").read_text(encoding="utf-8"))
+filter_req = filter_status["request"]
+assert filter_req["sorting"] == "none"
+status_list = filter_req["filterSet"]["status"]
+assert isinstance(status_list, list) and status_list, status_list
+allowed = {
+    "notStarted", "edited", "trConfirmed", "r1Confirmed", "r2Confirmed",
+    "rejected", "assembled", "preTranslatedBelow100",
+    "preTranslatedSingleMatch100To101", "preTranslatedMultipleMatch100To101",
+    "machineTranslated", "xTranslated",
+}
+assert set(status_list) <= allowed, sorted(set(status_list) - allowed)
+ranges = filter_status["response"]["rangesByRowIds"]
+assert isinstance(ranges, list) and ranges, ranges
+for item in ranges:
+    assert isinstance(item["key"], int) and item["key"] >= 0, item
+    assert "value" in item, item
 
 print("API_FIXTURES_TEST: PASS (synthetic only)")

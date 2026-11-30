@@ -39,6 +39,7 @@
     "rejectSegment",
     "openFindReplace",
     "clearFilterReq",
-    "filterReq"
+    "filterReq",
+    "filterState"
   ]
 }

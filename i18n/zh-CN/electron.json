@@ -17,7 +17,8 @@
       "open_engine_failed": "无法打开 memoQ：{reason}",
       "connect_failed": "连接失败：{reason}",
       "scan_failed": "扫描失败：{reason}",
-      "filter_failed": "筛选失败：{reason}"
+      "filter_failed": "筛选失败：{reason}",
+      "filter_native_unavailable": "memoQ 原生状态过滤不可用，已回退全文状态扫描"
     }
   },
   "errors": {

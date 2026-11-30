@@ -1,8 +1,11 @@
 // 2.0.5 全文过滤运行时契约（离线）：用最小 DOM/host stub 真实启动 workspace，
-// 验证“点击分类 → 一次整份文档状态扫描 → 命中段号驱动列表”“原文/译文全文过滤”
-// “旧请求丢弃”“清除恢复骨架”不是只写在静态断言里。
+// 验证“点击分类 → 原生 filterSet.status 全文过滤（filterReq + filterState 轮询）
+// → rangesByRowIds rowId 换算成真实段号驱动列表”“原文/译文全文过滤”
+// “旧分类请求丢弃”“原生失败回退扫描并明确标注”“清除恢复骨架”
+// 不是只写在静态断言里。
 //
-// 这不是浏览器/Electron 冒烟：真实 memoQ 页面行为仍以 docs/SMOKE.md E104/E105 为准。
+// 这不是浏览器/Electron 冒烟：真实 memoQ 返回行、状态枚举、10k 性能仍以
+// docs/SMOKE.md E104/E105 为准（待真机验证）。
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -198,8 +201,23 @@ const TEST_CODE = `
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const segList = document.querySelector("#segList");
   const filterInfo = document.querySelector("#filterInfo");
+  const buttons = () => document.querySelectorAll("#filters .filter");
   const listNumbers = () => Array.from(String(segList.innerHTML).matchAll(/data-no="(\\d+)"/g)).map((m) => Number(m[1]));
   const fail = (message) => { throw new Error(message); };
+  const stats = () => window.__hostStats;
+  const nativeState = () => stats().nativeFilter;
+  const waitFor = async (desc, check, timeoutMs) => {
+    const deadline = Date.now() + (timeoutMs || 5000);
+    while (Date.now() < deadline) {
+      let ok = false;
+      try { ok = !!check(); } catch (_) { ok = false; }
+      if (ok) return true;
+      await sleep(15);
+    }
+    fail("timeout: " + desc);
+  };
+  const rowStatusDelta = (before) => stats().rowStatuses - before;
+  const scanDelta = (before) => stats().scanRows - before;
 
   await sleep(20); // 让 bootWorkspace 的空状态分支跑完（无 host）。
   if (!window.serapiHost) fail("host stub was not installed");
@@ -210,156 +228,254 @@ const TEST_CODE = `
     if (!listed) await sleep(20);
   }
   if (!listed) fail("workspace refresh failed");
-  await sleep(80); // 等首次只读状态刷新落地，避免和分类扫描计数互相干扰
+  await sleep(80); // 等首次只读状态刷新落地，避免和分类流程计数互相干扰
+  // 后台状态轮询/周期刷新会改变“分类不扫全文”的计数，测试期间停掉这些定时器。
+  clearTimeout(statusSyncTimer);
+  clearTimeout(engineRefreshTimer);
+  clearTimeout(engineDataPollTimer);
+  scheduleStatusSync = () => {};
+  scheduleEngineRefresh = () => {};
   if (documentRowTotal !== 250) fail("document total mismatch: " + documentRowTotal);
   if (!virtualRowsEnabled) fail("long document should use the row skeleton");
   if (segments.length !== 250) fail("full scaffold expected, got " + segments.length);
   if (segList.innerHTML.indexOf('data-no="250"') < 0) fail("unfiltered list must render the full skeleton");
   segList.scrollTop = 777; // 过滤前的滚动位置，清除后必须恢复
-  const scansAfterBoot = window.__hostStats.rowStatuses;
+  const rowStatusesAfterBoot = stats().rowStatuses;
+  const scansAfterBoot = stats().scanRows;
 
-  // 1) 点击「确认」按钮：只做一次整份文档状态扫描，列表只显示全文命中段。
-  window.__hostStats.statusDelay = 30;
+  // 1) 点击「确认」：只发一条原生状态过滤请求 + filterState 轮询，不做全文 rowStatuses 扫描。
+  const filterReqBefore = stats().filterReq;
   document.querySelectorAll("#filters .filter")[1].fire("click");
   await sleep(5);
   if (filterInfo.hidden) fail("filter loading state must be visible");
-  if (String(filterInfo.textContent).indexOf("正在读取全文") < 0) {
-    fail("filter loading text missing: " + filterInfo.textContent);
+  if (String(filterInfo.textContent).indexOf("memoQ 状态过滤") < 0) {
+    fail("native status filter loading text missing: " + filterInfo.textContent);
   }
   if (document.querySelector("#segList").getAttribute("aria-busy") !== "true") {
-    fail("aria-busy must be set while scanning");
+    fail("aria-busy must be set while filtering");
   }
-  await sleep(120);
-  if (window.__hostStats.rowStatuses - scansAfterBoot !== 1) {
-    fail("category click must scan the full document status exactly once, got "
-      + (window.__hostStats.rowStatuses - scansAfterBoot));
+  await waitFor("confirmed native filter applied", () => filterIsActive && filterHits.join(',') === '3,150,240');
+  if (stats().filterReq - filterReqBefore !== 1) {
+    fail("category click must send exactly one native filter request, got "
+      + (stats().filterReq - filterReqBefore));
   }
-  if (!filterIsActive) fail("filter should be active");
-  const filterButtons = document.querySelectorAll("#filters .filter");
-  if (!filterButtons[1].classList.contains("active") || filterButtons[0].classList.contains("active")) {
-    fail("clicked category button must be the active one");
+  if (rowStatusDelta(rowStatusesAfterBoot) !== 0) {
+    fail("status category must not scan the whole document with rowStatuses, got "
+      + rowStatusDelta(rowStatusesAfterBoot));
   }
-  if (filterButtons[1].getAttribute("aria-pressed") !== "true"
-      || filterButtons[0].getAttribute("aria-pressed") !== "false") {
-    fail("category buttons must expose aria-pressed state");
-  }
-  const confirmedHits = filterHits.slice();
-  if (confirmedHits.join(',') !== '3,150,240') fail("confirmed hits from whole document: " + confirmedHits.join(','));
+  if (stats().filterState < 1) fail("workspace must poll the read-only filterState API");
+  if (!nativeState().active) fail("native filter state must be active after success");
+  if (filterHits.join(',') !== '3,150,240') fail("confirmed hits from native filter: " + filterHits.join(','));
   if (listNumbers().join(',') !== '3,150,240') fail("filtered list must only render confirmed rows: " + listNumbers().join(','));
   if (segList.innerHTML.indexOf('data-no="150"') < 0) fail("unloaded block row 150 must be filtered in");
+  if (segList.innerHTML.indexOf('data-no="240"') < 0) fail("unloaded block row 240 must be filtered in");
   if (filterInfo.hidden) fail("filter summary must be visible after filtering");
   if (String(filterInfo.textContent).indexOf("全文 250 段") < 0) fail("summary total missing: " + filterInfo.textContent);
   if (String(filterInfo.textContent).indexOf("命中 3 段") < 0) fail("summary hit count missing: " + filterInfo.textContent);
-  if (segments[149]._filterStatusKnown !== true) fail("unloaded confirmed row must show its known status");
-
-  // 2) 快速切换分类：状态索引过期时只扫一次；旧分类的迟到结果不得覆盖新分类。
-  const beforeStatus = window.__hostStats.rowStatuses;
-  filterStatusIndex.at = 0; // 强制过期，模拟 TTL 已到
-  window.__hostStats.statusDelay = 40;
-  setStatusCategory("r1");
-  await sleep(5);
-  setStatusCategory("confirmed");
-  await sleep(160);
-  if (filterHits.join(',') !== '3,150,240') fail("stale category result overwrote the newest one: " + filterHits.join(','));
-  if (window.__hostStats.rowStatuses - beforeStatus !== 1) {
-    fail("rapid category switching must share one full scan, extra=" + (window.__hostStats.rowStatuses - beforeStatus));
+  if (String(filterInfo.textContent).indexOf("回退") >= 0) fail("native success must not claim a fallback: " + filterInfo.textContent);
+  if (segments[149]._filterStatusKnown !== true || segments[149].status !== "confirmed") {
+    fail("unloaded confirmed row must show its known status");
   }
-  // 3) 已过期但仍在 TTL 内的分类切换只在本地上重算，不再扫全文。
-  const beforeLocal = window.__hostStats.rowStatuses;
-  setStatusCategory("r1");
-  await sleep(60);
-  if (filterHits.join(',') !== '7') fail("category switch must re-evaluate hits locally: " + filterHits.join(','));
-  if (window.__hostStats.rowStatuses !== beforeLocal) fail("fresh category switch must not rescan the document");
-  setStatusCategory("confirmed");
-  await sleep(60);
-  if (filterHits.join(',') !== '3,150,240') fail("category switch back wrong: " + filterHits.join(','));
-
-  // 3) 原文/译文过滤：命中未加载块中的段，且仍只读一次全文语料。
-  setStatusCategory("all");
-  await sleep(60);
-  if (filterIsActive) fail("all + empty conditions must clear the filter");
-  if (listNumbers().length !== 250) fail("cleared filter must restore the full skeleton");
-  const scansBeforeText = window.__hostStats.scanRows;
-  window.__hostStats.corpusDelay = 20;
-  state.filterText = "NEEDLE";
-  scheduleDocumentFilterRun(0, "test-text");
-  await sleep(5);
-  if (String(filterInfo.textContent).indexOf("正在读取全文") < 0) fail("text filter loading text missing");
-  await sleep(160);
-  if (window.__hostStats.scanRows - scansBeforeText !== 1) {
-    fail("text filtering must scan the full document once, got " + (window.__hostStats.scanRows - scansBeforeText));
+  const activeButton = buttons()[1];
+  if (!activeButton.classList.contains("active") || buttons()[0].classList.contains("active")) {
+    fail("clicked category button must be the active one");
   }
-  if (filterHits.join(',') !== '240') fail("text filter must find an unloaded-block row: " + filterHits.join(','));
-  if (listNumbers().join(',') !== '240') fail("text filter list wrong: " + listNumbers().join(','));
-  if (segments[239]._virtual) fail("text filter hit must be merged with corpus content");
+  if (activeButton.getAttribute("aria-pressed") !== "true"
+      || buttons()[0].getAttribute("aria-pressed") !== "false") {
+    fail("category buttons must expose aria-pressed state");
+  }
+  if (state.statusFilter !== "confirmed") fail("status category state missing");
 
-  // 4) 复用全文语料：继续输入不再重扫整篇。
-  const scansBeforeSecond = window.__hostStats.scanRows;
-  state.filterText = "S240";
-  scheduleDocumentFilterRun(0, "test-text-2");
-  await sleep(120);
-  if (window.__hostStats.scanRows !== scansBeforeSecond) fail("cached corpus must be reused for the next query");
-  if (filterHits.join(',') !== '240') fail("cached corpus hits wrong: " + filterHits.join(','));
+  // 1b) 原生过滤激活期间：周期性 refresh 不得把 listRows 的命中数当成文档总段数。
+  const listRowsBefore = stats().listRows;
+  await refreshWorkspaceFromEngine(true);
+  await sleep(20);
+  if (documentRowTotal !== 250) fail("filtered listRows total must not overwrite document total: " + documentRowTotal);
+  if (segments.length !== 250) fail("filter must not replace the full skeleton, got " + segments.length);
+  if (stats().listRows !== listRowsBefore) fail("refresh must be suspended while the native filter is active");
 
-  // 5) 点选未加载的命中段：加载后编辑器/焦点仍绑定真实 rowId，过滤不破坏骨架。
-  //    先丢弃文本语料缓存，让命中行回到 skeleton，真实走一遍按块加载。
-  clearFilterConditionsAndText();
-  filterTextCorpus.doc = "";
-  filterTextCorpus.at = 0;
-  filterTextCorpus.total = 0;
-  filterTextCorpus.rows = [];
-  filterTextCorpus.byNo = new Map();
-  filterTextCorpus.gen += 1;
-  setStatusCategory("confirmed");
-  await sleep(120);
-  if (filterHits.join(',') !== '3,150,240') fail("confirmed filter expected before row click: " + filterHits.join(','));
-  if (!segments[149]._virtual) {
-    fail("row 150 should still be an unloaded block before the click: "
-      + JSON.stringify({ virtual: segments[149]._virtual, loading: segments[149]._loading,
+  // 1c) 过滤中选中未加载命中段：加载后编辑器/焦点仍绑定真实 rowId，过滤不破坏骨架。
+  //      (放在其他分类/文本过滤之前，保证该命中段确实还没加载。)
+  const unloadedHit = 240;
+  if (!segments[unloadedHit - 1]._virtual) {
+    fail("row " + unloadedHit + " should still be an unloaded block before the click: "
+      + JSON.stringify({ virtual: segments[unloadedHit - 1]._virtual,
         blocks: Array.from(virtualLoadedBlocks), current: state.current }));
   }
-  selectSegment(150);
+  selectSegment(unloadedHit);
   await sleep(200);
   if (!filterIsActive) fail("clicking a filtered row must not clear the filter");
-  if (filterHits.indexOf(150) < 0) fail("clicked hit must stay in the filtered list");
-  if (segments[149]._virtual) fail("clicked filtered row must be loaded from its real block");
-  if (String(document.querySelector("#editorKey").textContent) !== "149") {
+  if (filterHits.indexOf(unloadedHit) < 0) fail("clicked hit must stay in the filtered list");
+  if (segments[unloadedHit - 1]._virtual) fail("clicked filtered row must be loaded from its real block");
+  if (String(document.querySelector("#editorKey").textContent) !== String(unloadedHit - 1)) {
     fail("editor must bind the real rowId of the clicked filtered row: "
       + document.querySelector("#editorKey").textContent);
   }
 
-  // 6) 过滤中确认/拒绝：只补单行状态并重算命中，不重扫全文、不动骨架。
-  const scansBeforePatch = window.__hostStats.rowStatuses;
-  segments[149].status = "rejected";
-  noteFilterStatusChange(150, "rejected");
-  await sleep(200);
-  if (filterHits.join(',') !== '3,240') fail("removed status must leave the filtered list: " + filterHits.join(','));
-  segments[6].status = "confirmed";
-  noteFilterStatusChange(7, "confirmed");
-  await sleep(200);
-  if (filterHits.join(',') !== '3,7,240') fail("confirmed status must enter the filtered list: " + filterHits.join(','));
-  if (window.__hostStats.rowStatuses !== scansBeforePatch) {
-    fail("local status/decisive changes must not rescan the whole document");
+  // 2) 快速切换分类：旧分类的原生请求/轮询结果不得覆盖最新分类。
+  const filterReqBeforeRapid = stats().filterReq;
+  const rowStatusesBeforeRapid = stats().rowStatuses;
+  stats().filterDelay = [150, 20]; // 旧分类慢、新分类快，模拟迟到响应
+  setStatusCategory("r1"); // R1（慢）
+  await sleep(5);
+  buttons()[1].fire("click"); // 确认（快）
+  await waitFor("rapid category switch settles", () =>
+    stats().filterReq - filterReqBeforeRapid === 2
+    && filterIsActive && filterMeta && filterMeta.category === 'confirmed'
+    && filterHits.join(',') === '3,150,240', 8000);
+  stats().filterDelay = 0;
+  if (stats().filterReq - filterReqBeforeRapid !== 2) {
+    fail("rapid category switching must issue one native request per click, got "
+      + (stats().filterReq - filterReqBeforeRapid));
+  }
+  await waitFor("rapid category switch settles", () => filterHits.join(',') === '3,150,240', 6000);
+  stats().filterDelay = 0;
+  if (stats().filterReq - filterReqBeforeRapid !== 2) {
+    fail("rapid category switching must issue one native request per click, got "
+      + (stats().filterReq - filterReqBeforeRapid));
+  }
+  if (rowStatusDelta(rowStatusesBeforeRapid) !== 0) {
+    fail("rapid category switching must not fall back to rowStatuses scan");
+  }
+  if (filterHits.join(',') !== '3,150,240') fail("stale category result overwrote the newest one: " + filterHits.join(','));
+  await sleep(200); // 等旧请求的迟到定时器结束，确认不会再改命中
+  if (filterHits.join(',') !== '3,150,240') fail("late old request resurrected a stale category: " + filterHits.join(','));
+
+  // 3) 依次点 R1 / R2 / 拒绝：每次都走原生 filter，命中集合来自 filterState.rowNos。
+  const categories = [
+    { index: 2, expected: '7', native: 'r1Confirmed' },
+    { index: 3, expected: '190', native: 'r2Confirmed' },
+    { index: 4, expected: '42', native: 'rejected' },
+  ];
+  for (const item of categories) {
+    const before = stats().filterReq;
+    const rowStatusesBefore = stats().rowStatuses;
+    buttons()[item.index].fire("click");
+    await waitFor("category " + item.expected, () => filterIsActive && filterHits.join(',') === item.expected);
+    if (stats().filterReq - before !== 1) fail("one click must send one native filter request");
+    if (rowStatusDelta(rowStatusesBefore) !== 0) fail("category must not scan rowStatuses");
+    if (filterHits.join(',') !== item.expected) fail("category hits wrong: " + filterHits.join(','));
+    if (listNumbers().join(',') !== item.expected) fail("category list wrong: " + listNumbers().join(','));
   }
 
-  // 7) 清除按钮：恢复完整骨架 + 滚动位置 + 过滤状态。
+  // 3b) 原生失败 → 明确回退全文状态扫描，命中仍来自整份文档，但 UI 必须标注回退。
+  const rowStatusesBeforeFallback = stats().rowStatuses;
+  stats().nativeFail = true;
+  buttons()[2].fire("click"); // R1
+  await waitFor("fallback scan applied", () => filterIsActive && filterHits.join(',') === '7', 8000);
+  stats().nativeFail = false;
+  if (rowStatusDelta(rowStatusesBeforeFallback) < 1) {
+    fail("native failure must fall back to a full-document status scan exactly here");
+  }
+  if (String(filterInfo.textContent).indexOf("回退全文扫描") < 0) {
+    fail("native failure fallback must be labelled, got: " + filterInfo.textContent);
+  }
+  if (filterHits.join(',') !== '7') fail("fallback hits wrong: " + filterHits.join(','));
+  // 原生恢复后不能再显示回退标记。
+  buttons()[1].fire("click"); // 确认
+  await waitFor("native restored", () => filterIsActive && filterHits.join(',') === '3,150,240');
+  if (String(filterInfo.textContent).indexOf("回退") >= 0) {
+    fail("recovered native filter must clear the fallback label: " + filterInfo.textContent);
+  }
+
+  // 3c) 原生能力不可用（capabilities.features.filter=false）→ 扫描兜底同样要标注，
+  //     不能把扫描结果伪装成原生结果。
+  filterNativeFilterAvailable = null;
+  stats().filterCapability = false;
+  buttons()[3].fire("click"); // R2
+  await waitFor("capability fallback applied", () => filterIsActive && filterHits.join(',') === '190', 8000);
+  if (String(filterInfo.textContent).indexOf("扫描兜底") < 0) {
+    fail("capability fallback must be labelled, got: " + filterInfo.textContent);
+  }
+  if (String(filterInfo.textContent).indexOf("回退") >= 0) {
+    fail("capability fallback is not a native failure; use the scan-fallback label only");
+  }
+  filterNativeFilterAvailable = null;
+  stats().filterCapability = true;
+
+  // 4) 原文/译文过滤：命中未加载块中的段，只读一次全文语料；文本过滤不请求原生状态过滤。
+  const filterReqBeforeText = stats().filterReq;
   document.querySelector("#filterClear").fire("click");
-  await sleep(20);
+  await waitFor("clear after fallback", () => !filterIsActive && listNumbers().length === 250, 8000);
+  await sleep(120);
+  const scansBeforeText = stats().scanRows;
+  stats().corpusDelay = 20;
+  state.filterText = "NEEDLE";
+  scheduleDocumentFilterRun(0, "test-text");
+  await sleep(5);
+  if (String(filterInfo.textContent).indexOf("正在读取全文") < 0) fail("text filter loading text missing");
+  await waitFor("text filter applied", () => filterIsActive && filterHits.join(',') === '240');
+  if (stats().scanRows - scansBeforeText !== 1) {
+    fail("text filtering must scan the full document once, got " + (stats().scanRows - scansBeforeText));
+  }
+  if (filterHits.join(',') !== '240') fail("text filter must find an unloaded-block row: " + filterHits.join(','));
+  if (listNumbers().join(',') !== '240') fail("text filter list wrong: " + listNumbers().join(','));
+  if (segments[239]._virtual) fail("text filter hit must be merged with corpus content");
+  if (stats().filterReq !== filterReqBeforeText) {
+    fail("text-only filtering must not request the native status filter");
+  }
+  // 4b) 复用全文语料：继续输入不再重扫整篇。
+  const scansBeforeSecond = stats().scanRows;
+  state.filterText = "S240";
+  scheduleDocumentFilterRun(0, "test-text-2");
+  await waitFor("cached corpus filter applied", () => filterIsActive && filterHits.join(',') === '240');
+  if (stats().scanRows !== scansBeforeSecond) fail("cached corpus must be reused for the next query");
+  // 4c) 状态分类 + 文本条件取交集，仍只额外请求一次原生状态过滤。
+  const filterReqBeforeMixed = stats().filterReq;
+  buttons()[1].fire("click"); // 确认
+  await waitFor("mixed filter applied", () =>
+    filterIsActive && filterMeta && filterMeta.category === 'confirmed'
+    && filterHits.join(',') === '240');
+  if (stats().filterReq - filterReqBeforeMixed !== 1) fail("status+text filtering must request the native filter once");
+  if (stats().scanRows !== scansBeforeSecond) fail("status+text filtering must reuse the cached corpus");
+  if (String(filterInfo.textContent).indexOf("命中 1 段") < 0) fail("mixed summary wrong: " + filterInfo.textContent);
+
+  // 5) 清掉文本条件，回到纯确认分类，为过滤中的本地状态补丁做准备
+  //    （语料缓存保留；命中集合应与原生状态过滤结果一致）。
+  clearFilterConditionsAndText();
+  scheduleDocumentFilterRun(0, "test-refilter-status");
+  await waitFor("confirmed filter restored", () =>
+    filterIsActive && filterMeta && filterMeta.category === 'confirmed'
+    && filterHits.join(',') === '3,150,240');
+  if (filterHits.join(',') !== '3,150,240') fail("confirmed filter expected before row click: " + filterHits.join(','));
+
+  // 6) 过滤中确认/拒绝：只补单行原生命中并本地重算，不重发原生过滤、不扫全文。
+  const filterReqBeforePatch = stats().filterReq;
+  const rowStatusesBeforePatch = stats().rowStatuses;
+  segments[149].status = "rejected";
+  noteFilterStatusChange(150, "rejected");
+  await waitFor("local reject leaves the list", () => filterHits.join(',') === '3,240');
+  segments[6].status = "confirmed";
+  noteFilterStatusChange(7, "confirmed");
+  await waitFor("local confirm enters the list", () => filterHits.join(',') === '3,7,240');
+  if (stats().filterReq !== filterReqBeforePatch) {
+    fail("local status changes must not refire the native status filter");
+  }
+  if (stats().rowStatuses !== rowStatusesBeforePatch) {
+    fail("local status changes must not rescan the whole document");
+  }
+
+  // 7) 清除按钮：恢复完整骨架 + 滚动位置 + 解除引擎原生过滤。
+  document.querySelector("#filterClear").fire("click");
+  await waitFor("clear restores native filter", () => !nativeState().active, 8000);
+  await sleep(30);
   if (filterIsActive) fail("clear must deactivate the filter");
   if (filterHits.length) fail("clear must drop filter hits");
   if (segList.scrollTop !== 777) fail("clear must restore the pre-filter scroll position");
   if (listNumbers().length !== 250) fail("clear must restore the full skeleton list");
   if (!filterInfo.hidden) fail("clear must hide the filter summary");
   if (state.statusFilter !== "all") fail("clear must reset the category");
+  if (stats().clearFilterReq < 1) fail("clear must clear the engine native filter");
 
   // 8) 旧请求在清除后不得复活过滤。
-  filterStatusIndex.at = 0; // 强制过期，让迟到的扫描真的发生
-  window.__hostStats.statusDelay = 40;
-  document.querySelectorAll("#filters .filter")[4].fire("click");
+  stats().filterDelay = 40;
+  buttons()[4].fire("click"); // 拒绝（慢）
   await sleep(5);
   document.querySelector("#filterClear").fire("click");
-  await sleep(160);
-  if (filterIsActive) fail("cleared filter must not be resurrected by a late full-document scan");
+  await sleep(300);
+  stats().filterDelay = 0;
+  if (filterIsActive) fail("cleared filter must not be resurrected by a late native filter result");
+  if (listNumbers().length !== 250) fail("clear after late request must restore the skeleton");
 
   console.log("FILTER_RUNTIME_TEST: PASS (offline only)");
   process.exit(0);
@@ -373,6 +489,25 @@ const TEST_CODE = `
 function buildHost(hostStats) {
   const allRows = [];
   for (let no = 1; no <= 250; no += 1) allRows.push(bridgeRow(no));
+  const nativeFilter = { req: 0, timer: 0, status: 'idle', active: false, rowIds: [], error: '' };
+  hostStats.nativeFilter = nativeFilter;
+  const NATIVE_TO_NORMALIZED = {
+    trConfirmed: 'confirmed', r1Confirmed: 'reviewer1',
+    r2Confirmed: 'reviewer2', rejected: 'rejected',
+  };
+  function nativeKeys(statuses) {
+    const wanted = [];
+    for (const raw of statuses || []) {
+      const normalized = NATIVE_TO_NORMALIZED[raw];
+      if (normalized && wanted.indexOf(normalized) < 0) wanted.push(normalized);
+    }
+    if (!wanted.length) return [];
+    const keys = [];
+    for (let no = 1; no <= allRows.length; no += 1) {
+      if (wanted.indexOf(statusFor(no)) >= 0) keys.push(no - 1); // 0 基 rowId
+    }
+    return keys;
+  }
   const normalize = (rows) => ({
     synthetic: false,
     source: 'engine-listRows',
@@ -416,10 +551,62 @@ function buildHost(hostStats) {
       const argv = args || [];
       if (name === 'capabilities') {
         return { ok: true, value: { ok: true, editor: 'new',
-          features: { listRows: true, rowStatuses: true, filter: true, tmHits: true },
+          features: { listRows: true, rowStatuses: true, filter: hostStats.filterCapability !== false, tmHits: true },
           reasons: {}, fingerprint: {} } };
       }
+      if (name === 'filterReq') {
+        hostStats.filterReq += 1;
+        if (hostStats.nativeFail) {
+          return { ok: true, value: { ok: false, err: 'synthetic native filter failure' } };
+        }
+        const statuses = Array.isArray(argv[4]) ? argv[4].slice() : [];
+        nativeFilter.req += 1;
+        const req = nativeFilter.req;
+        nativeFilter.status = 'pending';
+        nativeFilter.active = false;
+        nativeFilter.error = '';
+        nativeFilter.rowIds = [];
+        const keys = nativeKeys(statuses);
+        const wait = Array.isArray(hostStats.filterDelay)
+          ? (hostStats.filterDelay.shift() || 0) : (hostStats.filterDelay || 0);
+        // 旧请求的迟到响应由 req 检查丢弃（与 bridge/filter_workflow.js 一致）。
+        nativeFilter.timer = setTimeout(() => {
+          if (nativeFilter.req !== req) return;
+          nativeFilter.status = 'done';
+          nativeFilter.active = true;
+          nativeFilter.rowIds = keys.slice();
+        }, wait);
+        return { ok: true, value: { ok: true, pending: true, req } };
+      }
+      if (name === 'filterState') {
+        hostStats.filterState += 1;
+        return { ok: true, value: {
+          ok: true, editor: 'new', active: nativeFilter.active,
+          rowIds: nativeFilter.rowIds.slice(),
+          rowNos: nativeFilter.rowIds.map((id) => id + 1),
+          status: nativeFilter.status, error: nativeFilter.error, req: nativeFilter.req,
+        } };
+      }
+      if (name === 'clearFilterReq') {
+        hostStats.clearFilterReq += 1;
+        nativeFilter.req += 1;
+        const req = nativeFilter.req;
+        nativeFilter.status = 'pending';
+        nativeFilter.timer = setTimeout(() => {
+          if (nativeFilter.req !== req) return;
+          nativeFilter.status = 'done';
+          nativeFilter.active = false;
+          nativeFilter.rowIds = [];
+        }, 10);
+        return { ok: true, value: { ok: true, pending: true, req } };
+      }
       if (name === 'listRows') {
+        hostStats.listRows += 1;
+        if (nativeFilter.active) {
+          const filteredRows = nativeFilter.rowIds.map((id) => allRows[id]).filter(Boolean);
+          return { ok: true, value: { ok: true, rows: filteredRows, total: nativeFilter.rowIds.length,
+            cached: filteredRows.length, done: true, error: '', filtered: true } };
+        }
         return { ok: true, value: { ok: true, rows: allRows.slice(0, 100), total: allRows.length,
           cached: 100, done: false, error: '', filtered: false } };
       }
@@ -467,7 +654,11 @@ function buildHost(hostStats) {
 
 function main() {
   const layout = buildContext();
-  const hostStats = { rowStatuses: 0, scanRows: 0, statusDelay: 0, corpusDelay: 0 };
+  const hostStats = {
+    rowStatuses: 0, scanRows: 0, statusDelay: 0, corpusDelay: 0,
+    filterReq: 0, filterState: 0, clearFilterReq: 0, listRows: 0,
+    filterDelay: 0, nativeFail: false, filterCapability: true,
+  };
   const context = {
     console,
     process,

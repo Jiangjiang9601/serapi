@@ -4,9 +4,10 @@
 要求（对应用户需求与 AGENTS.md 规则 3/4）：
 - docs/FULL_DOCUMENT_OPS.md 必须覆盖状态过滤、原文/译文过滤、查找替换、相似句全文扫描、
   跳行、状态刷新、TM/TB、写回/确认，并逐项标注全文 API / 全量 scan / 视口块；
-- 没有 memoQ 原生状态字段证据时，代码与文档必须写“待真机验证”，不能声称已接原生状态过滤；
-- 段列表过滤必须由“整份文档命中段号”驱动（状态扫描 + 全文语料 scanRows），
-  不能再退回“只过滤已加载块”或旧的 startRows 重载路径；
+- 状态分类正常路径必须走 memoQ 原生 filterSet.status（全文 API），字段/枚举证据来自
+  当前 memoQ 前端 bundle；原生不可用/失败才允许回退全文状态扫描，且必须显式标注；
+- 段列表过滤必须由“整份文档命中段号”驱动，不能再退回“只过滤已加载块”或旧的
+  startRows 重载路径；0 基 rowId → 1 基段号转换必须有测试；
 - doc / smoke / bug / guard index 必须登记本次功能。
 
 这个测试只做静态断言，不联网、不启动 Electron。
@@ -38,9 +39,13 @@ def main():
         assert any(marker in row for marker in ("全文 API", "全量 scan", "视口块")), \
             f"{op} 行没有标注数据来源（全文 API / 全量 scan / 视口块）"
     assert "待真机验证" in doc and "filterSet" in doc, \
-        "memoQ 原生 filterSet 状态字段必须标注待真机验证"
+        "memoQ 原生 filterSet.status 与真实返回行必须标注待真机验证"
+    for enum in ("trConfirmed", "r1Confirmed", "r2Confirmed", "rejected"):
+        assert enum in doc, f"FULL_DOCUMENT_OPS.md 缺少原生状态枚举 {enum}"
+    assert "rowId" in doc and "+1" in doc, "必须写明 rangesByRowIds 0 基 rowId → 段号 +1 换算"
+    assert "回退" in doc, "必须写明原生 filter 不可用/失败时的显式回退"
     assert "scanRows" in doc and "rowStatuses" in doc and "windowRows" in doc, \
-        "全量 scan / 状态扫描 / 视口块 API 必须写清楚"
+        "全量 scan / 状态扫描（回退）/ 视口块 API 必须写清楚"
     assert "序号守卫" in doc and "局部结果" in doc, "必须写明旧请求丢弃与不冒充全文"
 
     app = read("electron/workspace/app.js")
@@ -48,6 +53,8 @@ def main():
     full_filter = read("electron/workspace/full-filter.js")
     rows_api = read("bridge/rows_api.js")
     allowlist = read("electron/engine-api-allowlist.json")
+    filter_api = read("bridge/filter_api.js")
+    filter_workflow = read("bridge/filter_workflow.js")
 
     # 五个分类：恰好全部/确认/R1/R2/拒绝，旧分类不得残留。
     start = html.find('<div class="filters" id="filters"')
@@ -70,28 +77,57 @@ def main():
         assert f">{label}<" in filters, f"分类按钮缺少标签 {label}"
     assert "aria-pressed" in filters, "分类按钮必须保留无障碍按下状态"
 
-    # 分类 → 现有归一化状态；不新造状态枚举。
+    # 分类 → 现有归一化状态（扫描兜底）与 memoQ 原生 filterSet.status 枚举（正常路径）。
     for status in ("confirmed", "reviewer1", "reviewer2", "rejected"):
         assert f"'{status}'" in full_filter, f"full-filter.js 缺少状态映射 {status}"
+    for native in ("trConfirmed", "r1Confirmed", "r2Confirmed", "rejected"):
+        assert f"'{native}'" in full_filter, f"full-filter.js 缺少原生状态枚举 {native}"
+    assert "categoryNativeStatuses" in full_filter and "statusNos" in full_filter, \
+        "full-filter.js 必须支持原生命中段号"
     assert "superseded" in full_filter and "state.seq" in full_filter, \
         "full-filter.js 必须有请求序号守卫"
     assert "computeHits" in full_filter and "unknownStatus" in full_filter, \
-        "full-filter.js 必须统计全文命中与状态未知"
+        "full-filter.js 必须统计全文命中与状态未知（扫描兜底）"
+    assert "loadNativeStatus" in full_filter, "full-filter.js 必须能加载原生状态过滤结果"
 
-    # 工作区必须用全文扫描 + 命中段号驱动，不能退回局部过滤/旧 reload 策略。
+    # bridge：filterSet.status 构造、请求体形状、0 基 rowId → 1 基 rowNos、只读 filterState。
+    assert "status" in filter_api and "filterSet.status" in filter_api, \
+        "filter_api.js 必须支持 filterSet.status 数组"
+    assert "rowNos" in filter_api and "+ 1" in filter_api, \
+        "filter_api.js 必须写明 0 基 rowId → 1 基段号换算"
+    assert "pending" in filter_workflow and "req" in filter_workflow and "rowNos" in filter_workflow, \
+        "filter_workflow.js 必须返回 pending+req 并记录 rowIds/rowNos"
+    assert "filterState" in filter_workflow and "filterState" in allowlist, \
+        "只读 filterState API 必须实现并加入 allowlist"
+    for api in ('"filterReq"', '"clearFilterReq"', '"filterState"'):
+        assert api in allowlist, f"过滤 API 未加入 allowlist：{api}"
+
+    # 工作区必须用原生状态 filter + 命中段号驱动，不能退回局部过滤/旧 reload 策略。
     for token in (
         "SerapiFullFilter", "filterRunState", "function loadFullStatusIndex",
         "function loadFullTextCorpus", "scanRows", "rowStatuses",
         "function runDocumentFilter", "function applyDocumentFilterResult",
         "filterHits", "filterIsActive", "function visibleSegments",
         "function clearAppliedFilter", "正在读取全文", "aria-busy",
+        "requestNativeStatusFilter", "loadStatusFilterHits", '"filterState"',
+        "filterNativeStatusHits", "function clearNativeStatusFilter",
+        "statusFallback", "回退全文扫描",
     ):
         assert token in app, f"app.js 缺少全文过滤接线：{token}"
     for gone in (
         "scheduleNativeFilter", "waitNativeFilterState", "loadAllFilteredRows",
-        "state.filter === \"attention\"", "filterReq",
+        "state.filter === \"attention\"", "function syncNativeFilterInfo",
     ):
         assert gone not in app, f"app.js 不应再出现旧过滤路径：{gone}"
+    assert "filterReq" in app and '"filterState"' in app, \
+        "状态分类必须调用原生 filterRef/filterState"
+    status_loader = app.find("async function loadStatusFilterHits")
+    status_loader_end = app.find("function evaluateDocumentFilter", status_loader)
+    status_loader_body = app[status_loader:status_loader_end] if status_loader >= 0 else ""
+    assert "requestNativeStatusFilter" in status_loader_body, \
+        "状态分类正常路径必须是原生 filter"
+    assert status_loader_body.find("requestNativeStatusFilter") < status_loader_body.find("loadFullStatusIndex"), \
+        "全文状态扫描只能是原生失败后的回退，不能是首选路径"
     assert "function resetDocumentFilterForDocumentChange" in app, \
         "切文档必须清空全文过滤缓存"
     assert "function noteFilterStatusChange" in app and "function patchFilterCorpusRow" in app, \
@@ -131,8 +167,15 @@ def main():
     runtime = read("tests/test_filter_runtime.js")
     for token in ("FILTER_RUNTIME_TEST: PASS", "rowStatuses", "scanRows", "filterHits",
                   "setStatusCategory", '"#filterClear"', "refreshWorkspaceFromEngine",
-                  "noteFilterStatusChange", "selectSegment"):
+                  "noteFilterStatusChange", "selectSegment",
+                  "filterReq", "filterState", "nativeFail", "回退全文扫描"):
         assert token in runtime, f"运行时守卫缺少过滤流程断言：{token}"
+    bridge_filter = read("tests/test_new_editor_filter.js")
+    for token in ("filterSet.status", "rowNos", "filterState", "trConfirmed"):
+        assert token in bridge_filter, f"bridge 过滤契约缺少原生状态断言：{token}"
+    fixture = read("tests/fixtures/api/filter_status.json")
+    assert "rangesByRowIds" in fixture and '"synthetic": true' in fixture, \
+        "原生状态过滤必须有合成 fixture 并标注 synthetic"
     assert "FILTER_RUNTIME_TEST" in doc, "FULL_DOCUMENT_OPS.md 必须引用运行时守卫"
 
     print("FULL_DOCUMENT_OPS_TEST: PASS", len(required_ops), "ops")

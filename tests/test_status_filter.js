@@ -1,7 +1,8 @@
 // 状态分类 + 全文过滤模型契约（离线，纯模型，不联网）：
 // - 五个分类（全部/确认/R1/R2/拒绝）与既有归一化状态的映射；
-// - 过滤结果来自整份文档段号（不是已加载块）；
-// - 旧请求/旧结果由请求序号守卫丢弃；
+// - 五个分类 → memoQ 原生 filterSet.status 枚举（camelCase，照抄前端 bundle 证据）；
+// - 原生命中段号（0 基 rowId + 1）直接驱动全文命中，不再依赖状态扫描；
+// - 扫描兜底只在原生不可用时使用；旧请求/旧结果由请求序号守卫丢弃；
 // - 清除条件恢复无过滤状态。
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -56,7 +57,55 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
   assert.strictEqual(F.statusMatches('confirmed', 'edited'), false);
   assert.strictEqual(F.statusMatches('all', 'anything'), true);
 
-  // 3) 状态分类：结果是整份文档所有命中段号，不是“已加载块”。
+  // 2b) 五分类 → memoQ 原生 filterSet.status 枚举（camelCase，照抄前端 bundle 证据）。
+  //     真机若发现枚举不同，这里和 full-filter.js 一起改，不允许运行时猜。
+  assert.deepStrictEqual(Array.from(F.categoryNativeStatuses('confirmed')), ['trConfirmed']);
+  assert.deepStrictEqual(Array.from(F.categoryNativeStatuses('r1')), ['r1Confirmed']);
+  assert.deepStrictEqual(Array.from(F.categoryNativeStatuses('r2')), ['r2Confirmed']);
+  assert.deepStrictEqual(Array.from(F.categoryNativeStatuses('rejected')), ['rejected']);
+  assert.strictEqual(F.categoryNativeStatuses('all'), null, '全部 = 不附加 filterSet.status');
+  // 原生枚举必须是 camelCase 原值，不能拿归一化状态冒充。
+  for (const key of ['confirmed', 'r1', 'r2', 'rejected']) {
+    for (const value of Array.from(F.categoryNativeStatuses(key))) {
+      assert.ok(/^[a-z][A-Za-z0-9]+$/.test(value), `${key} 原生枚举不是 camelCase：${value}`);
+      assert.ok(!['confirmed', 'reviewer1', 'reviewer2'].includes(value), value);
+    }
+  }
+
+  // 3) 原生 filter 命中：0 基 rowId 换算后的 1 基段号即全文命中；
+  //    给出 statusNos 时不得再读状态扫描，也不能统计“状态未知”。
+  const nativeOnly = F.computeHits({
+    total: 250,
+    category: 'confirmed',
+    statusNos: [3, 150, 240],
+    statusAt: () => { throw new Error('原生命中时不应读取状态扫描索引'); },
+    rowAt: () => { throw new Error('状态分类不应读取正文语料'); },
+  });
+  assert.strictEqual(nativeOnly.active, true);
+  assert.strictEqual(nativeOnly.statusSource, 'native');
+  assert.deepStrictEqual(Array.from(nativeOnly.hits), [3, 150, 240], '原生命中段号跨未加载块');
+  assert.deepStrictEqual(Array.from(nativeOnly.statusNos), [3, 150, 240]);
+  assert.strictEqual(nativeOnly.unknownStatus, 0);
+  // 非法/越界段号不猜：0 基 rowId 0 → 段号 1 合法；999 超出 total 不纳入。
+  const sanitized = F.computeHits({
+    total: 200, category: 'confirmed', statusNos: [0, 1, 'x', 999],
+  });
+  assert.deepStrictEqual(Array.from(sanitized.hits), [1]);
+  // 原生状态 + 文本条件取交集，仍是全文段号。
+  const corpus0 = new Map();
+  const row0 = (no, src, tgt) => ({ no, src, tgt, srcLines: [src], tgtLines: [tgt],
+    speaker: '', srcTags: [], tgtTags: [] });
+  corpus0.set(3, row0(3, 'こんにちは', '你好'));
+  corpus0.set(150, row0(150, 'こんにちは、世界', '你好，世界'));
+  const nativeMixed = F.computeHits({
+    total: 200, category: 'confirmed', statusNos: [3, 7, 150], query: 'こんにちは',
+    rowAt: (no) => corpus0.get(no) || null,
+    matcher: S.matches,
+  });
+  assert.deepStrictEqual(Array.from(nativeMixed.hits), [3, 150]);
+  assert.strictEqual(nativeMixed.statusSource, 'native');
+
+  // 4) 扫描兜底（仅原生不可用时）：结果是整份文档所有命中段号，不是“已加载块”。
   //    下面 total=200，状态索引覆盖全文；rowAt 故意抛错，证明状态过滤不读正文。
   const statuses = new Map();
   for (let no = 1; no <= 200; no += 1) statuses.set(no, no % 2 ? 'edited' : 'untranslated');
@@ -170,6 +219,56 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
   assert.strictEqual(applied[0].who, 'B');
   assert.deepStrictEqual(Array.from(applied[0].hits), [7]);
   assert.deepStrictEqual(started, ['A', 'B']);
+
+  // 5b) 原生状态过滤 loader：旧分类的原生命中请求迟到时同样被序号守卫丢弃，
+  //     只有最新分类的 loadNativeStatus 结果能应用。
+  const nativeRunState = F.createRunState();
+  const nativeApplied = [];
+  const slowNative = (nos, wait) => () => new Promise((resolve) => {
+    setTimeout(() => resolve({ mode: 'native', nos }), wait);
+  });
+  const nativeEvaluate = (result) => F.computeHits({
+    total: 200, category: 'confirmed',
+    statusNos: result && result.nativeStatus ? result.nativeStatus.nos : [],
+  });
+  const nativeFirst = F.run(nativeRunState, {
+    requirements: () => ({ nativeStatus: true, status: false, text: false }),
+    loadNativeStatus: slowNative([7], 30),
+    evaluate: nativeEvaluate,
+    onApplied: (result) => nativeApplied.push(result.hits.slice()),
+  });
+  await tick();
+  const nativeSecond = F.run(nativeRunState, {
+    requirements: () => ({ nativeStatus: true, status: false, text: false }),
+    loadNativeStatus: slowNative([3, 150], 0),
+    evaluate: nativeEvaluate,
+    onApplied: (result) => nativeApplied.push(result.hits.slice()),
+  });
+  const nativeFirstResult = await nativeFirst;
+  const nativeSecondResult = await nativeSecond;
+  assert.strictEqual(nativeFirstResult.superseded, true, '旧原生过滤请求应 superseded');
+  assert.strictEqual(nativeSecondResult.applied, true);
+  assert.strictEqual(nativeApplied.length, 1, '只有最新分类的原生命中能被应用');
+  assert.deepStrictEqual(Array.from(nativeApplied[0]), [3, 150]);
+  assert.strictEqual(nativeSecondResult.result.statusSource, 'native');
+
+  // 5c) 原生失败 → 回退扫描（由工作区实现回退并标注；模型层只验证两种来源都能
+  //     给出整份文档命中，且 statusSource 不混淆）。
+  const fallbackRun = await F.run(F.createRunState(), {
+    requirements: () => ({ nativeStatus: true, status: false, text: false }),
+    loadNativeStatus: () => Promise.resolve({
+      mode: 'fallback-scan',
+      reason: '原生状态过滤超时',
+      statuses: { byNo: statuses },
+    }),
+    evaluate: ({ nativeStatus }) => F.computeHits({
+      total: 200, category: 'r1',
+      statusAt: (no) => (nativeStatus.statuses.byNo.get(no) || ''),
+    }),
+  });
+  assert.strictEqual(fallbackRun.applied, true);
+  assert.strictEqual(fallbackRun.result.statusSource, 'scan', '回退扫描必须标成 scan，不能冒充 native');
+  assert.deepStrictEqual(Array.from(fallbackRun.result.hits), [7]);
 
   // 6) 清除（cancel）后，迟到的结果也不能再应用。
   const cancelState = F.createRunState();

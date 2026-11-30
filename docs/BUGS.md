@@ -6,11 +6,15 @@
 
 | bug | 根因类别 | 守卫 |
 |---|---|---|
-| 段列表状态筛选（旧 全部/关注/审校/完成）只在已加载 `segments` 上本地过滤：长文档未加载块里的段永远不命中，却看起来像“全文筛选” | 逻辑错误 | 2.0.5 改为分类（全部/确认/R1/R2/拒绝）+ 全文状态索引（`rowStatuses` metaOnly 扫描）后本地判定；`tests/test_status_filter.js` + `tests/test_filter_runtime.js` + `electron/tests/workspace-contract.js` + `tests/test_full_document_ops.py`；SMOKE E104（待真机验证） |
-| 原文/译文过滤输入只做已加载段本地匹配；工作区里的 memoQ 原生 `filterReq` 路径是死代码，旧的 `startRows` + 重复全量刷新策略既慢又会把命中数当成文档总数 | 逻辑错误 | 2.0.5 统一为“全文语料 scanRows 一次 + 缓存 + debounce + 结果段号驱动列表”；`tests/test_status_filter.js` + `tests/test_filter_runtime.js` + `electron/tests/workspace-contract.js`；SMOKE E105（待真机验证） |
+| 段列表状态筛选（旧 全部/关注/审校/完成）只在已加载 `segments` 上本地过滤：长文档未加载块里的段永远不命中，却看起来像“全文筛选” | 逻辑错误 | 2.0.5 改为分类（全部/确认/R1/R2/拒绝）+ memoQ 原生 `filterSet.status` 全文过滤（`rangesByRowIds` rowId → 段号）；`tests/test_status_filter.js` + `tests/test_new_editor_filter.js` + `tests/test_filter_runtime.js` + `electron/tests/workspace-contract.js` + `tests/test_full_document_ops.py`；SMOKE E104（待真机验证） |
+| 状态分类早期版本没有原生状态字段证据，用整篇 `rowStatuses` metaOnly 分块扫描 + 本地判状态；5 分钟 TTL 过期后每次切分类都要重扫全文 | API 语义 | 确认 memoQ 前端 `getFilterSetFromUiState` 支持 `status` 数组后改为原生 `POST /filter`（一次请求 + 只读 `filterState` 轮询）；`rowStatuses` 扫描只保留为原生不可用/失败时的显式回退；`tests/test_status_filter.js` + `tests/test_new_editor_filter.js` + `tests/test_filter_runtime.js` + workspace-contract；SMOKE E104（待真机验证） |
+| 原生状态过滤激活时 memoQ 视图已过滤，`listRows.total` 变成命中数；若继续周期性整文档刷新，会把骨架总数覆盖成命中数、把文档总数截断 | 状态模型 | 过滤期间暂停基于 `listRows` 的整文档刷新；`listRows.filtered` 时先清残留原生过滤再刷新，绝不用命中数覆盖文档总段数；`tests/test_filter_runtime.js`（原生过滤期间 refresh 不调 listRows、总数保持 250）+ workspace-contract；SMOKE E104（待真机验证） |
+| 快速切换分类时旧分类的 `POST /filter` 迟到响应会覆盖新分类的 `rangesByRowIds` | 逻辑错误 | `bridge/filter_workflow.js` 请求序号 `req`（旧响应只丢弃）+ `electron/workspace/full-filter.js` 运行序号守卫（每个 await 后校验 `state.seq`）；`tests/test_new_editor_filter.js`（迟到响应）+ `tests/test_filter_runtime.js`（快速切换）+ `tests/test_status_filter.js`（superseded）；SMOKE E104 |
+| 原生过滤失败/不可用时如果静默退回全文状态扫描，会把扫描结果伪装成原生过滤结果 | 逻辑错误 | 失败时先清引擎过滤再回退；过滤栏固定标注“回退全文扫描”/“扫描兜底”，并 toast 一次；`statusFallback` 字段进 `filterMeta`；`tests/test_filter_runtime.js`（nativeFail、capabilities.filter=false 两种回退）+ workspace-contract；SMOKE E104（待真机验证回退是否出现） |
+| 原文/译文过滤输入只做已加载段本地匹配；旧的 `startRows` + 重复全量刷新策略既慢又会把命中数当成文档总数 | 逻辑错误 | 2.0.5 统一为“全文语料 scanRows 一次 + 缓存 + debounce + 结果段号驱动列表”，与状态命中取交集；`tests/test_status_filter.js` + `tests/test_filter_runtime.js` + `electron/tests/workspace-contract.js`；SMOKE E105（待真机验证） |
 | 快速切换分类/连续输入时，旧全文请求的迟到结果覆盖新分类结果 | 逻辑错误 | `electron/workspace/full-filter.js` 的请求序号守卫（每个 await 后校验 `state.seq`，旧结果标记 superseded 且不应用）；`tests/test_status_filter.js` + `tests/test_filter_runtime.js` 覆盖旧请求丢弃；SMOKE E104/E105 |
 | 旧原生过滤路径把过滤结果直接替换 `segments`/`documentRowTotal`，过滤后全文骨架、真实总段数、焦点行会丢失 | 状态模型 | 2.0.5 过滤只提供命中段号（`filterHits`），不再替换骨架/总数；清除恢复原骨架与滚动位置；`tests/test_filter_runtime.js` + `electron/tests/workspace-contract.js` + `docs/FULL_DOCUMENT_OPS.md`；SMOKE E103/E104 |
-| 状态分类使用本地缓存状态而非服务端状态，可能与 memoQ 不一致 | API 语义 | 状态索引走 `rowStatuses` metaOnly；缺行计“状态未知未计入”不猜；本地确认/拒绝/写回只补单行；`tests/test_status_filter.js` + `tests/test_filter_runtime.js` + workspace-contract；真实 memoQ 状态一致性待 SMOKE E104 验证 |
+| 状态分类使用了可能与 memoQ 不一致的状态来源 | API 语义 | 正常路径直接用 memoQ 原生过滤结果，不再本地判状态；回退扫描才读 `rowStatuses` metaOnly，缺行计“状态未知未计入”不猜；本地确认/拒绝/写回只补单行命中集合；`tests/test_status_filter.js` + `tests/test_filter_runtime.js` + workspace-contract；真实 memoQ 状态一致性待 SMOKE E104 验证 |
 
 ## 2026-11-30
 

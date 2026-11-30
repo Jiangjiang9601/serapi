@@ -107,11 +107,15 @@
     }
     /* ---- 新版过滤（原生 filter API，只读视图操作）----
        POST /api/editor/.../filter {filterSet, sorting}
+       filterSet 可带 status（memoQ 原生状态枚举数组）和 content.source/target 文本条件；
        → {rangesByRowIds:[{key: rowId, value:[ranges]}]}；key 就是命中的 0 基 rowId，
-       空 filterSet 表示清除过滤。只改视图，不改文档内容。 */
+       空 filterSet 表示清除过滤。只改视图，不改文档内容。
+       状态过滤结果通过只读 filterState API 轮询（POST 只返回 pending + req）。 */
     function newRowsApiReset() { window.__mdRowsStore.reset(); }
     function newFilterState() { return window.__mdFilter.state(); }
-    function newFilterSet(sourceText, targetText, regex) { return window.__mdFilter.set(sourceText, targetText, regex); }
+    function newFilterSet(sourceText, targetText, regex, statuses) {
+      return window.__mdFilter.set(sourceText, targetText, regex, statuses);
+    }
     function newFilterPost(filterSet, onDone) { return window.__mdFilter.post({ docBase: newDocApiBase, headers: newApiHeaders, fetch: newApiFetch }, filterSet, onDone); }
     function newDocApiBase() {
       return newApiNamespace('editor');
