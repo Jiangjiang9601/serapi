@@ -7,8 +7,8 @@
 1. 每次提交前跑全量离线测试；新增打包资源必须通过 `tests/test_packaging.py`。
 2. 行为保持的重构与新功能/API 接线分开提交。
 3. 接 memoQ 接口先查 `tests/fixtures/api/`；没有夹具时在代码/PR 标注 `待真机验证` 并补 `docs/SMOKE.md`。合成夹具必须标注 `synthetic: true`。
-4. 每个真机 bug 必须留下守卫：离线回归测试或 `docs/SMOKE.md` 冒烟步骤，并登记 `docs/BUGS.md`。
-5. **Windows Prerelease**：`v*` tag 只触发 Windows workflow，Release 默认 Prerelease；维护者本机不预打 Windows 包。macOS 由贡献者本机构建并补传到同一 Release；确认 Windows 产物与 macOS 回执后，维护者再 promote to latest。全量 N1–N29 可在 release notes 明列未覆盖项后补跑；minor/major 仍要求完整冒烟。细则见 [docs/RELEASE_WINDOWS_PRERELEASE.md](docs/RELEASE_WINDOWS_PRERELEASE.md)。
+4. 每个新功能/真机 bug 必须留下守卫：离线回归测试或 `docs/SMOKE.md` 冒烟步骤，并登记 `docs/BUGS.md` 与 `docs/FEATURE_GUARD_INDEX.md`。
+5. **Windows Prerelease**：`v*` tag 只触发 Windows workflow，Release 默认 Prerelease；**Windows 包必须构建**。本轮 **macOS 包不打**，也不跑 macOS workflow/runner；后续需要 macOS 包时由贡献者构建并补传。确认 Windows 产物后，再决定是否 promote latest。全量 N1–N29 可在 release notes 明列未覆盖项后补跑；minor/major 仍要求完整冒烟。细则见 [docs/RELEASE_WINDOWS_PRERELEASE.md](docs/RELEASE_WINDOWS_PRERELEASE.md)。
 6. 真实 URL、项目/文档 GUID、项目名、账号、正文、注释一律脱敏；禁止进入提交、日志、截图或 fixture。
 7. 交付说明必须写明：改了什么、守卫在哪、待真机验证清单。
 

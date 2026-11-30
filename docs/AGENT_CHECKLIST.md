@@ -52,7 +52,7 @@
 
 ## 6. 版本纪律
 
-- [ ] **Windows Prerelease**：tag 只跑 Windows workflow，Release 默认 Prerelease，本机不预打 Windows 包；macOS 由贡献者本机构建补包，确认后再 promote latest；细则见 `docs/RELEASE_WINDOWS_PRERELEASE.md`
+- [ ] **Windows Prerelease**：tag 只跑 Windows workflow，Release 默认 Prerelease；Windows 包必须构建；本轮 macOS 包不打、不跑 mac workflow；细则见 `docs/RELEASE_WINDOWS_PRERELEASE.md`
 - [ ] minor/major 版本仍要求完整 N1–N24 冒烟通过
 - [ ] patch 未跑全量冒烟时，Release notes 必须明列未覆盖项
 - [ ] 不日内连发版本：每次发布 = CI + 文档 + 潜在热修的一整条 token 链，取消发布就是省钱
@@ -116,7 +116,9 @@
 
 
 
-## 11. P0 功能不变量守卫（2026-11-30 起）
+## 11. 功能维持与 P0 不变量守卫（2026-11-30 起）
+
+- [ ] 新功能/真机 bug 已登记到 `docs/FEATURE_GUARD_INDEX.md`，并写清守卫文件或 SMOKE 编号。
 
 - [ ] 改动开始时对照 `docs/MUST_DO.md`，标明受影响的 P0 编号。
 - [ ] 能离线验证的：必须在 `tests/` 或 `electron/tests/*-contract.js` 留守卫，且先确认它在修复前会失败。

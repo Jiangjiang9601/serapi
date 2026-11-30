@@ -30,7 +30,8 @@ assert.ok(app.includes('window.SerapiPatterns'), 'high precision sentence patter
 assert.ok(allow.methods.includes('scanRows'), 'full-document scan API is allowlisted');
 assert.ok(allow.methods.includes('prefetchHits'), 'adjacent TM/TB prefetch API is allowlisted');
 assert.ok(css.includes('#segList::-webkit-scrollbar'), 'segment list scrollbar matches project styling');
-assert.ok(app.includes('motionAnchorNo') && app.includes('applySegmentWindow(startNo, motionAnchorNo)'), 'window scrolling moves selection to the boundary row');
+assert.ok(app.includes('Scrolling only loads data around the viewport'), 'scroll loading never changes the focus row');
+assert.ok(app.includes('function scheduleVirtualScroll') && !app.slice(app.indexOf('function scheduleVirtualScroll'), app.indexOf('function makeVirtualPlaceholder') > 0 ? app.indexOf('function makeVirtualPlaceholder') : undefined).includes('state.current ='), 'virtual scroll path has no focus assignment');
 assert.ok(app.includes('function scheduleHitsPrefetch'), 'TM/TB prefetch is scheduled after detail loads');
 assert.ok(fs.readFileSync(path.join(root, '..', 'bridge', 'hits_api.js'), 'utf8').includes('rawCache'), 'hits API keeps a content cache');
 assert.ok(app.includes('scanFullDocumentForSimilar'), 'similar page can run a full-document scan');
@@ -126,7 +127,7 @@ assert.ok(app.includes('concordanceTokenHtml') && app.includes('renderTagPill(ru
 assert.ok(app.includes('openAssetCapture();') && !app.includes('else lookupCurrentWord();'), 'Ctrl+D captures a personal asset instead of dictionary lookup');
 assert.ok(!termsAdd.includes('newTermApi') && !termsAdd.includes('termContextReq = function'), 'terms_add must not shadow the working term context API');
 assert.ok(app.includes('function loadMoreSegments') && app.includes('initSegmentScrollLoader'), 'segment list loads adjacent windows near scroll edges');
-assert.ok(allowJson.includes('"windowRows"') && app.includes('function applySegmentWindow'), 'scroll loader uses a sliding windowRows API');
+assert.ok(allowJson.includes('"windowRows"') && app.includes('function loadVirtualBlock'), 'viewport scroll loads row blocks through windowRows');
 assert.ok(app.includes('function enableVirtualRows') && app.includes('function loadVirtualBlock'), 'server-side row model with block cache exists');
 assert.ok(app.includes('function renderVirtualEditor') && app.includes('段加载中'), 'unloaded rows render a skeleton editor');
 assert.ok(app.includes('Scrolling only loads data around the viewport') && !app.includes('virtualSelectionLockNo'), 'scrolling never changes the focus row');
@@ -134,6 +135,10 @@ assert.ok(app.includes('focusWasVirtual') && app.includes('Do not re-render a no
 assert.ok(app.includes('virtualBlockPromises') && app.includes('pointerover'), 'in-flight block sharing and pointer prefetch are wired');
 assert.ok(app.includes('makeVirtualPlaceholder') && app.includes('seg-skeleton'), 'unloaded rows keep row numbers and show skeleton content');
 assert.ok(app.includes('virtualLoadedBlocks') && app.includes('VIRTUAL_BLOCK_SIZE'), 'row block cache is bounded/evictable');
+assert.ok(app.includes('const VIRTUAL_BLOCK_SIZE = 100'), 'row block size is the measured 100-segment value');
+assert.ok(app.includes('virtualLoadedBlocks.size > 8'), 'row cache keeps a bounded eight-block window');
+assert.ok(app.includes('virtualPriorityUntil') && app.includes('pointerdown'), 'selection/prefetch priority is wired');
+assert.ok(app.includes('virtualBlockPromises'), 'concurrent block requests are shared');
 assert.ok(app.includes('boot binds listeners before empty state') || (app.indexOf('initSegmentScrollLoader();') < app.indexOf('await loadWorkspaceSnapshot();') && app.indexOf('initSplitter();') < app.indexOf('await loadWorkspaceSnapshot();')), 'boot binds listeners before empty state');
 assert.ok(app.includes('paneSelectionRanges') && app.includes('CSS.highlights') && css.includes('::highlight(serapi-source-memory)'), 'source/target selections are retained visually');
 assert.ok(html.includes('id="bgEditorOpacity"') && app.includes('editorOpacity') && app.includes('--editor-alpha'), 'background controls expose panel/editor transparency');

@@ -33,6 +33,20 @@
 | 单实例/第二实例 | 完成并本地验证 | 命名管道选举：隐藏后启动第二个 → 第一个恢复可见，第二个退出，仅一个进程树 |
 | Cookie 免登录 | 用户真机确认 | 真实登录后重启免登录 |
 
+## 2.0.4 行模型与界面
+
+| 功能 | 状态 | 证据 |
+|---|---|---|
+| 完整段号骨架 + 100 段分块缓存 | 完成 | `tests/test_rows_scan.js`、workspace contract、SMOKE E100 |
+| 滚动不改变焦点行 | 完成 | workspace contract、SMOKE E103 |
+| 列表/编辑器统一 ready/skeleton | 完成 | workspace contract、SMOKE E102 |
+| 段信息全部 preview 文件 + 空值不继承 | 完成 | `tests/test_preview_context.js`、SMOKE E79/E94 |
+| TM/TB rowId 预取 | 完成 | `tests/test_hits_prefetch.js`、SMOKE E101 |
+| 相似句高精度抽屉 + 显式全文扫描 | 完成 | `tests/test_similar_patterns.js`、SMOKE E98 |
+| 文字对比度三档 / QA 固定右栏 | 完成 | workspace contract、SMOKE E97/E98 |
+| i18n 骨架（三命名空间、错误码、语法门禁） | 完成 | `tests/test_i18n.py`、i18n/error-codes/syntax contracts |
+| Windows Prerelease 规则 | 完成 | `tests/test_release_workflow.py`、`docs/RELEASE_WINDOWS_PRERELEASE.md` |
+
 ## 未完成
 
 | 功能 | 说明 |

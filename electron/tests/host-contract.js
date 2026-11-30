@@ -15,6 +15,7 @@ const workspaceCss = read(path.join('workspace', 'styles.css'));
 const workspaceJs = read(path.join('workspace', 'app.js'));
 const enginePreload = read('engine-preload.js');
 const bridgeInject = read('bridge-inject.js');
+const bridge = read(path.join('..', 'bridge', 'bridge.js'));
 const bridgeManifest = JSON.parse(read('bridge-scripts.json'));
 
 assert.equal(pkg.main, 'main.js', 'package main must be main.js');
@@ -208,3 +209,11 @@ assert.match(describeLoadError(-379, 'ERR_HTTP_RESPONSE_CODE_FAILURE'), /错误�
 assert.ok(describeLoadError(-9999, 'WEIRD').includes('WEIRD'), 'unknown codes keep the raw description');
 
 console.log('HOST_CONTRACT: PASS');
+
+// Temporary diagnostic trace was removed for privacy: no env gate, no IPC,
+// no renderer writer, no bridge event route.
+assert.ok(!main.includes('SERAPI_TRACE'), 'host has no temporary trace env gate');
+assert.ok(!main.includes("ipcMain.handle('trace:"), 'host has no trace IPC handlers');
+assert.ok(!preload.includes('trace:'), 'preload exposes no trace IPC');
+assert.ok(!workspaceJs.includes('traceEvent'), 'workspace has no trace writer');
+assert.ok(!bridge.includes("'trace'"), 'bridge has no trace event route');

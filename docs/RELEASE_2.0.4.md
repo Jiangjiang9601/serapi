@@ -47,12 +47,20 @@
 - 本轮真机验证覆盖滚动、选中、段信息、TM/TB；写回/确认的最终真机回归未在本轮重跑，发布前按 `docs/SMOKE.md` E65/E68/E71/E87/E103 复核；
 - 超长文档的 DOM 仍为完整段号骨架（内容按块加载），10,000 段的滚动性能未做专门冒烟；
 - 相似句仍是启发式结构匹配，`『…』` 子句模板必须人工核对；
-- macOS 产物未签名/公证，Gatekeeper 需手动放行；
+- 本轮不打 macOS 包；后续 macOS 产物未签名/公证时 Gatekeeper 需手动放行；
 - 现有界面文案仍以中文为主，i18n 迁移按界面分批跟进。
 
 ## Windows / macOS 产物
 
-- Windows portable/installer 由 tag 触发的 Windows release workflow 构建，Release 默认 Prerelease；
-- 本轮维护者本机不预打包；
-- macOS dmg/zip 由贡献者按 `docs/RELEASE_MACOS.md` 补传到同一 Release；
-- 两个平台产物齐全并确认后，再 promote 为 latest。
+- Windows portable/installer 必须构建；本轮已本地产出 portable + installer；
+- 推送 `v2.0.4` tag 后由 Windows release workflow 构建并上传 **Prerelease**；
+- 本轮 **macOS 包不打**，不跑 macOS workflow/runner；
+- Release 保持 Prerelease；后续需要 macOS 时再按 `docs/RELEASE_MACOS.md` 补包。
+
+## 本地构建校验（Windows）
+
+- portable：`Serapi 2.0.4.exe`，149,888,882 bytes，SHA256 `BE0699AFE55B1F6A9E03F90462A30320366DA42A44033F3C3654E764D8323ED2`
+- installer：`Serapi-Setup-2.0.4.exe`，194,056,744 bytes，SHA256 `C02EAC72DC23EB8405DE3A8614C8D6F18E32498E8543CC6A3F62A3A5934F01D5`
+- `PACKAGE_CLEAN`：win-unpacked 无本地 Chromium profile/user data；
+- asar 已确认包含 `i18n/locales.json`、`i18n/zh-CN/{app,electron,inject}.json`、`i18n/en/{app,electron,inject}.json`。
+- 以上是本地构建校验；CI 上传包的 checksum 以 Release body 自动追加内容为准。

@@ -86,7 +86,7 @@ npm test
 3. 跑全量测试 + Electron contracts；必要时构建 portable/installer 并做真机冒烟；
 4. 本地 commit + tag `vX.Y.Z`；
 5. 用户明确确认后才推送 `main` 和 tag；当前本机使用 SSH remote；
-6. tag 推送后仅 Windows workflow 构建并上传 **Prerelease**；macOS 包由贡献者补传，确认后 promote latest；详见 `docs/RELEASE_WINDOWS_PRERELEASE.md`。
+6. tag 推送后仅 Windows workflow 构建并上传 **Prerelease**；本轮 macOS 包不打；详见 `docs/RELEASE_WINDOWS_PRERELEASE.md`。
 
 没有用户明确指令：不 commit tag、不建 Release、不推版本号、不擅自跑全量测试。
 

@@ -1,0 +1,49 @@
+# 功能维持与守卫索引
+
+> 用途：登记“必须一直能用”的功能，以及它被哪个离线守卫/真机步骤拦住。
+> 每次新增功能、修 P0/P1 bug、改长文档/写回/焦点逻辑，都要在对应行补证据。
+> P0 红线本身见 `docs/MUST_DO.md` 和 `docs/P0_GUARD_INDEX.md`。
+
+## 2.0.4 新增/变更
+
+| 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
+|---|---|---|---|
+| 长文档行号骨架 | 打开文档立刻显示完整 `1..N` 段号，总段数正确 | `tests/test_rows_scan.js`；`electron/tests/workspace-contract.js` | SMOKE E100 |
+| 100 段分块加载 | 滚动按视口附近块加载，块大小 100 | `electron/tests/workspace-contract.js` | SMOKE E100/E103 |
+| 块缓存上限/淘汰 | 缓存最多 8 块，远处块淘汰且不丢当前段 | `electron/tests/workspace-contract.js` | E100 |
+| 未加载行 skeleton | 只显示段号 + 加载态，不显示旧正文 | `electron/tests/workspace-contract.js` | E100/E102 |
+| 滚动不改焦点 | 滚动只加载数据；`state.current`/编辑器/TM/TB 保持焦点行 | `electron/tests/workspace-contract.js` | E103 |
+| 手动选段不被覆盖 | 快速滚动后点击目标段，加载完成仍选中目标段 | `electron/tests/workspace-contract.js` | E103 |
+| 列表/编辑器同态 | 未加载行为 skeleton；加载后同一份正文可编辑 | `electron/tests/workspace-contract.js` | E102 |
+| 后台块加载不抢光标 | 正常编辑器不因预取块重渲染 | `electron/tests/workspace-contract.js` | E102 |
+| 选段/预取优先级 | 选行请求优先，相邻预取不抢带宽 | `electron/tests/workspace-contract.js` | E103/性能记录 |
+| 段信息多文件预览 | 读取全部 `preview/meta.files`，不只看第一份 | `tests/test_preview_context.js`；`electron/tests/workspace-contract.js` | E94 |
+| 空 label/speaker 不继承 | 空就是空，不沿用上一段 | `tests/test_preview_context.js` | E79/E94 |
+| TM/TB 按 rowId | 不依赖 Engine 活动行；刷新/切行不串结果 | `tests/test_hits_prefetch.js`；`tests/test_new_editor_hits.js` | E101 |
+| TM/TB 相邻预取 | 已加载块可预取，不阻塞编辑 | `tests/test_hits_prefetch.js`；`electron/tests/workspace-contract.js` | E101 |
+| 相似句高精度句组 | 只展示高置信句组，不扩大模糊匹配 | `tests/test_similar_patterns.js`；`electron/tests/workspace-contract.js` | E98 |
+| 相似句全文扫描 | 显式按钮触发，不用滚动窗口冒充全文 | `electron/tests/workspace-contract.js` | E98 |
+| 右栏布局 | QA / TM/TB+详情 / 段信息 / 词典，QA 固定可见 | `electron/tests/workspace-contract.js` | E97/E98 |
+| 文字对比度三档 | 标准/加深/高对比立即生效并持久化 | `electron/tests/workspace-contract.js` | E97 |
+| i18n 骨架 | 三命名空间、占位符、错误码兜底、known-debt 双向 | `tests/test_i18n.py`；`electron/tests/i18n-contract.js`；`electron/tests/error-codes-contract.js` | `docs/i18n.md` |
+| 语法/冲突门禁 | 前端脚本/注入脚本可解析，无冲突标记 | `electron/tests/syntax-contract.js` | PR #6 评审 |
+| 临时 trace 已移除 | 不写诊断 JSONL，不暴露 trace IPC | `electron/tests/host-contract.js` | P0-08 |
+| Windows Prerelease | tag 仅 Windows workflow，默认 Prerelease；Windows 包必须构建 | `tests/test_release_workflow.py`；`docs/RELEASE_WINDOWS_PRERELEASE.md` | release workflow |
+| Windows 包完整性 | portable/installer 产物、i18n asar、无本地 profile | `electron/tests/packaging-contract.js`；`tests/test_packaging.py` | 本地 `dist:dir`/CI |
+
+## 既有 P0/P1 功能
+
+已登记在：
+
+- `docs/P0_GUARD_INDEX.md`（写回/确认/状态/权限/隐私）
+- `docs/SMOKE.md`（真机步骤 E1–E103）
+- `docs/BUGS.md`（bug 根因与守卫）
+- `docs/ELECTRON_PARITY.md`（与 PyQt6 的对齐清单）
+
+## 新增功能时
+
+1. 在本表加一行，写清“必须保持的行为”；
+2. 能离线验证的加到 `tests/` 或 `electron/tests/*-contract.js`，先证明修复前会红；
+3. 不能离线验证的写 `docs/SMOKE.md` 步骤，并在 `docs/BUGS.md` 登记；
+4. 涉及 P0 的复核 `docs/P0_GUARD_INDEX.md` 状态；
+5. 一起跑 `tests/run_all.py --full` 和 Electron contracts。

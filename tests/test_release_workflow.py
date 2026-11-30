@@ -17,6 +17,17 @@ def check(text):
     problems = []
     if "build-mac:" in text:
         problems.append("release.yml 仍包含 build-mac：不应在本仓库跑 macOS 产物")
+    if "runs-on: macos" in text or "runs-on: macos-latest" in text:
+        problems.append("release.yml 仍使用 macOS runner：本轮 macOS 包不打")
+    policy = ROOT / "docs" / "RELEASE_WINDOWS_PRERELEASE.md"
+    if not policy.exists():
+        problems.append("缺少 Windows Prerelease 规则文档")
+    else:
+        policy_text = policy.read_text(encoding="utf-8")
+        if "Windows 包必须构建" not in policy_text:
+            problems.append("规则文档没有明确 Windows 包必须构建")
+        if "macOS 包本轮不打" not in policy_text:
+            problems.append("规则文档没有明确本轮 macOS 包不打")
     if "prerelease: true" not in text:
         problems.append("tag release 必须默认标记为 prerelease，等待贡献者 macOS 回执")
     if "electron/dist/Serapi ${{ env.APP_VERSION }}.exe" not in text:
