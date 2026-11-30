@@ -15,6 +15,8 @@
 | 文件 | 用途 |
 |---|---|
 | `rows.json` | `POST /rows` 行数据、状态枚举、Tag/换行 symbol 形状 |
+| `rows.json`（范围复用） | `windowRows`/`scanRows` 仍走同一个 `POST /rows`；没有新增 HTTP 方法，范围仅改变 `rowIds` |
+| 无新增 hits JSON | `prefetchHits` 复用既有 `GET /rows/<id>/hits`；`tests/test_hits_prefetch.js` 用合成单元 mock，不联网 |
 | `rows_confirm.json` | `POST /rows/confirm` 受理后返回 jobId |
 | `rows_reject.json` | 逐行 `POST /rows/<id>/reject` 返回 rejected 行 |
 | `resources_meta.json` | `GET /resources/meta` 术语库列表/只读标记 |

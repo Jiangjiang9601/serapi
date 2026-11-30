@@ -8,8 +8,8 @@
 
 - 项目：**Serapi**，GitHub 仓库 `Mameko230/serapi`（public）
 - 当前版本：`2.0.4`，单一来源 `serapi_shared/version.py` 的 `APP_VERSION`
-- 最新 Release/tag：`v2.0.3`（本次准备 `v2.0.4`）
-- 当前 `main`：在 `v2.0.3` 之后合入 PR #6 i18n 骨架与本轮 2.0.4 改动（以 `git log -1` 为准）
+- 最新 Release/tag：`v2.0.4`（Prerelease）
+- 当前 `main`：已合入 PR #6 i18n 骨架与本轮 2.0.4 改动；v2.0.4 为 Windows Prerelease（以 `git log -1` 为准）
 - 技术栈：Electron 45 宿主 + 本地 workspace + memoQ Engine BrowserView + Python stdio sidecar
 - 旧 PyQt/Qt 源码：仍保留为 legacy 回退与历史基线，不作为当前主线；移除计划见 `docs/PYQT6_RETIREMENT.md`
 
@@ -73,11 +73,12 @@ npm test
 
 ## 下一步优先级
 
-1. **PR #6 i18n 骨架**：已合入 `main`；后续按界面分批迁移文案。
+1. **i18n 文案迁移**：骨架已合入；按界面分批迁移，维持 known-debt 只减不增。
 2. **新编辑器 Ctrl+E 术语添加**：当前只支持旧版，是直接功能缺口。
 3. **长文档性能**：先按 `docs/PERFORMANCE.md` 测量 500/1000/2500 段，再优化；不要盲改。
 4. **macOS 发布信任**：签名/公证、Gatekeeper 首次打开、真实登录/写回/菜单栏验证。
 5. **状态抖动/段信息**：临时诊断 trace 已移除（避免敏感数据落盘）；以离线状态机测试 + `docs/SMOKE.md` 真机步骤为准。
+6. **10,000 段性能**：当前是完整骨架 DOM + 100 段块缓存，未做 10k 冒烟；下一步按 `docs/PERFORMANCE.md` 测量后再决定是否做真正虚拟 DOM。
 
 ## 发版流程
 
