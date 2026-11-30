@@ -39,6 +39,38 @@ def legacy_dir() -> Path:
     return Path.home() / LEGACY_DIR_NAME
 
 
+def _copy_missing_tree(src: Path, dst: Path) -> None:
+    if not src.exists():
+        return
+    if src.is_dir():
+        dst.mkdir(parents=True, exist_ok=True)
+        for child in src.iterdir():
+            _copy_missing_tree(child, dst / child.name)
+        return
+    if src.is_file() and not dst.exists():
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+
+
+def _repair_personal_assets(target: Path, legacy: Path, report: dict) -> None:
+    """Repair the personal dictionary once, even if the old migration marker exists.
+
+    Older versions skipped the whole legacy assets directory when .serapi/assets
+    had already been created for config/history. That left personal.json and
+    personal/ behind forever.
+    """
+    legacy_assets = legacy / "assets"
+    target_assets = target / "assets"
+    marker = target_assets / ".personal-migration-v2"
+    if not legacy_assets.exists() or marker.exists():
+        return
+    for name in ("personal.json", "personal"):
+        _copy_missing_tree(legacy_assets / name, target_assets / name)
+    target_assets.mkdir(parents=True, exist_ok=True)
+    marker.write_text("migrated", encoding="utf-8")
+    report.setdefault("copied", []).append("assets/personal*")
+
+
 def migrate_legacy_data(target: Path | None = None, legacy: Path | None = None) -> dict:
     target = Path(target) if target is not None else data_dir()
     legacy = Path(legacy) if legacy is not None else legacy_dir()
@@ -49,6 +81,11 @@ def migrate_legacy_data(target: Path | None = None, legacy: Path | None = None) 
     marker = target / MIGRATION_MARKER
     if marker.exists():
         report["skipped"] = True
+        try:
+            _repair_personal_assets(target, legacy, report)
+        except Exception as exc:  # repair must never block startup
+            report["ok"] = False
+            report["error"] = str(exc)
         return report
     try:
         for name in MIGRATE_FILES:
@@ -65,14 +102,13 @@ def migrate_legacy_data(target: Path | None = None, legacy: Path | None = None) 
             if not src.is_dir():
                 continue
             dst = target / name
-            if dst.exists():
-                continue
-            shutil.copytree(src, dst)
+            _copy_missing_tree(src, dst)
             report["copied"].append(name + "/")
         marker.write_text(
             json.dumps({"from": str(legacy), "copied": report["copied"]}, ensure_ascii=False, indent=1),
             encoding="utf-8",
         )
+        _repair_personal_assets(target, legacy, report)
     except Exception as exc:  # migration must never block startup
         report["ok"] = False
         report["error"] = str(exc)

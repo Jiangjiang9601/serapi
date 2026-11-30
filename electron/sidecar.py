@@ -564,10 +564,11 @@ def _workspace_normalize_context(params):
 
 
 _DICT_SERVICE = None
+_DICT_ERROR = ""
 
 
 def _dictionary_service():
-    global _DICT_SERVICE
+    global _DICT_SERVICE, _DICT_ERROR
     if _DICT_SERVICE is not None:
         return _DICT_SERVICE
     sys.path.insert(0, str(ROOT))
@@ -581,7 +582,8 @@ def _dictionary_service():
             assets.PERSONAL_STARDICT = base / "personal"
             assets.CONFIG_PATH = base / "config.json"
         _DICT_SERVICE = assets.DictionaryService()
-    except Exception:
+    except Exception as exc:
+        _DICT_ERROR = str(exc)[:200]
         _DICT_SERVICE = None
     return _DICT_SERVICE
 
@@ -592,11 +594,13 @@ def _dictionary_query(params):
         return {"ok": False, "error": "empty-word"}
     service = _dictionary_service()
     if service is None:
-        return {"ok": True, "word": word, "hits": [], "candidates": []}
+        return {"ok": False, "error": "dictionary-unavailable", "detail": _DICT_ERROR}
     try:
         result = service.query(word, max_candidates=3)
     except Exception as exc:
         return {"ok": False, "error": "query-failed", "detail": str(exc)[:200]}
+
+
     hits = []
     for hit in result.get("hits") or []:
         if not isinstance(hit, dict):
@@ -609,6 +613,37 @@ def _dictionary_query(params):
         "word": result.get("word") or word,
         "hits": hits[:3],
         "candidates": [str(c) for c in result.get("candidates") or []][:3],
+    }
+
+
+def _dictionary_info(_params):
+    service = _dictionary_service()
+    if service is None:
+        return {"ok": False, "error": "dictionary-unavailable", "detail": _DICT_ERROR}
+    paths = []
+    for spec in service.paths:
+        name = str(spec.get("name") or "")
+        path = str(spec.get("path") or "")
+        ready = False
+        if name != "personal" and path:
+            try:
+                dictionary = service._dict(path)
+                ready = bool(dictionary and dictionary.ok)
+            except Exception:
+                ready = False
+        paths.append({
+            "name": name,
+            "path": path,
+            "exists": bool(path) and (
+                Path(str(path) + ".ifo").exists() or Path(str(path) + ".dict.dz").exists()
+            ),
+            "ready": ready,
+        })
+    return {
+        "ok": True,
+        "personal": str(service.personal.path),
+        "personal_exists": bool(service.personal.path.exists()),
+        "paths": paths,
     }
 
 
@@ -838,6 +873,7 @@ METHODS = {
     "workspace.normalize_hits": _workspace_normalize_hits,
     "workspace.normalize_context": _workspace_normalize_context,
     "dictionary.query": _dictionary_query,
+    "dictionary.info": _dictionary_info,
     "dictionary.add": _dictionary_add,
     "cookie.save": _cookie_save,
     "cookie.save_secure": _cookie_save_secure,

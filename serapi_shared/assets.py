@@ -197,9 +197,38 @@ class DictionaryService:
 
     def __init__(self, personal: "PersonalLibrary | None" = None, config_path=None):
         self.config_path = Path(config_path or CONFIG_PATH)
-        self.personal = personal or PersonalLibrary()
         self.paths = self._load_paths()
+        if personal is not None:
+            self.personal = personal
+        else:
+            spec = next((item for item in self.paths if item.get("name") == "personal"), {})
+            personal_json, personal_base = self._personal_paths(spec.get("path"))
+            self.personal = PersonalLibrary(personal_json, personal_base)
         self._cache = {}
+
+    @staticmethod
+    def _personal_paths(configured):
+        """Resolve the personal library from the legacy config path.
+
+        Older PyQt configs point at .../assets/personal (a StarDict base) while
+        the JSON lives beside it as personal.json. A configured path that no
+        longer exists must not make the new default library disappear.
+        """
+        candidates = []
+        raw = str(configured or "").strip()
+        if raw:
+            p = Path(raw)
+            if p.suffix.lower() == ".json":
+                candidates.append(p.with_suffix(""))
+            else:
+                candidates.append(p)
+                candidates.append(p / "personal")
+        for base in candidates:
+            json_path = Path(str(base) + ".json")
+            if json_path.exists() or Path(str(base) + ".ifo").exists() \
+                    or Path(str(base) + ".dict.dz").exists():
+                return json_path, base
+        return PERSONAL_JSON, PERSONAL_STARDICT
 
     def _load_paths(self):
         config = {}

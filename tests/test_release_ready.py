@@ -39,6 +39,8 @@ build = pkg["build"]
 assert build["win"]["icon"].endswith("app.ico")
 assert any(item.get("from") == "../bridge" for item in build["extraResources"])
 assert any(item.get("from") == "vendor/serapi-sidecar" for item in build["extraResources"])
+assert any(item.get("to") == "sidecar/dictionaries" for item in build["extraResources"]), \
+    "bundled dictionaries must ship with portable and installer builds"
 assert any("workspace/**" == item for item in build["files"])
 nsis = build["nsis"]
 assert nsis["include"] == "installer/electron.nsh"

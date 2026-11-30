@@ -58,6 +58,10 @@
       {
         "from": "vendor/serapi-sidecar",
         "to": "sidecar"
+      },
+      {
+        "from": "../dictionaries",
+        "to": "sidecar/dictionaries"
       }
     ],
     "win": {

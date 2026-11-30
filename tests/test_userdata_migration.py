@@ -34,6 +34,25 @@ def main():
         assert second.get("skipped") is True
         assert "new" in (target / "app.json").read_text(encoding="utf-8")
 
+    # Existing installs already have the old migration marker. The personal
+    # dictionary must still be repaired once without overwriting new assets.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        legacy = root / ".memodesk"
+        target = root / ".serapi"
+        (legacy / "assets" / "personal").mkdir(parents=True)
+        (legacy / "assets" / "personal.json").write_text("[]", encoding="utf-8")
+        (legacy / "assets" / "personal" / "personal.ifo").write_text("legacy", encoding="utf-8")
+        (target / "assets").mkdir(parents=True)
+        (target / "assets" / "config.json").write_text('{"new":true}', encoding="utf-8")
+        (target / MIGRATION_MARKER).write_text("{}", encoding="utf-8")
+
+        repaired = migrate_legacy_data(target=target, legacy=legacy)
+        assert repaired.get("skipped") is True
+        assert (target / "assets" / "personal.json").exists()
+        assert (target / "assets" / "personal" / "personal.ifo").exists()
+        assert '{"new":true}' == (target / "assets" / "config.json").read_text(encoding="utf-8")
+
     print("USERDATA_MIGRATION_TEST: PASS")
 
 

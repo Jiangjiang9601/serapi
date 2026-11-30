@@ -325,29 +325,52 @@ const USER_DATA_MIGRATION_FILES = [
   'qa_rules.json', 'bg.png', 'bg.jpg', 'bg.jpeg', 'update.json',
 ];
 
+function copyMissingTree(from, to) {
+  if (!fs.existsSync(from)) return;
+  const stat = fs.statSync(from);
+  if (stat.isDirectory()) {
+    fs.mkdirSync(to, { recursive: true });
+    for (const name of fs.readdirSync(from)) copyMissingTree(path.join(from, name), path.join(to, name));
+    return;
+  }
+  if (stat.isFile() && !fs.existsSync(to)) fs.copyFileSync(from, to);
+}
+
 function migrateLegacyUserData() {
   if (process.env.SERAPI_CONFIG_PATH) return;
   try {
     if (!fs.existsSync(LEGACY_USER_DATA_DIR)) return;
-    if (fs.existsSync(path.join(USER_DATA_DIR, USER_DATA_MIGRATION_MARKER))) return;
     fs.mkdirSync(USER_DATA_DIR, { recursive: true });
-    for (const name of USER_DATA_MIGRATION_FILES) {
-      const from = path.join(LEGACY_USER_DATA_DIR, name);
-      const to = path.join(USER_DATA_DIR, name);
-      if (fs.existsSync(from) && fs.statSync(from).isFile() && !fs.existsSync(to)) {
-        fs.copyFileSync(from, to);
+    const marker = path.join(USER_DATA_DIR, USER_DATA_MIGRATION_MARKER);
+    const firstRun = !fs.existsSync(marker);
+    if (firstRun) {
+      for (const name of USER_DATA_MIGRATION_FILES) {
+        const from = path.join(LEGACY_USER_DATA_DIR, name);
+        const to = path.join(USER_DATA_DIR, name);
+        if (fs.existsSync(from) && fs.statSync(from).isFile() && !fs.existsSync(to)) {
+          fs.copyFileSync(from, to);
+        }
       }
+      fs.writeFileSync(
+        marker,
+        JSON.stringify({ from: LEGACY_USER_DATA_DIR, migratedAt: new Date().toISOString() }, null, 1),
+        'utf8',
+      );
     }
+    // Older builds could create .serapi/assets before migrating .memodesk and
+    // then skip the legacy assets directory as a whole. Repair only the personal
+    // dictionary once, without overwriting anything already in the new folder.
     const legacyAssets = path.join(LEGACY_USER_DATA_DIR, 'assets');
     const nextAssets = path.join(USER_DATA_DIR, 'assets');
-    if (fs.existsSync(legacyAssets) && !fs.existsSync(nextAssets)) {
-      fs.cpSync(legacyAssets, nextAssets, { recursive: true });
+    const personalMarker = path.join(nextAssets, '.personal-migration-v2');
+    if (fs.existsSync(legacyAssets) && !fs.existsSync(personalMarker)) {
+      for (const name of ['personal.json', 'personal']) {
+        copyMissingTree(path.join(legacyAssets, name), path.join(nextAssets, name));
+      }
+      fs.mkdirSync(nextAssets, { recursive: true });
+      fs.writeFileSync(personalMarker, new Date().toISOString(), 'utf8');
     }
-    fs.writeFileSync(
-      path.join(USER_DATA_DIR, USER_DATA_MIGRATION_MARKER),
-      JSON.stringify({ from: LEGACY_USER_DATA_DIR, migratedAt: new Date().toISOString() }, null, 1),
-      'utf8',
-    );
+    if (firstRun) copyMissingTree(legacyAssets, nextAssets);
   } catch (err) {
     console.error('[serapi] user data migration failed:', String((err && err.message) || err).slice(0, 160));
   }

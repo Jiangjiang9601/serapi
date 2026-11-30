@@ -55,6 +55,8 @@ const resources = build.extraResources || [];
 assert.ok(resources.some((resource) => resource.to === 'bridge'), 'packaged bridge assets are copied');
 assert.ok(!resources.some((resource) => resource.to === 'app'), 'PyQt6 app tree is not packaged');
 assert.ok(resources.some((resource) => resource.to === 'sidecar'), 'sidecar folder is packaged');
+assert.ok(resources.some((resource) => resource.to === 'sidecar/dictionaries'),
+  'bundled StarDict dictionaries are packaged for portable and installer builds');
 
 assert.ok(build.win.target.includes('portable'), 'Windows portable target remains available');
 assert.ok(build.win.extraFiles.some((file) => file.from === 'extra/run-serapi.cmd'),

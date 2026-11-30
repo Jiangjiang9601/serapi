@@ -33,6 +33,8 @@ assert.match(main, /engine:show/, 'main exposes engine:show IPC');
 assert.match(main, /engine:hide/, 'main exposes engine:hide IPC');
 assert.match(main, /persist:serapi/, 'both views use the persisted profile');
 assert.match(main, /getUserDataPath/, 'host chooses a platform-appropriate profile path');
+assert.match(main, /copyMissingTree/, 'legacy assets are merged, not skipped wholesale');
+assert.match(main, /personal-migration-v2/, 'an existing old migration marker still repairs the personal dictionary once');
 assert.match(main, /SERAPI_CAPTURE/, 'capture hook exists');
 // macOS reopens a running app through 'activate' (the OS forbids a real second
 // instance), so a hidden window must be shown there, not just re-created.

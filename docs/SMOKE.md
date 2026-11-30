@@ -694,6 +694,14 @@ M4 的前置状态（贡献者 2026-11-29 实测）：bundle 未封装签名，�
 3. 边界：白名单不匹配子域、换 scheme、换端口都不生效；`https://host:443` 与 `https://host` 视为同一 origin。
 4. 记录：`electron/net-trust.js`、`electron/tests/net-trust-contract.js`（离线断言默认拒绝与精确匹配）、
    `docs/BUGS.md` 2026-11-29 证书条目。
+## E89 词典随包与个人库补迁（2026-11-30）
+
+1. portable 解压目录和 NSIS 安装目录都应存在 `resources/sidecar/dictionaries/ja-zh/ja-zh.ifo`、`ja-ja.ifo`、`zh-ja.ifo`；
+2. 断网启动后查常用日语词，应命中 `ja-zh`/`ja-ja`，不再显示空结果；
+3. 旧 `.memodesk/assets/personal.json`/`personal/` 在 `.serapi/assets` 已存在时也会补迁一次，且不覆盖新配置；
+4. 旧配置 personal 指向 `.memodesk` 时仍能查询个人词库；
+5. `dictionary.info` 的 `exists/ready` 为 true；缺失时提示具体路径。
+
 ## E88 相似句组与模板采用（2026-11-30）
 
 1. 打开包含 2–3 句循环句式的文档，右侧“相似句”显示单句或组候选，组候选显示完整 2–3 段上下文与当前对应段；

@@ -36,6 +36,24 @@ with tempfile.TemporaryDirectory() as tmp:
     # 无 TB 命中来源
     assert all(h["name"] != "TB" for h in got["hits"])
 
+    # Legacy config points personal at the old .memodesk base. The service must
+    # resolve that path instead of silently falling back to an empty library.
+    legacy = root / "legacy"
+    legacy_lib = assets.PersonalLibrary(legacy / "personal.json", legacy / "personal")
+    legacy_lib.add("回復", "恢复")
+    legacy_config = root / "legacy-config.json"
+    import json
+    legacy_config.write_text(
+        json.dumps({"dictionaries": [
+            {"name": "personal", "path": str(legacy / "personal")},
+            {"name": "ja-zh", "path": ""},
+        ]}),
+        encoding="utf-8",
+    )
+    legacy_svc = assets.DictionaryService(config_path=legacy_config)
+    legacy_hits = legacy_svc.query("回復")["hits"]
+    assert legacy_hits and legacy_hits[0]["name"] == "个人库", legacy_hits
+
     # 压缩 StarDict（.dict.dz）读取：内置词典使用该格式。
     gzroot = root / "gz"
     gzroot.mkdir()
