@@ -129,7 +129,7 @@
       }
       return __hitsApi;
     }
-    function newFetchHitsApi(rowNo, onFail) { return newHitsApi().fetchHits(rowNo, onFail); }
+    function newFetchHitsApi(rowNo, onFail) { return newHitsApi().fetchHits(rowNo, onFail); } function newPrefetchHitsApi(rowNo) { return newHitsApi().prefetchHits(rowNo); }
     var __newRows = null;
     function newNewRows() {
       if (!__newRows) {
@@ -363,8 +363,8 @@
     window.__md.api.refreshRowCacheByRow = function () { return newRowOps().api_refreshRowCacheByRow.apply(null, arguments); };
     window.__md.api.jumpToRow = function () { return newRowOps().api_jumpToRow.apply(null, arguments); };
     window.__md.api.jumpToRows = function () { return newRowsApiJumpAndWait.apply(null, arguments); };
+    window.__md.api.scanRows = function (count) { return newRowsRuntime().newRowsApiScan(count); }; window.__md.api.windowRows = function (startNo, count) { return newRowsRuntime().newRowsApiWindow(startNo, count); };
     window.__md.api.openFindReplace = function () { return newRowOps().api_openFindReplace.apply(null, arguments); };
-
     var __segmentApi = null;
     function newSegmentApi() {
       if (!__segmentApi) {
@@ -637,7 +637,7 @@
       }
       return __tmHits;
     }
-    window.__md.api.tmHitsReq = function (rowNo) { return newTmHits().tmHitsReq(rowNo); };
+    window.__md.api.tmHitsReq = function (rowNo) { return newTmHits().tmHitsReq(rowNo); }; window.__md.api.prefetchHits = function (rowNo) { return newPrefetchHitsApi(rowNo); };
     window.__md.api.tmHitsPoll = function () { return newTmHits().tmHitsPoll(); };
 
     /* ---- 旧版全段写回：token 流 → 编辑器字符串 → Convert → insertContent ----

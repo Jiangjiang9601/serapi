@@ -99,6 +99,12 @@
     function newRowsApiMeta() {
       return window.__mdRowsApi.meta(newRowsDeps());
     }
+    function newRowsApiScan(count) {
+      return window.__mdRowsApi.scan(newRowsDeps(), count);
+    }
+    function newRowsApiWindow(startNo, count) {
+      return window.__mdRowsApi.windowRows(newRowsDeps(), startNo, count);
+    }
     /* ---- 新版过滤（原生 filter API，只读视图操作）----
        POST /api/editor/.../filter {filterSet, sorting}
        → {rangesByRowIds:[{key: rowId, value:[ranges]}]}；key 就是命中的 0 基 rowId，
@@ -161,7 +167,7 @@
       return h;
     }
 
-    return { newRowsApiState, newRowStatusFromMeta, newRowApiEntry, newRowsDeps, newRowsApiStart, newRowsApiJump, newRowsApiJumpAndWait, newRowsApiPrepend, newRowsApiList, newRefreshRowCache, newRowsApiStatuses, newRowsApiMeta, newRowsApiReset, newFilterState, newFilterSet, newFilterPost, newDocApiBase, newApiNamespace, newRowIdFor, newRowIdForWrite, newApiFetch, newApiHeaders };
+    return { newRowsApiState, newRowStatusFromMeta, newRowApiEntry, newRowsDeps, newRowsApiStart, newRowsApiJump, newRowsApiJumpAndWait, newRowsApiPrepend, newRowsApiList, newRefreshRowCache, newRowsApiStatuses, newRowsApiMeta, newRowsApiScan, newRowsApiWindow, newRowsApiReset, newFilterState, newFilterSet, newFilterPost, newDocApiBase, newApiNamespace, newRowIdFor, newRowIdForWrite, newApiFetch, newApiHeaders };
   }
   window.__mdRowsRuntime = { create: create };
 })();

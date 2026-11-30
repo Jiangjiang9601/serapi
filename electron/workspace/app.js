@@ -1,7 +1,20 @@
 // Serapi Web Workspace — real Engine rows only; empty state uses welcome.
 let segments = [];
+// Server-side row model: full row-number scaffold + blocks loaded near viewport.
+const VIRTUAL_BLOCK_SIZE = 100;
+let virtualRowsEnabled = false;
+let virtualTotal = 0;
+let virtualDocumentUrl = "";
+const virtualLoadedBlocks = new Set();
+const virtualLoadingBlocks = new Set();
+const virtualBlockPromises = new Map();
+let virtualScrollTimer = 0;
+let virtualHoverTimer = 0;
+let virtualPriorityUntil = 0;
 const similarSeen = new Map();
 let similarCandidates = [];
+let similarFullCorpus = null;
+let similarScanInFlight = false;
 let similarSelected = 0;
 let similarDetailOpen = false;
 let similarRefreshTimer = null;
@@ -30,7 +43,7 @@ let welcomeRefreshHistory = null;
 let workspaceSource = "empty";
 let dataSourceAnnounced = false;
 let qaConfig = null;
-let uiConfig = { outer_theme: "paper", editor_theme: "follow", tag_palette: "follow", editor_font_size: 16, editor_line_style: "zebra", tag_display: "long", hit_order: "tm" };
+let uiConfig = { outer_theme: "paper", editor_theme: "follow", tag_palette: "follow", editor_font_size: 16, editor_line_style: "zebra", tag_display: "long", hit_order: "tm", text_tone: "standard" };
 
 const TB_DETAIL_PREFS_KEY = "serapi:tbDetailPrefs";
 function readTbDetailPrefs() {
@@ -579,14 +592,17 @@ function applySnapshot(snapshot) {
   // 服务端只读状态刷新来确认（它会绕过这里）。
   const previousStatus = new Map(segments.map((seg) => [String(seg.key), seg.status]));
   segments = snapshot.segments;
+  let snapshotChanges = 0;
   for (const seg of segments) {
     const prev = previousStatus.get(String(seg.key));
     if (!prev) continue;
     if (!statusDowngradeAllowed.has(String(seg.key))
         && freshStatusAvailable !== false
         && statusRank(prev) >= statusRank("confirmed") && statusRank(seg.status) < statusRank(prev)) {
-      seg.status = prev;
-    }
+            seg.status = prev;
+    } else if (prev !== seg.status && snapshotChanges < 20) {
+      snapshotChanges += 1;
+          }
   }
   contextLines = Array.isArray(snapshot.contextLines) ? snapshot.contextLines : [];
   qaIssues = Array.isArray(snapshot.qa) ? snapshot.qa : [];
@@ -629,7 +645,14 @@ async function loadEngineSnapshot() {
           });
           if (normalized && normalized.ok && normalized.result) {
             lastRowsSignature = rowsSignature(rows);
-            return applySnapshot(normalized.result);
+            documentRowTotal = Number(listed.value.total) || rows.length;
+            const applied = applySnapshot(normalized.result);
+            if (!virtualRowsEnabled && documentRowTotal > segments.length) {
+              enableVirtualRows(documentRowTotal, segments);
+              renderSegmentList();
+              loadVirtualBlock(segments[state.current] ? segments[state.current].no : 1).catch(() => {});
+            }
+            return applied;
           }
         }
       }
@@ -637,6 +660,155 @@ async function loadEngineSnapshot() {
     await new Promise((resolve) => setTimeout(resolve, 180));
   }
   return false;
+}
+
+function makeVirtualPlaceholder(no) {
+  return {
+    no, key: null, src: "", tgt: "", srcLines: [], tgtLines: [""],
+    srcRuns: [[]], tgtRuns: [[]], srcTags: [], tgtTags: [],
+    status: "untranslated", rate: null, tmRate: 0, locked: false, maxLen: 0,
+    comments: 0, contextId: "", speaker: "", _virtual: true, _loading: true,
+  };
+}
+
+function enableVirtualRows(total, loadedRows) {
+  if (total <= segments.length) return false;
+  const byNo = new Map();
+  for (const row of loadedRows || []) {
+    if (row && Number(row.no) >= 1) byNo.set(Number(row.no), row);
+  }
+  const next = new Array(total);
+  for (let i = 1; i <= total; i += 1) next[i - 1] = byNo.get(i) || makeVirtualPlaceholder(i);
+  segments = next;
+  virtualRowsEnabled = true;
+  virtualTotal = total;
+  virtualDocumentUrl = currentDocumentUrl;
+  documentRowTotal = total;
+  return true;
+}
+
+function mergeVirtualRows(rows) {
+  if (!Array.isArray(rows)) return false;
+  let changed = false;
+  for (const row of rows) {
+    const no = Number(row && row.no);
+    if (!Number.isFinite(no) || no < 1 || no > segments.length) continue;
+    const placeholder = makeVirtualPlaceholder(no);
+    segments[no - 1] = Object.assign(placeholder, row, { _virtual: false, _loading: false });
+    changed = true;
+  }
+  return changed;
+}
+
+function loadVirtualBlock(rowNo, background) {
+  if (!virtualRowsEnabled) return Promise.resolve(false);
+  const blockStart = Math.max(0, Math.floor((Number(rowNo) - 1) / VIRTUAL_BLOCK_SIZE) * VIRTUAL_BLOCK_SIZE);
+  const blockKey = blockStart + 1;
+  if (virtualLoadedBlocks.has(blockKey)) return Promise.resolve(true);
+  if (virtualBlockPromises.has(blockKey)) return virtualBlockPromises.get(blockKey);
+  const promise = loadVirtualBlockNow(rowNo, background).finally(() => {
+    virtualBlockPromises.delete(blockKey);
+  });
+  virtualBlockPromises.set(blockKey, promise);
+  return promise;
+}
+
+async function loadVirtualBlockNow(rowNo, background) {
+  if (!virtualRowsEnabled) return false;
+  const host = window.serapiHost;
+  if (!host || !host.invokeEngineApi || !host.sidecar) return false;
+  const blockStart = Math.max(0, Math.floor((Number(rowNo) - 1) / VIRTUAL_BLOCK_SIZE) * VIRTUAL_BLOCK_SIZE);
+  const blockKey = blockStart + 1;
+  if (virtualLoadedBlocks.has(blockKey) || virtualLoadingBlocks.has(blockKey)) return false;
+  virtualLoadingBlocks.add(blockKey);
+  try {
+    const reply = await host.invokeEngineApi("windowRows", [blockStart, VIRTUAL_BLOCK_SIZE]);
+    if (!reply || !reply.ok || !reply.value || !reply.value.ok || !Array.isArray(reply.value.rows)
+        || !reply.value.rows.length) return false;
+    let normalized = await host.sidecar.call("workspace.normalize", {
+      rows: reply.value.rows,
+      project: { name: "memoQ", file: "", languages: "", progress: null },
+    });
+    if (!normalized || !normalized.ok || !normalized.result) {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      normalized = await host.sidecar.call("workspace.normalize", {
+        rows: reply.value.rows,
+        project: { name: "memoQ", file: "", languages: "", progress: null },
+      }).catch(() => null);
+    }
+    if (!normalized || !normalized.ok || !normalized.result) return false;
+    const list = document.querySelector("#segList");
+    const top = list ? list.scrollTop : 0;
+    const focusIndex = state.current;
+    const focusWasVirtual = !!(segments[focusIndex] && segments[focusIndex]._virtual);
+    mergeVirtualRows(normalized.result.segments || []);
+    virtualLoadedBlocks.add(blockKey);
+    // Bound the row cache: keep the current block and its immediate neighbors.
+    if (virtualLoadedBlocks.size > 8) {
+      const keepMin = blockKey - VIRTUAL_BLOCK_SIZE * 2;
+      const keepMax = blockKey + VIRTUAL_BLOCK_SIZE * 2;
+      for (const key of Array.from(virtualLoadedBlocks)) {
+        if (key >= keepMin && key <= keepMax) continue;
+        for (let no = key; no < key + VIRTUAL_BLOCK_SIZE; no += 1) {
+          if (!segments[no - 1] || segments[no - 1]._virtual) continue;
+          if (state.current === no - 1) continue;
+          if (segments[no - 1]._dirty || segments[no - 1]._userEdited) continue;
+          segments[no - 1] = makeVirtualPlaceholder(no);
+        }
+        virtualLoadedBlocks.delete(key);
+      }
+    }
+    renderSegmentList();
+    if (list) list.scrollTop = top;
+    // Do not re-render a normal editor during background block loads: it would
+    // steal the caret. Resolve only an editor that is currently showing the
+    // skeleton for the focus row.
+    const editorLoading = !!document.querySelector("#codePane .editor-loading");
+    const focusSeg = segments[focusIndex];
+    if (focusSeg && !focusSeg._virtual && (focusWasVirtual || editorLoading)) {
+      renderEditor(focusSeg);
+      loadSegmentDetail(focusIndex);
+    }
+    return true;
+  } catch (_) {
+    return false;
+  } finally {
+    virtualLoadingBlocks.delete(blockKey);
+  }
+}
+
+function scheduleVirtualScroll() {
+  if (!virtualRowsEnabled) return;
+  clearTimeout(virtualScrollTimer);
+  virtualScrollTimer = setTimeout(() => {
+    const list = document.querySelector("#segList");
+    if (!list) return;
+    const box = list.getBoundingClientRect();
+    let anchor = 0;
+    const nodes = list.querySelectorAll(".seg");
+    for (let i = 0; i < nodes.length; i += 1) {
+      if (nodes[i].getBoundingClientRect().bottom > box.top + 8) {
+        anchor = Number(nodes[i].dataset.no) || 1;
+        break;
+      }
+    }
+    if (!anchor) anchor = 1;
+    // Scrolling only loads data around the viewport. It must never change the
+    // current/focus row: memoQ keeps the selected row until the user selects
+    // another one, and TM/TB belong to that focus row.
+    loadVirtualBlock(anchor);
+    if (Date.now() >= virtualPriorityUntil) {
+      loadVirtualBlock(anchor + VIRTUAL_BLOCK_SIZE);
+      loadVirtualBlock(Math.max(1, anchor - VIRTUAL_BLOCK_SIZE));
+    } else {
+      setTimeout(() => {
+        if (Date.now() >= virtualPriorityUntil) {
+          loadVirtualBlock(anchor + VIRTUAL_BLOCK_SIZE);
+          loadVirtualBlock(Math.max(1, anchor - VIRTUAL_BLOCK_SIZE));
+        }
+      }, 300);
+    }
+  }, 90);
 }
 
 async function loadWorkspaceSnapshot() {
@@ -894,24 +1066,77 @@ let segListDelegationBound = false;
 let segLoadMoreInFlight = false;
 let segLoadMoreCooldownUntil = 0;
 const SEGMENT_PAGE_SIZE = 200;
+const SEGMENT_WINDOW_SIZE = 300;
+const SEGMENT_WINDOW_OVERLAP = 100;
+
+async function applySegmentWindow(startNo, motionAnchorNo) {
+  const host = window.serapiHost;
+  if (!host || !host.invokeEngineApi || !host.sidecar) return false;
+  const reply = await host.invokeEngineApi("windowRows", [Math.max(0, Number(startNo) || 0), SEGMENT_WINDOW_SIZE]);
+  if (!reply || !reply.ok || !reply.value || !reply.value.ok || !Array.isArray(reply.value.rows)
+      || !reply.value.rows.length) return false;
+  const normalized = await host.sidecar.call("workspace.normalize", {
+    rows: reply.value.rows,
+    project: { name: "memoQ", file: "", languages: "", progress: null },
+  });
+  if (!normalized || !normalized.ok || !normalized.result || !normalized.result.ok) return false;
+  const anchorNo = Number(motionAnchorNo) || Number(reply.value.rows[0].rowNo) || 1;
+  documentRowTotal = Math.max(Number(documentRowTotal) || 0, Number(reply.value.total) || 0);
+  applySnapshot(normalized.result);
+  const anchorIndex = segments.findIndex((seg) => Number(seg.no) === Number(anchorNo));
+  state.current = anchorIndex >= 0 ? anchorIndex : 0;
+  renderSegmentList();
+  renderContext();
+  renderEditor(segments[state.current]);
+  loadSegmentDetail(state.current);
+  return true;
+}
+
 async function loadMoreSegments(direction = "down") {
+  if (virtualRowsEnabled) return false;
   if (segLoadMoreInFlight || workspaceSource !== "engine-listRows") return false;
   if (Date.now() < segLoadMoreCooldownUntil) return false;
   const list = document.querySelector("#segList");
   const host = window.serapiHost;
   if (!list || !host || !host.invokeEngineApi) return false;
-  if (direction === "down" && documentRowTotal && segments.length >= documentRowTotal) return false;
-  if (direction === "up" && (!segments.length || Number(segments[0].no) <= 1)) return false;
+  // Filtering uses a different, explicitly full-document path; never slide the
+  // global window underneath filtered results.
+  if (state.filter !== "all" || String(state.filterText || "").trim()
+      || (Array.isArray(state.filterConditions) && state.filterConditions.length)) return false;
+  if (!segments.length) return false;
+  const active = segments[state.current];
+  // Never slide the data window while the current editor has unsaved edits.
+  if (active && (active._userEdited || active._dirty)) return false;
+  const firstNo = Number(segments[0].no);
+  const lastNo = Number(segments[segments.length - 1].no);
+  if (direction === "down" && documentRowTotal && lastNo >= documentRowTotal) return false;
+  if (direction === "up" && firstNo <= 1) return false;
+  const startNo = direction === "down"
+    ? Math.max(0, lastNo - 1 - SEGMENT_WINDOW_OVERLAP)
+    : Math.max(0, firstNo - 1 - (SEGMENT_WINDOW_SIZE - SEGMENT_WINDOW_OVERLAP));
+  if (segments.length >= SEGMENT_WINDOW_SIZE && Number(segments[0].no) === startNo + 1) return false;
   segLoadMoreInFlight = true;
-  const beforeHeight = list.scrollHeight;
-  const beforeTop = list.scrollTop;
   try {
-    const reply = await host.invokeEngineApi(direction === "up" ? "prevRows" : "startRows", [SEGMENT_PAGE_SIZE]);
-    if (!reply || !reply.ok) return false;
-    await refreshWorkspaceFromEngine(true);
+    const motionAnchorNo = direction === "up" ? firstNo : lastNo;
+    const reply = await host.invokeEngineApi("windowRows", [startNo, SEGMENT_WINDOW_SIZE]);
+    if (!reply || !reply.ok || !reply.value || !reply.value.ok
+        || !Array.isArray(reply.value.rows) || !reply.value.rows.length) return false;
+    const normalized = await host.sidecar.call("workspace.normalize", {
+      rows: reply.value.rows,
+      project: { name: "memoQ", file: "", languages: "", progress: null },
+    });
+    if (!normalized || !normalized.ok || !normalized.result || !normalized.result.ok) return false;
+    documentRowTotal = Math.max(Number(documentRowTotal) || 0, Number(reply.value.total) || 0);
+    applySnapshot(normalized.result);
+    const anchorIndex = segments.findIndex((seg) => Number(seg.no) === Number(motionAnchorNo));
+    state.current = anchorIndex >= 0 ? anchorIndex : 0;
+    renderSegmentList();
+    renderContext();
+    renderEditor(segments[state.current]);
+    loadSegmentDetail(state.current);
     requestAnimationFrame(() => {
-      if (direction === "up") list.scrollTop = beforeTop + (list.scrollHeight - beforeHeight);
-      else list.scrollTop = beforeTop;
+      const row = document.querySelector(`#segList .seg[data-no="${motionAnchorNo}"]`);
+      if (row) row.scrollIntoView({ block: direction === "up" ? "end" : "start", behavior: "auto" });
     });
     return true;
   } catch (_) {
@@ -926,7 +1151,25 @@ function initSegmentScrollLoader() {
   const list = document.querySelector("#segList");
   if (!list || list.dataset.loadMoreBound) return;
   list.dataset.loadMoreBound = "1";
+  list.addEventListener("pointerdown", (event) => {
+    if (!virtualRowsEnabled) return;
+    const row = event.target && event.target.closest ? event.target.closest(".seg") : null;
+    const no = row ? Number(row.dataset.no) : 0;
+    if (no) {
+      virtualPriorityUntil = Date.now() + 1200;
+      loadVirtualBlock(no);
+    }
+  }, { passive: true });
+  list.addEventListener("pointerover", (event) => {
+    if (!virtualRowsEnabled) return;
+    const row = event.target && event.target.closest ? event.target.closest(".seg") : null;
+    const no = row ? Number(row.dataset.no) : 0;
+    if (!no || Date.now() < virtualPriorityUntil) return;
+    clearTimeout(virtualHoverTimer);
+    virtualHoverTimer = setTimeout(() => loadVirtualBlock(no), 70);
+  }, { passive: true });
   list.addEventListener("scroll", () => {
+    if (virtualRowsEnabled) { scheduleVirtualScroll(); return; }
     if (segLoadMoreInFlight) return;
     if (list.scrollTop <= 70) loadMoreSegments("up");
     else if (list.scrollTop + list.clientHeight >= list.scrollHeight - 90) loadMoreSegments("down");
@@ -938,6 +1181,13 @@ function renderSegmentList() {
   const rows = visibleSegments();
   $("#segList").innerHTML = rows.map((s) => {
     const active = segments[state.current] && Number(segments[state.current].no) === Number(s.no);
+    if (s._virtual || s._loading) {
+      return `<div class="seg ${active ? "active" : ""} loading" data-no="${s.no}">
+        <div class="seg-no">${s.no}</div><div class="seg-indicator"></div>
+        <div class="seg-txt"><div class="seg-src seg-skeleton"></div><div class="seg-tgt seg-skeleton short"></div>
+          <div class="seg-meta"><span class="badge">加载中</span></div>
+        </div></div>`;
+    }
     const rate = s.rate === null ? "—" : s.rate + "%";
     const qa = s.qa ? `<span class="seg-qas">● ${s.qa}</span>` : "";
     return `<div class="seg ${active ? "active" : ""}" data-no="${s.no}" data-status="${s.status}">
@@ -946,7 +1196,7 @@ function renderSegmentList() {
         <div class="seg-meta"><span class="badge ${statusClass[s.status]}">${statusLabels[s.status]}</span>${qa}<span class="seg-rate">${rate}</span></div>
       </div></div>`;
   }).join("");
-  $("#segCount").textContent = rows.length;
+  $("#segCount").textContent = virtualRowsEnabled ? virtualTotal : rows.length;
   if (PERF_ON) perfAdd("renderSegmentList", performance.now() - __perfT0, { rows: rows.length });
   if (!segListDelegationBound) {
     segListDelegationBound = true;
@@ -1996,7 +2246,27 @@ function initPunctuationUI() {
   schedulePunctuationView();
 }
 
+function renderVirtualEditor(seg) {
+  $("#editorRow").textContent = "第 " + seg.no + " 段";
+  $("#editorKey").textContent = "加载中";
+  $("#codePane").innerHTML = '<div class="editor-loading">第 ' + esc(String(seg.no)) + ' 段加载中…</div>';
+  $("#statusCurrent").textContent = `${seg.no} / ${Number(documentRowTotal) || virtualTotal || seg.no}`;
+  $("#railId").textContent = "#" + seg.no;
+  $("#targetState").textContent = "加载中";
+  $("#statusNote").textContent = `第 ${seg.no} 段 · 加载中…`;
+  $("#infoSpeaker").textContent = "加载中…";
+  $("#infoContext").textContent = "加载中…";
+  $("#infoComments").textContent = "加载中…";
+  $("#infoLocked").textContent = "加载中…";
+  const extras = document.querySelector("#infoExtras");
+  if (extras) extras.innerHTML = '<div class="info-loading">段信息加载中…</div>';
+  const raw = document.querySelector("#infoPreviewLines");
+  if (raw) { raw.hidden = true; raw.innerHTML = ""; }
+}
+
 function renderEditor(seg) {
+  if (!seg) return;
+  if (seg._virtual || seg._loading) { renderVirtualEditor(seg); return; }
   const __perfT0 = PERF_ON ? performance.now() : 0;
   $("#editorRow").textContent = "第 " + seg.no + " 段";
   $("#editorKey").textContent = seg.key;
@@ -2049,17 +2319,33 @@ function renderEditor(seg) {
     });
   });
   $("#targetState").textContent = statusLabels[seg.status];
+  const detailLoading = !!seg._detailLoading;
+  const detailUnavailable = !!seg._detailUnavailable;
   const infoInherited = !!(seg.speakerInherited && seg.speaker);
-  $("#infoSpeaker").textContent = (seg.speaker || "—") + (infoInherited ? " ↳" : "");
-  $("#infoSpeaker").title = infoInherited
-    ? `客户文件此处未填写，继承${seg.speakerFrom ? `自第 ${seg.speakerFrom} 段` : "上一条"}`
-    : "";
-  $("#infoContext").textContent = seg.contextId || "—";
-  $("#infoComments").textContent = Number.isFinite(seg.comments) ? seg.comments : "—";
-  $("#infoLocked").textContent = seg.locked ? "是" : "—";
+  if (detailLoading) {
+    $("#infoSpeaker").textContent = "加载中…";
+    $("#infoSpeaker").title = "段详情加载中";
+    $("#infoContext").textContent = "加载中…";
+    $("#infoComments").textContent = "加载中…";
+    $("#infoLocked").textContent = "加载中…";
+  } else if (detailUnavailable) {
+    $("#infoSpeaker").textContent = "—";
+    $("#infoSpeaker").title = "该段详情尚未就绪";
+    $("#infoContext").textContent = "—";
+    $("#infoComments").textContent = "—";
+    $("#infoLocked").textContent = seg.locked ? "是" : "—";
+  } else {
+    $("#infoSpeaker").textContent = (seg.speaker || "—") + (infoInherited ? " ↳" : "");
+    $("#infoSpeaker").title = infoInherited
+      ? `客户文件此处未填写，继承${seg.speakerFrom ? `自第 ${seg.speakerFrom} 段` : "上一条"}`
+      : "";
+    $("#infoContext").textContent = seg.contextId || "—";
+    $("#infoComments").textContent = Number.isFinite(seg.comments) ? seg.comments : "—";
+    $("#infoLocked").textContent = seg.locked ? "是" : "—";
+  }
   renderSegmentInfoExtras();
-  document.querySelector("#statusCurrent").textContent =
-    `${seg.no} / ${segments.length ? segments[segments.length - 1].no : seg.no}`;
+  const totalRows = Number(documentRowTotal) || (segments.length ? segments[segments.length - 1].no : seg.no);
+  document.querySelector("#statusCurrent").textContent = `${seg.no} / ${totalRows}`;
   document.querySelector("#railId").textContent = "#" + seg.no;
   requestAnimationFrame(updateSplitHandle);
   if (PERF_ON) perfAdd("renderEditor", performance.now() - __perfT0,
@@ -2072,6 +2358,11 @@ function renderSegmentInfoExtras() {
   const host = document.querySelector("#infoExtras");
   if (!host) return;
   if (!seg) { host.innerHTML = ""; return; }
+  if (seg._detailLoading) {
+    host.innerHTML = '<div class="info-loading">段信息加载中…</div>';
+    renderPreviewTextLines(seg);
+    return;
+  }
   const preview = previewFor(seg);
   const extras = Array.isArray(preview.extras) ? preview.extras : [];
   const speaker = String(preview.speaker || seg.speaker || "").trim();
@@ -2101,12 +2392,39 @@ function renderSegmentInfoExtras() {
     const label = labels[x.kind] || x.label || "信息";
     return `<div><span>${esc(label)}</span><b>${esc(String(x.value == null ? "" : x.value))}</b></div>`;
   }).join("");
+  renderPreviewTextLines(seg);
+}
+
+function renderPreviewTextLines(seg) {
+  const host = document.querySelector("#infoPreviewLines");
+  if (!host) return;
+  if (!seg || seg._detailLoading) {
+    host.hidden = true;
+    host.innerHTML = "";
+    return;
+  }
+  const lines = Array.isArray(seg && seg.previewTextLines) ? seg.previewTextLines : [];
+  const useful = lines.filter((line) => {
+    if (!line || (!line.label && !line.value)) return false;
+    const label = String(line.label || "");
+    if (/原文|翻译|source|target/i.test(label)) return false;
+    return true;
+  }).slice(0, 12);
+  if (!useful.length) { host.hidden = true; host.innerHTML = ""; return; }
+  host.hidden = false;
+  host.innerHTML = useful.map((line) => {
+    const label = String(line.label || "").replace(/\s+/g, " ").trim();
+    const value = String(line.value || "").replace(/\s+/g, " ").trim();
+    return `<div><span>${esc(label || "预览")}</span><b>${esc(value || "—")}</b></div>`;
+  }).join("");
 }
 
 function renderQA() {
   const errors = qaIssues.filter((q) => q.severity === "error").length;
   const warnings = qaIssues.filter((q) => q.severity === "warn").length;
   $("#qaCount").textContent = qaIssues.length;
+  const qualityBadge = document.querySelector("#railQualityCount");
+  if (qualityBadge) qualityBadge.textContent = qaIssues.length ? String(qaIssues.length) : "";
   const severity = $("#qaSeverity");
   severity.innerHTML = qaIssues.length
     ? `${errors ? '<i class="dot error"></i>' + errors + " 错误 " : ""}${warnings ? '<i class="dot warn"></i>' + warnings + " 警告" : ""}`
@@ -2279,10 +2597,24 @@ function renderSimilar() {
     detailEl.hidden = true;
     return;
   }
-  const corpus = Array.from(similarSeen.values());
-  similarCandidates = window.SerapiSimilar.buildCandidates(corpus, current.no, { limit: 6 });
+  const corpus = Array.isArray(similarFullCorpus) && similarFullCorpus.length
+    ? similarFullCorpus : Array.from(similarSeen.values());
+  // Prefer grammatical skeleton groups. The lexical similarity path is kept
+  // only as a fallback for old documents without the pattern module.
+  similarCandidates = window.SerapiPatterns
+    ? window.SerapiPatterns.buildCandidates(corpus, current.no, {
+        limit: 6, maxLength: 6, threshold: 0.68,
+      })
+    : window.SerapiSimilar.buildCandidates(corpus, current.no, { limit: 6 });
   similarSelected = Math.max(0, Math.min(similarSelected, similarCandidates.length - 1));
   if (countEl) countEl.textContent = String(similarCandidates.length);
+  const toggle = document.querySelector("#similarToggle");
+  if (toggle) {
+    toggle.classList.toggle("has-hits", similarCandidates.length > 0);
+    toggle.title = similarCandidates.length
+      ? `发现 ${similarCandidates.length} 组高置信度句式，点击查看`
+      : "查找同句式组";
+  }
   if (scopeEl) scopeEl.textContent = `已看 ${corpus.length} 段`;
   if (!similarCandidates.length) {
     similarDetailOpen = false;
@@ -3523,6 +3855,23 @@ async function performJumpToSegment() {
     if (!host || !host.invokeEngineApi) { toast("Engine 未就绪"); return; }
     const max = documentRowTotal || segments.length;
     if (max && target > max) { toast(`段号超出范围（共 ${max} 段）`); return; }
+    if (virtualRowsEnabled) {
+      await loadVirtualBlock(target).catch(() => {});
+      const index = Math.max(0, Math.min(segments.length - 1, target - 1));
+      state.current = index;
+      renderSegmentList();
+      renderContext();
+      renderEditor(segments[index]);
+      renderQA();
+      renderHits();
+      loadSegmentDetail(index);
+      jumpLockTarget = target;
+      jumpLockUntil = Infinity;
+      const row = document.querySelector(`#segList .seg[data-no="${target}"]`);
+      if (row) row.scrollIntoView({ block: "center", behavior: "auto" });
+      toast(`已定位到第 ${target} 段`);
+      return;
+    }
     // Primary path: Engine loads the target window and returns the rows in the
     // same call. Applying that snapshot atomically avoids the stale-window race
     // where an old row (often row 1) replaced the target row.
@@ -3751,6 +4100,27 @@ function buildAutoreplaceHit(seg, hitList) {
   return null;
 }
 
+const hitsPrefetchAt = new Map();
+let hitsPrefetchTimer = 0;
+
+function scheduleHitsPrefetch(seg, index) {
+  if (workspaceSource !== "engine-listRows") return;
+  clearTimeout(hitsPrefetchTimer);
+  hitsPrefetchTimer = setTimeout(() => {
+    const host = window.serapiHost;
+    if (!host || !host.invokeEngineApi) return;
+    for (let offset = -2; offset <= 2; offset += 1) {
+      if (offset === 0) continue;
+      const target = segments[index + offset];
+      if (!target || !target.key) continue;
+      const key = String(target.key);
+      if (Date.now() - (hitsPrefetchAt.get(key) || 0) < 90000) continue;
+      hitsPrefetchAt.set(key, Date.now());
+      host.invokeEngineApi("prefetchHits", [target.no]).catch(() => {});
+    }
+  }, 320);
+}
+
 function scheduleHitsAutoRefresh(seg, index, cacheKey) {
   clearTimeout(hitsAutoRefreshTimer);
   hitsAutoRefreshTimer = setTimeout(() => {
@@ -3769,6 +4139,7 @@ async function loadHitsForSegment(seg, index, options) {
   if (workspaceSource !== "engine-listRows") return;
   const host = window.serapiHost;
   if (!host || !host.invokeEngineApi || !host.sidecar) return;
+  if (!seg || !seg.key) return;
   const background = !!(options && options.background);
   const cacheKey = String(seg.key || seg.no) + ":" + String(seg.src || "").length;
   const cached = hitsCache.get(cacheKey);
@@ -3805,10 +4176,8 @@ async function loadHitsForSegment(seg, index, options) {
     renderHits();
   }
   try {
-    // memoQ's new hits endpoint is bound to the active editor row. Selecting a
-    // row only in the workspace is not enough; activate it in memoQ first.
-    await host.invokeEngineApi("activateRow", [seg.no]).catch(() => {});
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    // Hits are fetched by rowId; never activate the Engine row just to read
+    // TM/TB. Activation can flash the host and rewrite row status in memoQ.
     const started = await host.invokeEngineApi("tmHitsReq", [seg.no]);
     if (!started || !started.ok) return;
     let raw = null;
@@ -3865,18 +4234,22 @@ async function loadHitsForSegment(seg, index, options) {
 
 function applyPreviewContext(rows) {
   if (!Array.isArray(rows)) return;
-  for (const row of rows) {
+  const first = rows[0] || null;
+    for (const row of rows) {
     if (!row || !Number.isFinite(Number(row.rowNo))) continue;
     previewRows[Number(row.rowNo)] = row;
     const seg = segments.find((item) => Number(item.no) === Number(row.rowNo));
     if (!seg) continue;
-    if (row.speaker) {
-      seg.speaker = String(row.speaker);
-      seg.speakerInherited = !!row.speakerInherited;
-      seg.speakerFrom = Number(row.speakerFrom) || 0;
+    // Blank speaker is authoritative for this row: clear any previous value
+    // instead of falling back to the previous row's speaker.
+    if (Object.prototype.hasOwnProperty.call(row, "speaker")) {
+      seg.speaker = String(row.speaker || "");
+      seg.speakerInherited = false;
+      seg.speakerFrom = 0;
     }
     if (row.maxLen) seg.maxLen = Number(row.maxLen) || 0;
     if (Array.isArray(row.extras)) seg.previewExtras = row.extras;
+    if (Array.isArray(row.previewTextLines)) seg.previewTextLines = row.previewTextLines;
   }
   renderContext();
   renderSegmentInfoExtras();
@@ -3890,7 +4263,7 @@ function applySegmentInfo(data) {
   if (!data || data.ok === false) return;
   const rowNo = Number(data.rowNo);
   const seg = segments.find((item) => Number(item.no) === rowNo);
-  if (!seg) return;
+    if (!seg) return;
   if (data.contextId !== undefined) seg.contextId = String(data.contextId || "");
   if (data.originalId !== undefined) seg.originalId = String(data.originalId || "");
   if (Array.isArray(data.comments)) seg.comments = data.comments.length;
@@ -4117,7 +4490,7 @@ async function saveCurrentSegment(confirm) {
   // 目标文本的换行/空白表示可能与服务端规范化结果不同；已确认行只有真实
   // 用户编辑才允许 PUT，否则一条无修改的 Ctrl+S 会把行写成 edited。
   const shouldWrite = userEdited || (!settled && joined !== serverTgt);
-  if (!confirm && !userEdited && settled) {
+    if (!confirm && !userEdited && settled) {
     pendingRowStatus.delete(String(seg.key));
     $("#statusNote").textContent = `第 ${seg.no} 段 · 无修改，未写回`;
     toast("无修改，未写回");
@@ -4153,7 +4526,7 @@ async function saveCurrentSegment(confirm) {
     }
     if (shouldWrite) {
       const write = await host.invokeEngineApi("writeSegment", [tokens, seg.key]);
-      if (!write || !write.ok || !write.value || !write.value.ok) {
+            if (!write || !write.ok || !write.value || !write.value.ok) {
         toast("写回失败：" + ((write && (write.value && write.value.err || write.error)) || "unknown"));
         return;
       }
@@ -4167,7 +4540,7 @@ async function saveCurrentSegment(confirm) {
       // lets the bridge re-resolve a long document's row from a possibly stale
       // window, so a different row can be confirmed while this one stays edited.
       const confirmed = await host.invokeEngineApi("confirmSegment", [seg.no, seg.key]);
-      if (!confirmed || !confirmed.ok || !confirmed.value || !confirmed.value.ok) {
+            if (!confirmed || !confirmed.ok || !confirmed.value || !confirmed.value.ok) {
         toast("保存完成，但确认失败");
         return;
       }
@@ -4197,6 +4570,10 @@ async function saveCurrentSegment(confirm) {
     seg._detailLoaded = false;
     if (confirm) statusDowngradeAllowed.delete(String(seg.key));
     else if (shouldWrite) statusDowngradeAllowed.add(String(seg.key));
+    // memoQ 的新版 Engine 会在写 View 后约 5 秒自动 PUT 一次同内容。确认后
+    // 这次原生 autosave 会把行改回 edited；watchdog 在 autosave 窗口后核对内容，
+    // 内容未变才允许补一次 confirm，绝不覆盖用户后续编辑。
+    if (confirm) armConfirmWatchdog(seg, joined, seg._localEditSeq);
     clearDraft(seg);
     if (autosaveNote()) autosaveNote().textContent = "草稿已保存";
     renderSegmentList();
@@ -4229,7 +4606,7 @@ async function saveCurrentSegment(confirm) {
         const start = segments.findIndex((item) => Number(item.no) === Number(confirmedNo));
         const next = segments.slice(start + 1).find((item) => !item.locked);
         if (next) {
-          selectSegment(next.no);
+          selectSegment(next.no, "auto-advance");
           toast(`已确认第 ${confirmedNo} 段，跳到第 ${next.no} 段`);
         }
       }, 1100);
@@ -5018,8 +5395,105 @@ const pendingRowStatus = new Map();
 const statusDowngradeAllowed = new Set();
 const statusVerifyTimers = new Map();
 const statusVerifyInFlight = new Set();
+const confirmWatchdogs = new Map();
 const STATUS_RANK = { untranslated: 0, draft: 0, edited: 1, rejected: 1, confirmed: 2, reviewer1: 3, reviewer2: 4 };
 function statusRank(status) { return STATUS_RANK[String(status || "")] ?? 0; }
+
+function normalizeConfirmText(value) {
+  return String(value == null ? "" : value)
+    .replace(/\r\n?/g, "\n")
+    .replace(/\u00a0/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function clearConfirmWatchdog(key) {
+  const state = confirmWatchdogs.get(String(key || ""));
+  if (!state) return;
+  if (state.timer) clearTimeout(state.timer);
+  confirmWatchdogs.delete(String(key || ""));
+}
+
+async function runConfirmWatchdog(state) {
+  const host = window.serapiHost;
+  const key = String(state.key || "");
+  if (!host || !host.invokeEngineApi || !key) return;
+  const seg = segments.find((item) => String(item.key) === key);
+  if (!seg) { clearConfirmWatchdog(key); return; }
+  // 用户已经继续编辑/重写后，不再用旧确认内容干预。不要用 seg 对象的
+  // _localEditSeq 做身份判据：状态刷新会替换 segments 对象，旧对象上的 seq
+  // 会丢失，导致 watchdog 误以为用户编辑过而跳过（2026-11-30 真机复现）。
+  if (seg._userEdited) {
+        clearConfirmWatchdog(key);
+    return;
+  }
+  try {
+    let status = "";
+    const meta = await host.invokeEngineApi("rowStatuses", [seg.key]).catch(() => null);
+    if (meta && meta.ok && meta.value && Array.isArray(meta.value.rows)) {
+      const found = meta.value.rows.find((row) => String(row.rowId) === key);
+      if (found) status = String(found.status || "");
+    }
+    if (!status) {
+      const listed = await host.invokeEngineApi("listRows", []).catch(() => null);
+      const rows = listed && listed.ok && listed.value && Array.isArray(listed.value.rows)
+        ? listed.value.rows : [];
+      const row = rows.find((item) => Number(item.rowNo) === Number(seg.no));
+      if (row) status = String(row.status || "");
+    }
+    if (statusRank(status) >= statusRank("confirmed")) {
+      // 原生 autosave 可能晚到；确认态再观察一个短窗口，避免 watchdog
+      // 刚好在 autosave 之前退出。
+      if ((state.stableChecks || 0) < 1) {
+        state.stableChecks = (state.stableChecks || 0) + 1;
+        state.timer = setTimeout(() => runConfirmWatchdog(state), 3500);
+        return;
+      }
+      clearConfirmWatchdog(key);
+      return;
+    }
+    const listed = await host.invokeEngineApi("listRows", []).catch(() => null);
+    const rows = listed && listed.ok && listed.value && Array.isArray(listed.value.rows)
+      ? listed.value.rows : [];
+    const row = rows.find((item) => Number(item.rowNo) === Number(seg.no));
+    const actual = normalizeConfirmText(row && row.tgt);
+    const expected = normalizeConfirmText(state.expectedText);
+    if (!row || actual !== expected) {
+      // 服务端内容已经被别的来源改过；不能拿旧内容重新确认。
+            clearConfirmWatchdog(key);
+      return;
+    }
+    if (state.attempt >= 1) {
+            clearConfirmWatchdog(key);
+      return;
+    }
+    state.attempt += 1;
+        const reply = await host.invokeEngineApi("confirmSegment", [seg.no, seg.key]);
+    const ok = !!(reply && reply.ok && reply.value && reply.value.ok);
+        if (!ok) { clearConfirmWatchdog(key); return; }
+    pendingRowStatus.set(key, { status: "confirmed", until: Date.now() + 12000 });
+    statusDowngradeAllowed.delete(key);
+    seg.status = "confirmed";
+    renderSegmentList();
+    if (segments[state.current] === seg) renderEditor(seg);
+    $("#statusNote").textContent = `第 ${seg.no} 段 · 已重新确认`;
+    state.timer = setTimeout(() => runConfirmWatchdog(state), 3500);
+  } catch (_) {
+    clearConfirmWatchdog(key);
+  }
+}
+
+function armConfirmWatchdog(seg, expectedText, localSeq) {
+  if (!seg || !seg.key || workspaceSource !== "engine-listRows") return;
+  const key = String(seg.key);
+  clearConfirmWatchdog(key);
+  const state = {
+    key, expectedText: String(expectedText == null ? "" : expectedText),
+    localSeq: Number(localSeq) || 0, attempt: 0, timer: null,
+  };
+  confirmWatchdogs.set(key, state);
+  state.timer = setTimeout(() => runConfirmWatchdog(state), 6000);
+  }
 
 function rowsSignature(rows) {
   return (rows || []).map((row) => [
@@ -5060,7 +5534,13 @@ async function refreshWorkspaceFromEngineInner(force = false) {
       statusDowngradeAllowed.clear();
       pendingRowStatus.clear();
       similarSeen.clear();
+      similarFullCorpus = null;
       similarCandidates = [];
+      virtualRowsEnabled = false;
+      virtualTotal = 0;
+      virtualDocumentUrl = "";
+      virtualLoadedBlocks.clear();
+      virtualLoadingBlocks.clear();
       similarDetailOpen = false;
       scheduleSimilarRefresh(180);
       for (const timer of statusVerifyTimers.values()) clearTimeout(timer);
@@ -5071,6 +5551,20 @@ async function refreshWorkspaceFromEngineInner(force = false) {
         && Array.isArray(listed.value.rows) && listed.value.rows.length) {
       const rows = listed.value.rows;
       documentRowTotal = Number(listed.value.total) || rows.length;
+      if (virtualRowsEnabled && !docChanged && virtualTotal === documentRowTotal) {
+        for (const row of rows) {
+          const no = Number(row && row.rowNo);
+          const seg = no >= 1 && no <= segments.length ? segments[no - 1] : null;
+          if (!seg || seg._virtual) continue;
+          if (row.status) seg.status = row.status;
+          if (row.tgt !== undefined) seg.tgt = String(row.tgt || "");
+          if (row.src !== undefined) seg.src = String(row.src || "");
+          if (row.locked !== undefined) seg.locked = !!row.locked;
+          if (row.maxLen !== undefined) seg.maxLen = Number(row.maxLen) || 0;
+        }
+        renderSegmentList();
+        return true;
+      }
       const signature = rowsSignature(rows);
       if (!force && workspaceSource === "engine-listRows" && segments.length && signature === lastRowsSignature) {
         return true;
@@ -5093,6 +5587,12 @@ async function refreshWorkspaceFromEngineInner(force = false) {
         }
         applySnapshot(normalized.result);
         if (docUrl) currentDocumentUrl = docUrl;
+        if (!virtualRowsEnabled && documentRowTotal > segments.length) {
+          enableVirtualRows(documentRowTotal, segments);
+          renderSegmentList();
+          const currentNo = segments[state.current] ? segments[state.current].no : 1;
+          loadVirtualBlock(currentNo).catch(() => {});
+        }
         updateDataSource();
         // Do not let an older list snapshot overwrite a just-confirmed row
         // before the native row-action result arrives.
@@ -5351,7 +5851,7 @@ function applyEventStatus(seg, status) {
   const key = String(seg.key);
   const pending = pendingRowStatus.get(key);
   if (pending && Date.now() < pending.until && statusRank(status) < statusRank(pending.status)) return false;
-  if (pending) pendingRowStatus.delete(key);
+    if (pending) pendingRowStatus.delete(key);
   seg.status = status;
   return true;
 }
@@ -5488,7 +5988,7 @@ async function refreshVisibleStatuses() {
       if (pending && Date.now() < pending.until && statusRank(status) < statusRank(pending.status)) continue;
       if (pending) pendingRowStatus.delete(key);
       if (seg.status !== status) {
-        seg.status = status;
+                seg.status = status;
         changed = true;
         if (allowDowngrade && statusRank(status) < statusRank("confirmed")) statusDowngradeAllowed.delete(key);
       }
@@ -5567,6 +6067,16 @@ function initEngineEvents() {
   if (!host || !host.onEngineEvent) return;
   host.onEngineEvent((event) => {
     if (!event) return;
+if (event.type === "row-action-result") {
+      const d = event.data || {};
+          }
+    if (event.type === "segment-info") {
+      const d = event.data || {};
+          }
+    if (event.type === "preview-context") {
+      const d = event.data || {};
+      const first = Array.isArray(d.rows) ? d.rows[0] : null;
+          }
     if (event.type === "engine-nav-failed") {
       // The host already moved focus back to the workspace; show why instead of
       // leaving the user with a blank Engine pane.
@@ -5574,7 +6084,8 @@ function initEngineEvents() {
       return;
     }
     if (event.type === "bridge-ready" || event.type === "rows-updated" || event.type === "row-changed") {
-      if (event.type === "bridge-ready") freshStatusAvailable = null;
+      const evRows = event.data && Array.isArray(event.data.rowIds) ? event.data.rowIds : [];
+            if (event.type === "bridge-ready") freshStatusAvailable = null;
       if (event.type === "bridge-ready" || event.type === "rows-updated") { refreshPageMeta(); refreshTagProfile(false); }
       if (event.type === "rows-updated" && event.data && Array.isArray(event.data.rowIds)
           && event.data.rowIds.length) {
@@ -5650,6 +6161,11 @@ async function loadSegmentDetail(index) {
   const host = window.serapiHost;
   const seg = segments[index];
   if (!host || !host.invokeEngineApi || !host.sidecar || !seg) return;
+  if (seg._virtual || !seg.key) {
+    virtualPriorityUntil = Date.now() + 1200;
+    loadVirtualBlock(seg.no).catch(() => {});
+    return;
+  }
   if (seg._detailLoaded) {
     // The detail endpoint only runs once per segment. TM/TB must still refresh
     // when the translator comes back to this row; the hits cache makes it instant.
@@ -5657,6 +6173,9 @@ async function loadSegmentDetail(index) {
     return;
   }
   seg._detailLoaded = true;
+  seg._detailLoading = true;
+  seg._detailUnavailable = false;
+  if (segments[state.current] === seg) renderEditor(seg);
   const editSeqAtRead = Number(seg._localEditSeq) || 0;
   if (workspaceSource === "engine-listRows") {
     qaIssues = [];
@@ -5680,20 +6199,25 @@ async function loadSegmentDetail(index) {
       raw = reply;
       return candidate;
     };
-    // Plain selection/auto-advance must not focus the Engine row: memoQ can mark
-    // a confirmed row as edited just from being activated. Read the row by its
-    // key first; only activate when the virtual grid has not rendered it yet.
+    // Plain selection/auto-advance must never focus the Engine row: activating
+    // a row can flash the Engine surface and make memoQ rewrite its status.
+    // If the virtual grid has not rendered this row, keep the loading
+    // placeholder instead of activating or showing old detail.
     detail = await readDetail();
     if (!detail) {
-      try {
-        await host.invokeEngineApi("activateRow", [seg.no]);
-        if (segments[state.current] !== seg) return;
-        await new Promise((resolve) => setTimeout(resolve, 80));
-        if (segments[state.current] !== seg) return;
-      } catch (_) {}
-      detail = await readDetail();
+      seg._detailLoaded = false;
+      seg._detailLoading = false;
+      seg._detailUnavailable = true;
+      if (segments[state.current] === seg) {
+        renderEditor(seg);
+        // Hits are rowId-based and do not need the Engine detail view. Load
+        // them even when the virtual row is not rendered/activated.
+        loadHitsForSegment(seg, index).catch(() => {});
+        scheduleHitsPrefetch(seg, index);
+      }
+      return;
     }
-    if (!detail) { seg._detailLoaded = false; return; }
+    seg._detailUnavailable = false;
     const safeDetail = Object.assign({}, detail);
     delete safeDetail.no; delete safeDetail.key; delete safeDetail.rowId;
     const localEditing = !!seg._userEdited
@@ -5770,21 +6294,26 @@ async function loadSegmentDetail(index) {
       $("#targetState").textContent = statusLabels[seg.status] || seg.status;
       applyLimitSnapshot(seg, computeLimitSnapshot(seg));
     }
+    seg._detailLoading = false;
     if (restoredDraft) toast("已恢复本地草稿");
     else if (seg._draftConflict) toast("本地草稿与服务器版本不一致，未自动覆盖");
     loadHitsForSegment(seg, index);
+    scheduleHitsPrefetch(seg, index);
     loadContextForSegment(seg, index);
     $("#statusNote").textContent = localEditing
       ? `第 ${seg.no} 段 · 本地编辑已保留`
       : `第 ${seg.no} 段 · 已载入译文`;
   } catch (_) {
     seg._detailLoaded = false;
+    seg._detailLoading = false;
+    seg._detailUnavailable = true;
+    if (segments[state.current] === seg) renderEditor(seg);
   }
 }
 
-function selectSegment(no) {
+function selectSegment(no, source) {
   const idx = segments.findIndex((s) => Number(s.no) === Number(no)); if (idx < 0) return;
-  if (jumpLockTarget && Number(no) !== jumpLockTarget) { jumpLockTarget = 0; jumpLockUntil = 0; }
+    if (jumpLockTarget && Number(no) !== jumpLockTarget) { jumpLockTarget = 0; jumpLockUntil = 0; }
   paneSelectionMemory.source = "";
   paneSelectionMemory.target = "";
   clearPaneSelectionHighlights();
@@ -5797,8 +6326,16 @@ function selectSegment(no) {
   hits = [];
   hitsLoading = true;
   state.selectedHit = 0;
+  const chosen = segments[idx];
+  if (chosen) {
+    if (!chosen.previewTextLines) chosen.previewTextLines = [];
+    if (!chosen._detailLoaded) {
+      chosen._detailLoading = true;
+      chosen._detailUnavailable = false;
+    }
+  }
   renderHits();
-  renderSegmentList(); renderContext(); renderEditor(segments[idx]);
+  renderSegmentList(); renderContext(); renderEditor(chosen);
   $("#statusNote").textContent = `第 ${segments[idx].no} 段 · ${statusLabels[segments[idx].status]}`;
   document.querySelector(`#segList .seg[data-no="${no}"]`)?.scrollIntoView({ block: "nearest" });
   loadSegmentDetail(idx);
@@ -6235,14 +6772,18 @@ function applyUiConfig(config) {
     editor_line_style: config.editor_line_style || uiConfig.editor_line_style,
     tag_display: config.tag_display || uiConfig.tag_display,
     hit_order: config.hit_order === "tb" ? "tb" : "tm",
+    text_tone: ["standard", "strong", "high"].includes(config.text_tone)
+      ? config.text_tone : (uiConfig.text_tone || "standard"),
   };
   document.body.classList.remove(
     "dark", "theme-blue", "theme-violet", "theme-warm",
     "theme-paper", "theme-mist", "theme-graphite",
     "tag-palette-neutral", "tag-palette-jade", "tag-palette-mist",
     "tag-palette-plum", "tag-palette-sand", "tag-palette-rose",
+    "text-tone-standard", "text-tone-strong", "text-tone-high",
   );
   document.body.classList.add("theme-" + uiConfig.outer_theme);
+  document.body.classList.add("text-tone-" + uiConfig.text_tone);
   document.body.classList.toggle("dark", uiConfig.outer_theme === "graphite");
   if (uiConfig.tag_palette !== "follow") document.body.classList.add("tag-palette-" + uiConfig.tag_palette);
   document.documentElement.style.setProperty("--editor-fs", uiConfig.editor_font_size + "px");
@@ -7012,6 +7553,9 @@ function renderSettingsState() {
   });
   const tagPalette = document.querySelector("#tagPalette");
   if (tagPalette) tagPalette.value = uiConfig.tag_palette;
+  document.querySelectorAll("#textTone button").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.texttone === (uiConfig.text_tone || "standard"));
+  });
   document.querySelectorAll("#tagDisplay button").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.tagdisplay === uiConfig.tag_display);
   });
@@ -7087,6 +7631,9 @@ function initSettings() {
   });
   document.querySelectorAll("#tagDisplay button").forEach((btn) => {
     btn.addEventListener("click", () => saveUiConfig({ tag_display: btn.dataset.tagdisplay }));
+  });
+  document.querySelectorAll("#textTone button").forEach((btn) => {
+    btn.addEventListener("click", () => saveUiConfig({ text_tone: btn.dataset.texttone }));
   });
   document.querySelectorAll("#lineStyle button").forEach((btn) => {
     btn.addEventListener("click", () => saveUiConfig({ editor_line_style: btn.dataset.line }));
@@ -7456,6 +8003,72 @@ document.addEventListener("keydown", (e) => {
 
 if (location.hash === "#dark") document.body.classList.add("dark");
 
+function initSimilarOverlay() {
+  const button = document.querySelector("#similarToggle");
+  const drawer = document.querySelector("#similarOverlay");
+  const close = document.querySelector("#similarClose");
+  if (!button || !drawer) return;
+  const open = () => {
+    drawer.hidden = false;
+    renderSimilar();
+    const list = document.querySelector("#similarList");
+    if (list) list.focus();
+  };
+  const shut = () => { drawer.hidden = true; };
+  button.addEventListener("click", open);
+  close?.addEventListener("click", shut);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !drawer.hidden) shut();
+  });
+}
+
+async function scanFullDocumentForSimilar() {
+  if (similarScanInFlight) return;
+  const host = window.serapiHost;
+  const button = document.querySelector("#similarScan");
+  const status = document.querySelector("#similarScanStatus");
+  if (!host || !host.invokeEngineApi || !host.sidecar) {
+    if (status) status.textContent = "Engine 未就绪";
+    return;
+  }
+  similarScanInFlight = true;
+  if (button) { button.disabled = true; button.textContent = "扫描中…"; }
+  if (status) status.textContent = "读取全文…";
+  try {
+    const reply = await host.invokeEngineApi("scanRows", [300]);
+    if (!reply || !reply.ok || !reply.value || !reply.value.ok) {
+      throw new Error((reply && reply.error) || "扫描失败");
+    }
+    if (status) status.textContent = `整理 ${reply.value.rows.length} 段…`;
+    const normalized = await host.sidecar.call("workspace.normalize", {
+      rows: reply.value.rows,
+      project: { name: "memoQ", file: "", languages: "", progress: null },
+    });
+    if (!normalized || !normalized.ok || !normalized.result || !normalized.result.ok) {
+      throw new Error("全文化失败");
+    }
+    similarFullCorpus = (normalized.result.segments || []).map((seg) => ({
+      no: Number(seg.no), src: String(seg.src || ""), tgt: String(seg.tgt || ""),
+      key: seg.key,
+    }));
+    if (status) status.textContent = `全文 ${similarFullCorpus.length} 段`;
+    const scope = document.querySelector("#similarScope");
+    if (scope) scope.textContent = `高精度句式 · 全文 ${similarFullCorpus.length} 段`;
+    renderSimilar();
+  } catch (err) {
+    if (status) status.textContent = "扫描失败：" + String(err && err.message || err).slice(0, 80);
+  } finally {
+    similarScanInFlight = false;
+    if (button) { button.disabled = false; button.textContent = "扫描全文"; }
+  }
+}
+
+function initSimilarScan() {
+  document.querySelector("#similarScan")?.addEventListener("click", () => {
+    scanFullDocumentForSimilar().catch(() => {});
+  });
+}
+
 async function bootWorkspace() {
   if (window.serapiHost && window.serapiHost.platform === "win32") {
     document.body.classList.add("platform-win");
@@ -7467,6 +8080,8 @@ async function bootWorkspace() {
       document.body.classList.toggle("is-fullscreen", !!data.fullScreen);
     });
   }
+  initSimilarOverlay();
+  initSimilarScan();
   initSplitter();
   initSegmentScrollLoader();
   initDictionarySelection();

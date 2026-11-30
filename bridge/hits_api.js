@@ -12,7 +12,28 @@
     }
     // 新版命中走文档 API（与面板同源）：不依赖面板是否可见/是否已刷新，
     // 行 id 直接用 data-row-id（0 起），请求错行也不会污染。
-    function fetchHits(rowNo, onFail) {
+    var rawCache = window.__md._hitsRaw || (window.__md._hitsRaw = {});
+    var rawOrder = window.__md._hitsRawOrder || (window.__md._hitsRawOrder = []);
+    var rawDoc = '';
+    function ensureDoc() {
+      var doc = location.pathname;
+      if (rawDoc !== doc) {
+        rawDoc = doc;
+        rawCache = window.__md._hitsRaw = {};
+        rawOrder = window.__md._hitsRawOrder = [];
+      }
+    }
+
+    function cacheRaw(key, entries) {
+      ensureDoc();
+      if (!rawCache[key]) rawOrder.push(key);
+      rawCache[key] = { at: Date.now(), entries: entries };
+      while (rawOrder.length > 60) delete rawCache[rawOrder.shift()];
+    }
+
+    // Fetch raw hits by rowId only. This does not depend on the active editor
+    // row and therefore can warm adjacent rows before the user selects them.
+    function fetchRawHits(rowNo, onDone, onFail) {
       var packed = hitsForRow(rowNo);
       if (packed.err) return onFail(packed.err);
       var rowId = packed.rowId;
@@ -24,22 +45,49 @@
         })
         .then(function (entries) {
           if (!Array.isArray(entries)) throw new Error('命中返回不是数组');
-          var cur = deps.activeView() || deps.anyView();
-          var curId = cur ? cur.state.doc.attrs.rowId : null;
-          if (curId !== null && String(curId) !== String(rowId)) {
-            throw new Error('行已切走（当前 ' + curId + '）');
-          }
-          var mapped = mapEntries(entries);
-          window.__md._tm = { status: 'done', ok: true,
-                              tm: mapped.tm, tb: mapped.tb, at: mapped.at };
-          try {
-            deps.push('tm-hits', { row: rowNo, tm: mapped.tm, tb: mapped.tb, at: mapped.at });
-          } catch (e) {}
+          cacheRaw(String(rowId), entries);
+          onDone(entries, rowId);
         })
         .catch(function (e) { onFail(String(e.message || e)); });
     }
 
-    return { fetchHits };
+    function finishHits(rowNo, rowId, entries) {
+      // The request is already rowId-scoped; do not reject a valid row just
+      // because the Engine view has not caught up with the workspace window.
+      // Tag alignment is revalidated at insertion time, while text hits remain
+      // readable immediately.
+      var mapped = mapEntries(entries);
+      window.__md._tm = { status: 'done', ok: true,
+                          tm: mapped.tm, tb: mapped.tb, at: mapped.at };
+      try {
+        deps.push('tm-hits', { row: rowNo, tm: mapped.tm, tb: mapped.tb, at: mapped.at });
+      } catch (e) {}
+      return true;
+    }
+
+    function fetchHits(rowNo, onFail) {
+      ensureDoc();
+      var packed = hitsForRow(rowNo);
+      if (packed.err) return onFail(packed.err);
+      var rowId = packed.rowId;
+      var cached = rowId !== null && rowId !== undefined ? rawCache[String(rowId)] : null;
+      if (cached && Date.now() - cached.at < 60000) {
+        if (finishHits(rowNo, rowId, cached.entries)) return;
+      }
+      fetchRawHits(rowNo, function (entries, id) {
+        if (!finishHits(rowNo, id, entries)) {
+          onFail('行已切走');
+        }
+      }, onFail);
+    }
+
+    function prefetchHits(rowNo) {
+      ensureDoc();
+      fetchRawHits(rowNo, function () {}, function () {});
+      return { ok: true, rowNo: rowNo };
+    }
+
+    return { fetchHits, prefetchHits };
   }
   window.__mdHitsApi = { create: create };
 })();

@@ -6,12 +6,25 @@
 
 | bug | 根因类别 | 守卫 |
 |---|---|---|
+| 滚动会改变当前选中行；memoQ 只应在用户选行时改焦点 | 状态模型 | 滚动只加载视口块，不调用 selectSegment；后台块加载不重渲染编辑器；`electron/tests/workspace-contract.js` + `docs/SMOKE.md` E103 |
+| 段列表显示未加载骨架，编辑器却显示上一行缓存内容，用户误以为可编辑 | 状态模型 | 滚动时当前行跟随视口；未加载行编辑器显示 skeleton 并禁止输入；`electron/tests/workspace-contract.js` + `docs/SMOKE.md` E102 |
+| 滚动窗口切换后把完整文档总数覆盖成窗口长度，滚到底不再加载 | API 语义 | `windowRows`/渲染层总段数取最大值；`tests/test_rows_scan.js` + `docs/SMOKE.md` E100 |
+| 数据窗口切换后 TM/TB 一直显示“正在读取”，因为 Engine 活动行未跟上 | 集成崩溃 | hits 按 rowId 读取，不再用活动行不匹配拒绝有效回包；`tests/test_hits_prefetch.js` + `docs/SMOKE.md` E101 |
+| TM/TB 详情每次切段都重新请求，冷启动慢且体感不如原生 | 集成性能 | 按 rowId 预取相邻行 raw hits，选中时映射；缓存 60 秒；`electron/tests/workspace-contract.js` + `docs/SMOKE.md` E101 |
+| 长文档快速滚动会不断追加页面，最终把整份文档数据都拉进内存 | 集成崩溃 | 行号骨架 + 100 段分块缓存/淘汰；未加载行 skeleton 且禁止写；`tests/test_rows_scan.js` + `electron/tests/workspace-contract.js` + `docs/SMOKE.md` E100 |
+| 浅色背景上次要灰字对比度不足，右栏文字看不清 | UI 可访问性 | 外观设置新增“文字对比度：标准/加深/高对比”；`electron/tests/workspace-contract.js` + `docs/SMOKE.md` E99 |
+| 自动跳段/普通选段激活 Engine 行，导致闪屏和状态副作用 | 集成崩溃 | 选段详情只按 rowId 读取，未就绪显示加载占位；`electron/tests/workspace-contract.js` + `docs/SMOKE.md` E95 |
+| 段信息只显示固定字段，红框里的预览 label/value 内容丢失 | API 语义 | 解析全部 preview 行的 label/value，raw preview 单独只读展示；`tests/test_preview_context.js` + `docs/SMOKE.md` E96 |
+| 相似句按宽泛 bigram/LCS 匹配，和 TM 重复且噪音大 | 逻辑错误 | 句式骨架签名 + 高阈值分组；`tests/test_similar_patterns.js` + `docs/SMOKE.md` E97 |
+| 相似句常驻右栏挤压 TM/TB、段信息，且 QA 被收进页签 | UI 布局 | 恢复原右栏顺序，QA 始终显示；相似句改为按钮打开的抽屉；`electron/tests/workspace-contract.js` + `docs/SMOKE.md` E98 |
+| 长文档确认后约 5 秒，memoQ Engine 原生 autosave 又 PUT 同内容，把行状态改回 edited | API 语义 | 确认后 watchdog：6 秒后核对服务端状态与目标文本，内容未变才补一次 confirm；`electron/tests/workspace-contract.js` + `docs/SMOKE.md` E93 |
+| 长文档 1482+ 段信息角色/上下文空白；preview 只解析 files[0] 的 67 行 | API 语义 | 预览按 `rowIdsByStructuralIds` 逐文件解析并合并；`electron/tests/workspace-contract.js` + `docs/SMOKE.md` E94 |
 | 底部进度显示“0 / 已加载行数”，不是完成字数/字符数 | API 语义 | `tests/test_rows_meta_api.js`（GET `/rows/meta` 契约） + `docs/SMOKE.md` E75 |
 | 字数/行数限制只能进设置改，超限标记要重载才更新 | 逻辑错误 | `electron/tests/workspace-contract.js`（实时 limitSnapshot/UI 入口） + `docs/SMOKE.md` E76 |
 | 全角/半角标点与空格肉眼难分 | 逻辑错误 | `electron/tests/workspace-contract.js`（CSS Highlight/蓝点 overlay） + `docs/SMOKE.md` E77 |
 | 账号页快捷服务器无法命名/删除，连接时无保存选择 | 逻辑错误 | `electron/tests/workspace-contract.js`（名称/保存开关/删除） + `docs/SMOKE.md` E78 |
 | 628 段长文档确认后状态又变已编辑；无修改 Ctrl+S 也变已编辑 | API 语义 | `statusDowngradeAllowed` + `_userEdited` 守卫；`electron/tests/workspace-contract.js` + `docs/SMOKE.md` E71 |
-| Excel 说话人列只在首行出现，后续段语境卡片缺角色 | 逻辑错误 | `tests/test_preview_context.js`（空 speaker 继承）+ `docs/SMOKE.md` E79 |
+| 预览表格某行 speaker 为空却被上一行角色覆盖，造成误导 | 逻辑错误 | 每行独立解析，空 speaker 保持空；`tests/test_preview_context.js`（空 speaker 不继承）+ `docs/SMOKE.md` E79 |
 | 标点悬浮窗跟着鼠标走，转全/半角按钮点不到 | 逻辑错误 | `electron/tests/workspace-contract.js`（sameTarget/延迟隐藏） + `docs/SMOKE.md` E77 |
 | Engine 改成已编辑但 Serapi 仍显示 R2；metaOnly 缺行时状态不更新 | API 语义 | 事件 rowIds + 单行强制刷新 + 双源校验；`workspace-contract` + `docs/SMOKE.md` E71/E80 |
 | Ctrl+Enter 自动跳段后立即输入，被异步详情回填覆盖 | 集成崩溃 | 编辑代际/脏保护 + 自动跳段取消；`workspace-contract` + `docs/SMOKE.md` E81 |

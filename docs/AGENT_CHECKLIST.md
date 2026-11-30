@@ -9,7 +9,7 @@
 ## 0. Session 开场（输入纪律）
 
 - [ ] 只读固定简报：交接文档 + `docs/LIMITATIONS.md` + `docs/SMOKE.md` + `docs/BUGS.md`，按需展开，不全仓重读
-- [ ] `HANDOFF.md` 36KB 不整篇加载，按其索引按需取节
+- [ ] `HANDOFF.md` 当前为 2.0.3 主线，按索引取节；1.x/PyQt 历史在 `docs/archive/1.x-pyqt/`，不要从旧文档继续开发
 - [ ] 接收任务时只要三样：最小复现步骤、期望行为、实际行为（+相关日志片段，不要整份日志）
 
 ## 1. 提交纪律（小 diff 即省 token）

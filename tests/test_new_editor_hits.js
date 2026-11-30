@@ -179,6 +179,14 @@ ctx = load((c, document) => {
 });
 
 const api = ctx.__md.api;
+function clearHitsCache() {
+  if (!ctx.__md) return;
+  // The bridge keeps a closure reference to these objects; clear in place.
+  const raw = ctx.__md._hitsRaw;
+  if (raw) for (const key of Object.keys(raw)) delete raw[key];
+  const order = ctx.__md._hitsRawOrder;
+  if (Array.isArray(order)) order.length = 0;
+}
 const pushes = ctx.__pushes;
 const fetches = ctx.__fetches;
 const state = ctx.__state;
@@ -196,6 +204,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
   state.entries = [TM_ENTRY, TB_ENTRY];
   pushes.length = 0;
   fetches.length = 0;
+  clearHitsCache();
   api.tmHitsReq(1);
   await tick();
   assert.strictEqual(fetches.length, 1);
@@ -247,6 +256,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
     },
   })];
   pushes.length = 0;
+  clearHitsCache();
   api.tmHitsReq(1);
   await tick();
   pushed = lastPush();
@@ -268,6 +278,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
     },
   })];
   pushes.length = 0;
+  clearHitsCache();
   api.tmHitsReq(1);
   await tick();
   pushed = lastPush();
@@ -287,6 +298,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
   state.entries = [];
   state.failStatus = 500;
   pushes.length = 0;
+  clearHitsCache();
   api.tmHitsReq(1);
   await tick();
   pushed = lastPush();
@@ -297,6 +309,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
   state.failStatus = 0;
   state.nonArray = true;
   pushes.length = 0;
+  clearHitsCache();
   api.tmHitsReq(1);
   await tick();
   pushed = lastPush();
@@ -308,6 +321,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
   state.entries = [];
   pushes.length = 0;
   fetches.length = 0;
+  clearHitsCache();
   api.tmHitsReq(2);
   await tick();
   assert.ok(fetches[0].url.endsWith('/rows/1/hits'), fetches[0].url);

@@ -160,17 +160,14 @@
     </section>
 
     <aside class="panel rail" id="rail">
-      <div class="rail-head"><div><div class="eyebrow">当前段</div><h2>检查 <span class="count" id="qaCount">3</span></h2></div><span class="rail-id" id="railId">#3</span></div>
+      <div class="rail-head">
+        <div><div class="eyebrow">当前段</div><h2>检查 <span class="count" id="qaCount">3</span></h2></div>
+        <div class="rail-head-actions"><button class="rail-link" id="similarToggle" type="button" title="查找同句式组">相似句 <b id="similarCount">0</b></button><span class="rail-id" id="railId">#3</span></div>
+      </div>
 
       <section class="rail-section qa-section">
         <div class="section-head"><span>质量检查</span><span class="severity-summary" id="qaSeverity"><i class="dot error"></i>1 错误 <i class="dot warn"></i>2 警告</span></div>
         <div class="qa-list" id="qaList"></div>
-      </section>
-
-      <section class="rail-section similar-section" id="similarSection">
-        <div class="section-head"><span>相似句 <b id="similarCount">0</b></span><span class="section-note" id="similarScope">已加载段</span></div>
-        <div class="similar-list" id="similarList" aria-live="polite"></div>
-        <div class="similar-detail" id="similarDetail" aria-live="polite"></div>
       </section>
 
       <section class="rail-section hits-section">
@@ -185,6 +182,7 @@
         <div class="section-head"><span>段信息</span><span class="section-note">只读</span></div>
         <div class="info-grid"><div><span>角色</span><b id="infoSpeaker">—</b></div><div><span>上下文 ID</span><b id="infoContext">—</b></div><div><span>注释</span><b id="infoComments">—</b></div><div><span>锁定</span><b id="infoLocked">—</b></div></div>
         <div class="info-extras" id="infoExtras"></div>
+        <div class="info-preview-lines" id="infoPreviewLines" hidden></div>
       </section>
 
       <section class="rail-section dict-section" id="dictSection">
@@ -519,6 +517,12 @@
               <button data-outer="graphite">石墨</button>
             </div>
           </div>
+          <div class="setting-row" id="settingTextTone">
+            <div><div class="setting-title">文字对比度</div><div class="setting-note">背景偏淡时把灰色文字调深</div></div>
+            <div class="segmented" id="textTone">
+              <button data-texttone="standard">标准</button><button data-texttone="strong">加深</button><button data-texttone="high">高对比</button>
+            </div>
+          </div>
           <div class="setting-row" id="settingTagDisplay">
             <div><div class="setting-title">Tag 显示</div><div class="setting-note">短显 / 长显</div></div>
             <div class="segmented" id="tagDisplay">
@@ -659,11 +663,18 @@
   <div class="punct-tip-name" id="punctTipName"></div>
   <div class="punct-tip-actions"><button class="primary-btn" id="punctConvert" type="button">转换</button><button class="ghost-btn" id="punctIgnore" type="button">忽略</button></div>
 </div>
+<div class="similar-drawer" id="similarOverlay" hidden>
+  <div class="similar-drawer-head"><div><div class="eyebrow">SIMILAR</div><h2>相似句 <b id="similarScope">高精度句式 · 已加载段</b></h2></div><button class="text-btn" id="similarClose" type="button">关闭</button></div>
+  <div class="similar-toolbar"><button class="text-btn" id="similarScan" type="button">扫描全文</button><span class="similar-scan-status" id="similarScanStatus"></span></div>
+  <div class="similar-list" id="similarList" aria-live="polite"></div>
+  <div class="similar-detail" id="similarDetail" aria-live="polite"></div>
+</div>
 <div class="toast" id="toast" role="status"></div>
 <script src="autoreplace.js"></script>
 <script src="filter-query.js"></script>
 <script src="run-lines.js"></script>
 <script src="tag-profile.js"></script>
+<script src="similar-patterns.js"></script>
 <script src="similar.js"></script>
 <script src="app.js"></script>
 </body>

@@ -3,7 +3,7 @@
   if (window.__mdSegmentInfo) return;
 
   function create(deps) {
-    function fetchNew(rowNo) {
+function fetchNew(rowNo) {
       var base = deps.space('translation');
       var rowId = deps.rowId(rowNo);
       if (!base) {
@@ -23,14 +23,15 @@
       }).then(function (items) {
         if (!Array.isArray(items)) throw new Error('注释返回不是数组');
         if (String(window.__md._infoRow) !== String(rowNo)) return;  // 已切行：丢弃
-        var info = { ok: true, rowNo: Number(rowNo), contextId: '', originalId: '',
+        var firstItem = items[0];
+                var info = { ok: true, rowNo: Number(rowNo), contextId: '', originalId: '',
                      comments: deps.commentTexts(items), commentsLoading: false,
                      newEditor: true };
         window.__md._info = info;
         deps.push('segment-info', info);
       }).catch(function (e) {
         if (String(window.__md._infoRow) !== String(rowNo)) return;
-        var info = { ok: true, rowNo: Number(rowNo), contextId: '', originalId: '',
+                var info = { ok: true, rowNo: Number(rowNo), contextId: '', originalId: '',
                      comments: [], commentsLoading: false, newEditor: true,
                      err: String(e.message || e).slice(0, 160) };
         window.__md._info = info;

@@ -19,31 +19,57 @@
     return isFinite(n) && n > 0 ? n : 0;
   }
 
+  function textOf(el) {
+    return String((el && el.textContent) || '').replace(/\s+/g, ' ').trim();
+  }
+
   function parseExtras(table) {
     var extras = [];
-    var others = table.querySelectorAll('tr.other');
-    for (var i = 0; i < others.length; i++) {
-      var tr = others[i];
-      var leftEl = tr.querySelector('td.left');
-      var rightEl = tr.querySelector('td.right');
-      var label = String((leftEl && leftEl.textContent) || '').replace(/\s+/g, ' ').trim();
-      var value = String((rightEl && rightEl.textContent) || '').replace(/\s+/g, ' ').trim();
-      if (!label && !value) continue;
-      var kind = classify(label);
-      extras.push({ label: label, value: value, kind: kind,
-                    maxLen: kind === 'maxLen' ? firstNumber(value) : 0 });
-    }
+    var previewLines = [];
     var speaker = [];
     var maxLen = 0;
-    for (var j = 0; j < extras.length; j++) {
-      if (extras[j].kind === 'speaker' && extras[j].value) speaker.push(extras[j].value);
-      if (extras[j].kind === 'maxLen' && extras[j].maxLen > maxLen) maxLen = extras[j].maxLen;
+    // Every row is independent. Do not inherit a label or speaker from the
+    // previous row: an empty speaker cell may mean "no speaker", and guessing
+    // would be worse than showing “—”. Only explicit label/value rows are
+    // exposed as raw preview lines.
+    var trs = table.querySelectorAll('tr');
+    for (var i = 0; i < trs.length; i++) {
+      var tr = trs[i];
+      var leftEl = tr.querySelector('td.left');
+      var rightEl = tr.querySelector('td.right');
+      var label = textOf(leftEl);
+      var value = textOf(rightEl);
+      if (!label && !value) continue;
+      var kind = classify(label);
+      var entry = { label: label, value: value, kind: kind,
+                    maxLen: kind === 'maxLen' ? firstNumber(value) : 0 };
+      extras.push(entry);
+      if (label) previewLines.push(entry);
+      if (kind === 'speaker' && value) speaker.push(value);
+      if (kind === 'maxLen' && entry.maxLen > maxLen) maxLen = entry.maxLen;
     }
-    return { extras: extras, speaker: speaker.join(' / '), maxLen: maxLen };
+    // Fallback for a grid-like preview: a header cell names the speaker column,
+    // and later rows leave the header cell blank but carry values in that column.
+    if (!speaker.length) {
+      var rows = table.querySelectorAll('tr');
+      var speakerCol = -1;
+      for (var r = 0; r < rows.length; r++) {
+        var cells = rows[r].querySelectorAll('th,td');
+        if (speakerCol < 0) {
+          for (var c = 0; c < cells.length; c++) {
+            if (classify(textOf(cells[c])) === 'speaker') { speakerCol = c; break; }
+          }
+        } else if (speakerCol < cells.length && textOf(cells[speakerCol])) {
+          speaker.push(textOf(cells[speakerCol]));
+        }
+      }
+    }
+    return { extras: extras, previewLines: previewLines,
+             speaker: speaker.join(' / '), maxLen: maxLen };
   }
 
   function create(deps) {
-    function load() {
+function load() {
       var docKey = location.pathname;
       var old = window.__md._previewCtx;
       if (old && old.doc === docKey && old.status === 'done') {
@@ -64,76 +90,81 @@
       var headers = deps.headers ? deps.headers() : {};
       headers['Content-Type'] = 'application/json';
       var metaUrl = transBase + '/preview/meta';
-      var htmlUrl = transBase + '/preview/html/doc0.htmlp';
-      Promise.all([
-        deps.fetch(metaUrl, { headers: headers }).then(function (r) {
-          if (!r.ok) throw new Error('preview/meta HTTP ' + r.status);
-          return r.json();
-        }),
-        deps.fetch(htmlUrl, { headers: headers }).then(function (r) {
-          if (!r.ok) throw new Error('preview/html HTTP ' + r.status);
-          return r.text();
-        }),
-      ]).then(function (out) {
-        var meta = out[0];
-        var html = out[1];
+      deps.fetch(metaUrl, { headers: headers }).then(function (r) {
+        if (!r.ok) throw new Error('preview/meta HTTP ' + r.status);
+        return r.json();
+      }).then(function (meta) {
         var metaRow = Array.isArray(meta) ? meta[0] : (meta || {});
         var files = (metaRow && metaRow.files) || [];
-        var f0 = files[0] || {};
-        var map = f0.rowIdsByStructuralIds || {};
-        var doc = new DOMParser().parseFromString(html, 'text/html');
-        var tables = doc.querySelectorAll('table');
+        if (!files.length) throw new Error('预览文件列表为空');
+        return Promise.all(files.map(function (file) {
+          var name = String((file && file.name) || '');
+          if (!name) return Promise.resolve({ file: file, html: '' });
+          return deps.fetch(transBase + '/preview/html/' + encodeURIComponent(name), { headers: headers })
+            .then(function (resp) {
+              if (!resp.ok) throw new Error('preview/html HTTP ' + resp.status);
+              return resp.text();
+            }).then(function (html) {
+              return { file: file, html: html };
+            }).catch(function () {
+              return { file: file, html: '' };
+            });
+        }));
+      }).then(function (docs) {
         var rows = [];
         var seen = {};
-        for (var i = 0; i < tables.length; i++) {
-          var t = tables[i];
-          var span = t.querySelector('span[data-labIdx]');
-          var labIdx = span ? parseInt(span.getAttribute('data-labIdx'), 10) : i;
-          if (!isFinite(labIdx)) labIdx = i;
-          var rowIds = map[String(labIdx)];
-          if (!Array.isArray(rowIds) || !rowIds.length) {
-            if (!map[String(labIdx)]) {
-              // 映射缺失时按预览顺序兜底（只影响显示，不影响写回）。
-              rowIds = [labIdx];
+        var htmlTables = 0;
+        var mapCount = 0;
+        var firstFile = null;
+        for (var fi = 0; fi < docs.length; fi += 1) {
+          var pack = docs[fi] || {};
+          var file = pack.file || {};
+          var map = file.rowIdsByStructuralIds || {};
+          mapCount += Object.keys(map).length;
+          if (!firstFile) firstFile = file;
+          if (!pack.html) continue;
+          var doc = new DOMParser().parseFromString(pack.html, 'text/html');
+          var tables = doc.querySelectorAll('table');
+          htmlTables += tables.length;
+          for (var i = 0; i < tables.length; i++) {
+            var t = tables[i];
+            var span = t.querySelector('span[data-labIdx]');
+            var labIdx = span ? parseInt(span.getAttribute('data-labIdx'), 10) : i;
+            if (!isFinite(labIdx)) labIdx = i;
+            var rowIds = map[String(labIdx)];
+            if (!Array.isArray(rowIds) || !rowIds.length) {
+              if (!map[String(labIdx)]) {
+                // 映射缺失时按预览顺序兜底（只影响显示，不影响写回）。
+                rowIds = [labIdx];
+              }
             }
-          }
-          var parsed = parseExtras(t);
-          for (var k = 0; k < rowIds.length; k++) {
-            var rowNo = Number(rowIds[k]) + 1;
-            if (!isFinite(rowNo) || rowNo <= 0 || seen[rowNo]) continue;
-            seen[rowNo] = true;
-            rows.push({
-              rowNo: rowNo,
-              labIdx: labIdx,
-              sourcecell: span ? String(span.getAttribute('sourcecell') || '') : '',
-              extras: parsed.extras,
-              speaker: parsed.speaker,
-              maxLen: parsed.maxLen,
-            });
+            var parsed = parseExtras(t);
+            for (var k = 0; k < rowIds.length; k++) {
+              var rowNo = Number(rowIds[k]) + 1;
+              if (!isFinite(rowNo) || rowNo <= 0 || seen[rowNo]) continue;
+              seen[rowNo] = true;
+              rows.push({
+                rowNo: rowNo,
+                labIdx: labIdx,
+                sourcecell: span ? String(span.getAttribute('sourcecell') || '') : '',
+                extras: parsed.extras,
+                previewTextLines: parsed.previewLines,
+                speaker: parsed.speaker,
+                maxLen: parsed.maxLen,
+              });
+            }
           }
         }
         rows.sort(function (a, b) { return a.rowNo - b.rowNo; });
-        // Excel imports often put the speaker only on the first row of a block;
-        // later rows leave that cell blank. Carrying the last parsed speaker
-        // forward is what memoQ's own preview implies visually. Never invent a
-        // speaker when the document has no speaker column at all.
-        var lastSpeaker = '';
-        var lastSpeakerRow = 0;
-        for (var r = 0; r < rows.length; r++) {
-          if (rows[r].speaker) {
-            lastSpeaker = rows[r].speaker;
-            lastSpeakerRow = rows[r].rowNo;
-          } else if (lastSpeaker) {
-            rows[r].speaker = lastSpeaker;
-            rows[r].speakerInherited = true;
-            rows[r].speakerFrom = lastSpeakerRow;
-          }
-        }
+        // Do not carry a speaker across rows. A blank speaker cell is a real
+        // “no speaker” value in many client files; forwarding the previous name
+        // would silently misattribute dialogue.
         window.__md._previewCtx = { doc: docKey, status: 'done', rows: rows };
-        deps.push('preview-context', { ok: true, rows: rows });
+        var firstRow = rows[0];
+                deps.push('preview-context', { ok: true, rows: rows });
       }).catch(function (e) {
         window.__md._previewCtx = { doc: docKey, status: 'error', rows: [] };
-        deps.push('preview-context', {
+                deps.push('preview-context', {
           ok: false, rows: [], err: String(e && e.message ? e.message : e).slice(0, 180),
         });
       });

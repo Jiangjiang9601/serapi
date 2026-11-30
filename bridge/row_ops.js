@@ -23,9 +23,9 @@
         } catch (eCached) {}
       }
       if (rowId === null) {
-        return { ok: false, err: '目标行未渲染，缺少 rowId，已拒绝按行号写入' };
+                return { ok: false, err: '目标行未渲染，缺少 rowId，已拒绝按行号写入' };
       }
-      var headers = deps.headers();
+            var headers = deps.headers();
       headers['Content-Type'] = 'application/json';
       var batch = !!(deps.batchRowActions && action === 'confirm');
       var url = batch ? (base + '/rows/' + action)
@@ -61,7 +61,7 @@
               ok: true, action: action, rowNo: target, rowId: rowId,
               status: st, mappedStatus: mappedStatus,
             });
-          }
+                      }
           // 以服务端重新读取的状态为准，而不是只信动作响应；这样左栏变红
           // 就代表服务器行状态确实已是 rejected。
           var headers2 = deps.headers();
@@ -108,7 +108,7 @@
                 ok: false, action: action, rowNo: target, rowId: rowId,
                 status: st, err: '确认未生效（服务器状态: ' + (st || '未知') + '）',
               });
-              return;
+                            return;
             }
             if (!confirmedSeen) {
               // 连续两次读到确认态：防止第一次读到旧缓存/中间态，关闭后重新打开又回到 edited。
@@ -126,7 +126,7 @@
               ok: true, action: action, rowNo: target, rowId: rowId,
               status: st, mappedStatus: mapped,
             });
-          }).catch(function (e) {
+                      }).catch(function (e) {
             if (tries < 12) { setTimeout(poll, 400); return; }
             deps.push('row-action-result', {
               ok: false, action: action, rowNo: target, rowId: rowId,
@@ -140,7 +140,7 @@
           ok: false, action: action, rowNo: target, rowId: rowId,
           err: String(e.message || e).slice(0, 200),
         });
-      });
+              });
       return { ok: true, pending: true, rowNo: target, rowId: rowId };
     }
 

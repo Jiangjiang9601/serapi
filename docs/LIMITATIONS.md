@@ -1,94 +1,86 @@
-# 已知限制与能力边界
+# 已知限制与能力边界（2.0.3 主线）
+
+> 本文只描述当前 Electron 主线。1.x/PyQt 历史边界已归档到 [archive/1.x-pyqt/LIMITATIONS_1.x.md](archive/1.x-pyqt/LIMITATIONS_1.x.md)。
+> 发布前仍以 `docs/SMOKE.md`、`docs/SMOKE_RESULTS.md` 和 Release notes 为最终验收依据。
 
 ## 平台
 
-- PyQt 版只在 Windows 10/11 + README 中列出的依赖组合上验证；其他环境需自行实测。
-- Windows 上默认关闭 QtWebEngine Chromium sandbox（部分账户下 sandbox 起不来会白屏）。需要恢复时设置 `SERAPI_ENABLE_WEBENGINE_SANDBOX=1`。
-- Electron 迁移分支已可在 macOS arm64（Apple silicon）上完成源码启动和 dmg/zip 打包：`npm start`、离线契约测试、合成 Engine fixture、打包版 sidecar ping/version 均已通过；见 [SMOKE_RESULTS.md](SMOKE_RESULTS.md)。合并 PR #1 时改动了 macOS 的 sessionData 与单实例分支，**需按 [SMOKE.md](SMOKE.md) M3 复测一次**。
-- macOS 产物目前仅 arm64、未签名，首次打开需要右键 → 打开；universal 二进制、Developer ID 签名与公证尚未做。
-- 未签名的具体形态（2026-11-29 由贡献者用 `codesign` 实测确认）：二进制带链接器 ad-hoc 签名（`flags=0x20002(adhoc,linker-signed)`），但 bundle 没有封装签名，因此 `spctl --assess` 报 `code has no resources but signature indicates they must be present`——带 quarantine 打开时用户看到的是「签名损坏」型提示，而不是标准的「无法验证开发者」。对 bundle 做一次 ad-hoc 封装签（由内向外，建议 `@electron/osx-sign --identity -`；不要用 `codesign --deep`，Apple 不推荐用 `--deep` 做签名）只会把提示变回正常那条，**不会**让 Gatekeeper 放行；electron-builder 25 也没有 ad-hoc 选项（`identity: null` 是跳过签名，其它值会被当成证书名去查找）。此项列跟进分支，判定口径见 [SMOKE.md](SMOKE.md) M4。
-- macOS 的 Chromium profile 在 `~/Library/Application Support/Serapi`，session/cookie 在 `…/Serapi/session`（不写进 `.app` 内部，避免破坏签名）；兼容配置在 `~/.serapi/app.json`；旧版 `~/.memodesk/` 的配置、草稿和个人资产首次启动自动迁移，登录态仍由 Chromium profile 管理。
-- 菜单栏图标目前用彩色图标，未按 Electron 文档改用 Template Image（`…Template@2x.png`），深色菜单栏下的可辨识度待真机确认。
-- 真实 memoQ 登录、cookie 持久化、项目/文档读取及写回在 macOS 上仍**待真机验证**；合成 fixture 通过不代表真实页面形状已验证。
+- **Windows 10/11 x64** 是当前主要验收平台；安装版提供 portable 与 NSIS 两种产物。
+- **macOS**：已产出 arm64/x64 dmg/zip，但未开发者签名、未公证；带 quarantine 首次打开需要用户手动放行。真实 memoQ 登录、写回、菜单栏/托盘交互仍需真机复验。
+- **Linux** 未作为发布平台验证。
+- 旧 PyQt/Qt 源码仍保留在仓库作为 legacy 回退与历史基线，不属于当前 Electron 发布链；退役计划见 `docs/PYQT6_RETIREMENT.md`。
+- 本机源码运行如果遇到 Chromium profile 权限问题，可用 `SERAPI_DISABLE_SINGLE_INSTANCE=1` 等诊断开关；这是环境问题，不代表发布包行为。
 
-## 桥接与 memoQ 页面
+## Engine / memoQ 页面
 
-- 桥接依赖 memoQ WebTrans 页面结构；memoQ 升级后可能需要更新 `app/page_rules.json` 与契约 fixture。
-- 新版 React 页面被 `hide()` 后不会继续渲染网格/编辑器，因此引擎页采用“停放到窗口可视区之外”，不是真正隐藏。
-- 新版页面不响应 JS 合成的 Ctrl/Shift+Enter，确认/拒绝走 memoQ 行接口，不依赖合成快捷键。
-- 新版 memoQ 不提供 contextId API；段信息中的上下文/注释/字数限制来自 **预览 HTML**，解析不到时只显示“新版不提供/—”，不会伪造 ID。
-- 跟踪修改目前只做识别与写保护：开启跟踪修改、只读、锁定或缺少 rowId 时阻止整段写回，不支持在 Serapi 内接受/拒绝修订。
-- 结构操作 API（lock/clear/split/join）已具备，但 UI 入口尚未开放；等真机冒烟明确后再接。
+- 桥接依赖 memoQ WebTrans 页面结构；memoQ 升级后可能需要更新 `bridge/page_rules.json` 与 fixture。
+- 新版 React 页面被真正 `hide()` 后不会继续渲染网格/编辑器，因此 Engine 采用“停放到窗口外但不隐藏”的方式。
+- 新版编辑器不响应 JS 合成的 Ctrl/Shift+Enter；确认/拒绝走 memoQ 行接口，按 Serapi 当前 rowId 执行，不依赖 Engine 内部活动行。
+- 新版 memoQ 不提供 contextId API；段信息里的上下文/注释/字数限制来自可用的页面/预览接口，解析不到时显示“新版不提供/—”，不伪造 ID。
+- 跟踪修改只做识别与写保护；开启跟踪修改、只读、锁定或缺少 rowId 时阻止整段写回，不在 Serapi 内接受/拒绝修订。
+- 结构操作 API（lock/clear/split/join）已有能力，但 UI 入口尚未开放，未完成真机冒烟前不推 stable。
+- 行数据 API 用 rowId 精确读写；长文档虚拟网格中未渲染行不能假设有 ProseMirror view，写回/确认必须按缓存 rowId 兜底。
 
-## 新版能力边界
+## 编辑器与状态
 
-### 实时 QA（1.2.0）
+- 段列表按行数据 API 分页；长文档行号连续，但过滤、相似句、角色既往译法等只覆盖已加载/滚动过的窗口。
+- 编辑器的写回/确认/状态同步以 Engine 行快照和服务器回读为准；不能为了“看起来快”跳过状态校验。
+- Ctrl+Enter 后立即输入时，异步详情/快照只能合并元数据，不能覆盖正在编辑的正文或抢光标。
+- 空服务端基线、无实际编辑时不应发送无意义 PUT；确认前必须确保写回和确认使用同一 rowId。
+- 编辑器行结构、Tag 胶囊、换行 Tag 与原文对齐行必须保持一致；仅为对齐原文的空目标行不能生成尾部换行 Tag。
+- 原文/译文双选区用 CSS Highlight 保留视觉，原生 contenteditable 仍只有一个活动选区；这是浏览器限制，不是两条真实 selection。
+- 相似句检索范围是当前已加载段，不是启动时全文扫描；子句模板按标点/片段启发式对齐，必要时人工核对。
+- 行状态过滤只作用于已加载缓存窗；过滤状态下跳行能力受限。
 
-- v1 规则：数字一致性、Tag 差额、全半角数字混用、TB 术语未采用、行长/行数；规则可在右栏「实时 QA → 规则」逐条开关。
-- Tag 差额按 `tag 名 + 类型 + 属性值 + kind` 比较，不比较 memoQ 按段分配的数字编号；换行 token 也参与计数。
-- 只对当前段缓存 tokens 做检查；行内标记按“行”高亮，不自动改文，不进入写路径。
-- 全半角 v1 只检查同一行内数字混用；标点检查默认关闭。
-- 术语只检查带目标术语的 TB 命中；没有目标术语的 TB 条目无法判断，不报。
+## 功能边界
 
-### 游戏语境（1.2.0）
+### TM / TB
 
-- 前后各 2 段来自已缓存段列表；未加载的行不显示。
-- speaker 优先来自预览 HTML 的 `話者・送信者`/`speaker`/`character`/`role` 等 `tr.other` 标签，其次解析源文 `[角色]`、`speaker:`、`角色：`；都取不到显示“—”。
-- “角色既往译法”只聚合本会话已缓存行，不请求项目 TM；Patch 对照未实现（memoQ 读侧没有稳定的历史版本 API）。
-- 全程只读，不触发写回。
+- TM 命中可查看、插入；插入前按当前原文 Tag 映射，原文没有对应 Tag 时不静默丢 Tag。
+- TB 详情可查看/编辑；只读术语库拒绝写入。
+- **TB 条目删除**：memoQ WebTrans 新版没有可用的 DELETE API（实测 HTTP 405），Serapi UI 隐藏删除入口，请到 memoQ 自己的术语库 UI 删除。
+- TB 术语编辑只改主术语/定义/示例，其余字段原样回传；不保证所有自定义字段都能在 Serapi 内编辑。
 
-### 预览附加信息（1.2.0）
+### 术语快捷添加
 
-- 依赖预览 HTML 的 `tr.other`；能解析的列包括注释/上下文/条件/字数限制，未知列保留为“其他”。
-- 映射依据 `data-labIdx` + `preview/meta.rowIdsByStructuralIds`；映射异常时按预览顺序兜底，不保证分包/拆分文档完全准确。
-- 字数限制按“整段译文上限”应用；与手工“每行/行数/逐行对比”限制相互独立。
-- 预览解析失败不影响主编辑流程，只是没有预览信息。
+- Ctrl+Q 快速添加术语已支持新版编辑器；单术语库可直接加入，多术语库有选择/记忆。
+- **Ctrl+E 完整术语添加浮层当前仍只支持旧版编辑器**，新版编辑器是已知功能缺口，列在 backlog。
+- 添加术语不应改写当前译文；失败必须保留编辑内容并明确报错。
 
-### 个人资产（1.2.0）
+### 词典 / 个人资产
 
-- 查询优先级：个人库 > 配置的 ja-zh > ja-ja > zh-ja > 日英兜底；**不包含 TB**。
-- 词典格式支持 StarDict `.ifo/.idx/.dict` 和 `.dict.dz`（不支持压缩 idx、不支持 MDict）；安装器可选组件装到程序目录 `dictionaries/`，便携版需手动指定路径。
+- 内置 StarDict 词典随安装版分发；便携版词典位置按用户配置解析，旧配置路径有迁移/回退。
+- 个人资产查询优先个人库；查询不包含 TB；捕获只写本地文件，不外发。
 - Jitendex（`.mdx/.mdd`）未内置；需要 MDict 支持时另行实现。
-- 内置 Wiktionary 词典为 CC BY-SA 4.0，声明见 `dictionaries/THIRD_PARTY_NOTICES.md`。
-- 个人库以 JSON 为编辑源，入库/修改后编译为 StarDict 三件套；例句只保存用户主动填写的短句。
-- 日语活用还原覆盖常见形（た/て/ます/ない/れる/られる/せる/させる/ば/よう 等），不保证 Yomitan 全规则。
-- 繁简转换内置常用字表，只用于释义展示；查询词不做 OpenCC 转换。
-- 零外发、零 LLM；捕获只写本地文件。
+- 日语活用还原覆盖常见形，不保证与 Yomitan 全规则一致；繁简转换只用于释义展示。
 
-## 新版编辑器能力
+### 实时 QA / 游戏语境 / 预览
 
-- 当前段读写：有改动时先 PUT 落库再确认；状态与左栏译文同步。
-- 段列表：按行数据 API 分页，长文档行号连续；长跳先滚编辑器、列表窗口并行补；打开文档跟随 memoQ 上次编辑行；表头可按行状态过滤。
-- TM/TB：命中查看、TB 详情（定义/示例/字段）；TM 插入会剔除 `[tag]`/`[mark]` 占位，不把 Tag 当字面文本写进译文，原文没有的 Tag 不插入。
-- 术语：TB 术语编辑（复用 QTermService，只改主术语/定义/示例；只读库拒绝写入）；Ctrl+Q 快捷添加（单库直加，多库选择/记住）；术语“添加”浮层（Ctrl+E）仍只支持旧版。
-- **TB 条目删除：memoQ WebTrans 新版没有可用的 DELETE API（实测 HTTP 405），Serapi 无法删除术语库条目；UI 不显示“删除术语”，请到 memoQ 自己的术语库界面删除。**
-- 检索：Ctrl+K 语词检索（concordance）；Ctrl+H 打开 memoQ 原生查找替换。
-- 过滤：叠加条件（原文/译文/Tag/角色/全文，包含/不包含/正则按条件 AND），Ctrl+Shift+F 开关过滤栏；只作用于已加载段。
-- 段信息：注释只读；上下文/原始 ID 新版接口不提供。
-- 编辑器：字号 12–28 可调；行距 1.7；行视觉可选 A 浅色斑马 / B 当前行聚焦（B 不压暗相邻行）。
-- Tag 胶囊：编号取 `attrs.output`；长显值优先；已配置 tag 规则时按规则预览（换行/颜色/粗斜下划线/占位/隐藏），未配置规则的 tag 回退到 `#n 值`。
-- 写保护：跟踪修改、只读、锁定、缺 rowId 时阻止整段写入；确认/拒绝前检查忙碌、行变、文档变。
+- QA 只检查当前段缓存 tokens；行内标记按视觉行/问题定位显示，不自动改文，不进入写路径。
+- Tag 差额按 tag 名称/类型/属性/kind 比较，不比较 memoQ 按段分配的数字编号；换行 token 参与计数。
+- 游戏语境的前后段、角色既往译法只来自已缓存段；没有稳定历史版本 API 时不做全文历史。
+- 预览附加信息依赖预览 HTML；解析失败不影响主编辑流程，只是不显示对应信息。
 
-## 旧版编辑器
+### 过滤 / 语词检索
 
-- 术语编辑/添加、过滤、语词检索等旧版能力按现有实现工作；新版功能不保证在旧版全部可用。
+- 过滤只作用于已加载段；复杂组合按条件 AND，具体模式以当前 UI 为准。
+- 语词检索走 memoQ 语词检索接口；纯符号查询、搜索资源范围受 memoQ 自身 API 限制。
+- 语词检索的触发词高亮和 Tag 展示不能替代人工核对上下文。
 
-## 发布
+## 发布 / 更新
 
-- 未完成真机冒烟只能发 Prerelease，不能标 latest；详见 [SMOKE.md](SMOKE.md) 与 [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md)。
+- 未完成真机冒烟不能把版本标成 latest；具体门禁见 `docs/RELEASE_CHECKLIST.md`。
+- 更新检查依赖 GitHub Release；发布正文必须包含版本、已知限制和实际产物 checksum。
+- 未签名 macOS 产物不能承诺 Gatekeeper 无提示打开；签名/公证是独立发布任务。
 
+## 数据与隐私
 
-## 数据目录与安装
+- 用户数据目录是 `~/.serapi/`；旧 `~/.memodesk/` 首次启动迁移配置、草稿和个人资产。
+- Chromium profile/session 独立于用户数据；升级前会清理本地 profile 的打包副本，避免登录态/Cookie 进入发布包。
+- 发布包不得包含开发机 memoQ URL、Cookie、项目名/正文、个人词典或账号信息。
+- 真实 URL、项目/文档/术语库 GUID、原文/译文、抓包样例、截图中的真实内容一律脱敏；测试只用合成 fixture，且标 `synthetic: true`。
 
-- 用户数据目录统一为 `~/.serapi/`：`app.json`、`drafts.json`、`assets/`、`tag_rules.json` 等。
-- 旧版 `~/.memodesk/` 首次启动自动迁移；只复制配置/草稿/个人资产，不复制 QtWebEngine 缓存、崩溃日志和 Chromium cookie 快照。
-- Chromium profile/session 独立于数据目录；升级不会清空登录态，登录态由运行时 Chromium store 管理。
-- 便携版不带内置词典；安装版提供可选“日语词典（约 42 MB）”组件，装到 `resources/sidecar/dictionaries`。
-- 更新安装时若目标目录已存在词典文件，安装器自动跳过词典选择页且不覆盖本地词典；用户手动放置的词典同样优先保留。
+## 当前未闭环
 
-
-## 发布包隐私
-
-- 构建脚本会先清理 `node_modules/electron/dist` 中由本机运行产生的 `SerapiSession`/profile 目录，并在打包后校验 `dist/win-unpacked`。
-- 发布包不包含开发机 memoQ URL、Cookie、登录态、项目名/正文或个人词典；用户首次打开使用自己的登录态。
-- 便携版与安装版共用同一清理/校验流程；安装器里的可选词典不包含任何用户数据。
+- 状态抖动/段信息临时 trace 工具已移除，避免敏感数据落盘；只能依据离线状态机测试与 `SMOKE_RESULTS` 判断。
+- 新版 Ctrl+E、长文档性能、macOS 签名/真机、PR #6 i18n 落地方案仍在推进。

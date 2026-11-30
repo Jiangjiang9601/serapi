@@ -300,5 +300,100 @@
     return true;
   }
 
-  window.__mdRowsApi = { start: start, jump: jump, prev: prev, refresh: refresh, statuses: statuses, meta: rowMeta };
+  // Explicit full-document scan for pattern search. It fetches pages into a
+  // private array and never replaces the visible workspace window.
+  function scan(deps, count) {
+    return new Promise(function (resolve) {
+      var base = deps.docBase();
+      if (!base) { resolve({ ok: false, err: '文档 API 路径未找到' }); return; }
+      var total = Number(deps.rowTotal && deps.rowTotal()) || 0;
+      if (!total) {
+        try { total = Number(deps.state().total) || 0; } catch (e) { total = 0; }
+      }
+      var chunk = Math.max(50, Math.min(500, Number(count) || 250));
+      var startAt = 0;
+      var out = [];
+      function next() {
+        if (total && startAt >= total) { resolve({ ok: true, rows: out, total: total }); return; }
+        var end = total ? Math.min(total, startAt + chunk) : startAt + chunk;
+        var ids = [];
+        for (var i = startAt; i < end; i += 1) ids.push(i);
+        if (!ids.length) { resolve({ ok: true, rows: out, total: total || out.length }); return; }
+        var headers = deps.headers();
+        headers['Content-Type'] = 'application/json';
+        deps.fetch(base + '/rows', {
+          method: 'POST', credentials: 'same-origin', headers: headers,
+          body: JSON.stringify({ rowIds: ids, scope: 'entireRow' }),
+        }).then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        }).then(function (rows) {
+          if (!Array.isArray(rows) || !rows.length) {
+            resolve({ ok: true, rows: out, total: total || out.length });
+            return;
+          }
+          for (var j = 0; j < rows.length; j += 1) {
+            var entry = entryOf(deps, rows[j]);
+            if (entry) out.push(entry);
+          }
+          startAt = end;
+          if (!total && rows.length < ids.length) {
+            resolve({ ok: true, rows: out, total: out.length });
+            return;
+          }
+          next();
+        }).catch(function (e) {
+          resolve({ ok: false, err: String(e && e.message || e).slice(0, 160), rows: out });
+        });
+      }
+      next();
+    });
+  }
+
+  // Fetch one explicit row range without replacing the bridge's visible row
+  // window. Used to slide the workspace data window under the virtual list.
+  function windowRows(deps, startNo, count) {
+    return new Promise(function (resolve) {
+      var base = deps.docBase();
+      if (!base) { resolve({ ok: false, err: '文档 API 路径未找到' }); return; }
+      var total = Math.max(Number(deps.rowTotal && deps.rowTotal()) || 0,
+                          Number((deps.state() || {}).total) || 0);
+      var startAt = Math.max(0, Number(startNo) || 0);
+      var chunk = Math.max(20, Math.min(500, Number(count) || 240));
+      var end = total ? Math.min(total, startAt + chunk) : startAt + chunk;
+      var ids = [];
+      for (var i = startAt; i < end; i += 1) ids.push(i);
+      if (!ids.length) { resolve({ ok: true, rows: [], total: total, start: startAt }); return; }
+      var headers = deps.headers();
+      headers['Content-Type'] = 'application/json';
+      deps.fetch(base + '/rows', {
+        method: 'POST', credentials: 'same-origin', headers: headers,
+        body: JSON.stringify({ rowIds: ids, scope: 'entireRow' }),
+      }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).then(function (rows) {
+        var out = [];
+        var st = deps.state();
+        if (st) { st.rows = {}; st.mode = 'window'; st.windowStart = startAt; st.windowEnd = end - 1; st.next = end; }
+        if (Array.isArray(rows)) {
+          for (var j = 0; j < rows.length; j += 1) {
+            var entry = entryOf(deps, rows[j]);
+            if (entry) { out.push(entry); if (st) st.rows[entry.rowNo] = entry; }
+          }
+        }
+        if (st) {
+          st.total = total || (startAt + out.length);
+          st.done = !!(total && end >= total);
+          st.fetching = false;
+          st.status = 'done';
+        }
+        resolve({ ok: true, rows: out, total: total || (startAt + out.length), start: startAt });
+      }).catch(function (e) {
+        resolve({ ok: false, err: String(e && e.message || e).slice(0, 160), rows: [], start: startAt });
+      });
+    });
+  }
+
+  window.__mdRowsApi = { start: start, jump: jump, prev: prev, refresh: refresh, statuses: statuses, meta: rowMeta, scan: scan, windowRows: windowRows };
 })();

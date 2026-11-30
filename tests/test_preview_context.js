@@ -28,7 +28,7 @@ function el(tag, options) {
       if (sel === 'td.right') return this.right;
       return null;
     },
-    querySelectorAll(sel) { return sel === 'tr.other' ? this.others : []; },
+    querySelectorAll(sel) { return (sel === 'tr.other' || sel === 'tr') ? this.others : []; },
   };
 }
 
@@ -57,12 +57,27 @@ const tables = [
   }),
 ];
 
+// 长文档会拆成多个 preview htmlp；每个文件都有自己的 structuralId -> rowId 映射。
+const secondFileTables = [
+  el('table', {
+    span: el('span', { attrs: { 'data-labIdx': '0', sourcecell: '[B]1' } }),
+    others: [row('話者・送信者 - Sheet1!D (注释)', 'Carol')],
+  }),
+  el('table', {
+    span: el('span', { attrs: { 'data-labIdx': '1', sourcecell: '[B]2' } }),
+    // A genuinely blank speaker label must stay blank; it must not inherit Carol.
+    others: [row('', '')],
+  }),
+];
+
 const context = {
   window: null, console, JSON, Promise, Array, Object, String, Number,
   isFinite, URL, setTimeout, encodeURIComponent, decodeURIComponent,
   location: { pathname: '/memoqweb/editor/projects/p/docs/d' },
   DOMParser: function () {
-    return { parseFromString() { return { querySelectorAll: () => tables }; } };
+    return { parseFromString(html) {
+      return { querySelectorAll: () => (String(html).includes('SECOND_FILE') ? secondFileTables : tables) };
+    } };
   },
 };
 context.window = context;
@@ -77,12 +92,14 @@ const pushes = [];
 const fetchMock = async (url) => {
   if (url.includes('/preview/meta')) {
     return { ok: true, json: async () => [{
-      files: [{ name: 'doc0.htmlp',
-                rowIdsByStructuralIds: { '0': [0], '1': [1], '2': [2] } }],
+      files: [
+        { name: 'doc0.htmlp', rowIdsByStructuralIds: { '0': [0], '1': [1], '2': [2] } },
+        { name: 'doc1.htmlp', rowIdsByStructuralIds: { '0': [20], '1': [21] } },
+      ],
     }] };
   }
   if (url.includes('/preview/html/')) {
-    return { ok: true, text: async () => '<html></html>' };
+    return { ok: true, text: async () => (url.includes('doc1') ? '<html>SECOND_FILE</html>' : '<html></html>') };
   }
   throw new Error('unexpected ' + url);
 };
@@ -102,17 +119,24 @@ const api = context.window.__mdPreviewContext.create({
   assert.ok(evt, pushes);
   assert.strictEqual(evt.data.ok, true);
   const rows = evt.data.rows;
-  assert.strictEqual(rows.length, 3);
+  assert.strictEqual(rows.length, 5, 'both preview files are parsed');
   assert.strictEqual(rows[0].rowNo, 1);
   assert.strictEqual(rows[0].speaker, 'Alice');
   assert.strictEqual(rows[0].maxLen, 8);
   assert.ok(rows[0].extras.some((e) => e.kind === 'speaker' && e.value === 'Alice'));
   assert.strictEqual(rows[1].speaker, 'Bob');
   assert.strictEqual(rows[1].maxLen, 3);
-  assert.strictEqual(rows[2].speaker, 'Bob', 'blank Excel speaker cell inherits the last speaker');
-  assert.strictEqual(rows[2].speakerInherited, true);
-  assert.strictEqual(rows[2].speakerFrom, 2, 'inheritance points at the last row that named the speaker');
+  assert.strictEqual(rows[2].speaker, '', 'blank speaker cell means no speaker, not inherited');
+  assert.ok(!rows[2].speakerInherited, 'no speaker inheritance');
   assert.strictEqual(rows[2].maxLen, 4);
+  assert.strictEqual(rows[3].rowNo, 21, 'second preview file uses its own rowId map');
+  assert.strictEqual(rows[3].speaker, 'Carol');
+  assert.strictEqual(rows[4].rowNo, 22);
+  assert.strictEqual(rows[4].speaker, '', 'blank label/value row does not inherit Carol');
+  assert.ok(Array.isArray(rows[0].previewTextLines) && rows[0].previewTextLines.length > 0,
+    'raw preview label/value lines are preserved');
+  assert.ok(rows[0].previewTextLines.some((line) => line.label && line.value),
+    'raw preview line has an explicit label and value');
 
   // 换行 tag 写回必须复用原文 tag 的 name/attributes（数字编号不强制）。
   const view = context.window.__mdSegmentView.create({});
