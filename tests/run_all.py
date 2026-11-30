@@ -4,7 +4,7 @@
 用法：
     python tests/run_all.py --fast
     python tests/run_all.py --full
-    python tests/run_all.py --only test_seg_nav.py --only test_filter.js
+    python tests/run_all.py --only test_i18n.py --only test_workspace_lines.py
     python tests/run_all.py --list
 
 真实 memoQ 页面探针不属于测试；这里全部离线，不访问服务器。
@@ -22,25 +22,18 @@ TESTS = ROOT / "tests"
 
 # 日常改动的快速子集：只覆盖最容易回归的路径，不包含完整 UI/MainWindow 回归。
 FAST_PY = {
-    "test_autoreplace.py",
-    "test_appconfig_theme.py",
-    "test_detail_coordinator.py",
-    "test_editor_backend.py",
-    "test_editor_session.py",
-    "test_hit_coordinator.py",
+    "test_architecture_limits.py",
+    "test_assets.py",
     "test_i18n.py",
-    "test_incremental_sync.py",
-    "test_overlay_coordinator.py",
-    # 静态守卫：秒级纯扫描，必须在每次提交前都跑（失败要发生在便宜的位置）。
+    "test_packaging.py",
     "test_platform_guards.py",
     "test_process_guards.py",
-    "test_tag_display.py",
-    "test_save_coordinator.py",
-    "test_save_flow.py",
-    "test_seg_nav.py",
-    "test_segment_sync.py",
-    "test_filter_ui.py",
-    "test_capabilities_ui.py",
+    "test_release_ready.py",
+    "test_release_workflow.py",
+    "test_sidecar_hit_tokens.py",
+    "test_userdata_migration.py",
+    "test_workspace_lines.py",
+    "test_write_policy.py",
 }
 
 

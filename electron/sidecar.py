@@ -460,7 +460,7 @@ def _workspace_normalize_segment(params):
 
 
 def _qa_config(_params):
-    path = ROOT / "app" / "qa_rules.json"
+    path = ROOT / "serapi_shared" / "qa_rules.json"
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except Exception:

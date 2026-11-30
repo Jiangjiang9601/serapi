@@ -40,7 +40,7 @@ GUARDED_FILES = (
     "electron/workspace/app.js",
     "electron/preload.js",
 )
-GUARDED_DIRS = ("app/",)
+GUARDED_DIRS = ("serapi_shared/",)
 
 
 def is_guarded(path):

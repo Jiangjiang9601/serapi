@@ -145,7 +145,7 @@ npm run build:sidecar
 
 配置目录为 `~/.serapi/`（配置、草稿、个人词库、Tag 规则）。首次启动会从旧目录 `~/.memodesk/` 自动迁移 app.json、草稿和个人资产，不覆盖已有新数据。
 
-旧版 PyQt6 界面仍保留在 `app/`，计划 2026-01-29 移除，见 [docs/PYQT6_RETIREMENT.md](docs/PYQT6_RETIREMENT.md)。
+PyQt6 / 1.x 源码已归档到 `archive/1.x-pyqt` 分支和 `archive-1.x-pyqt-2026-12-01` tag；main 只保留 Electron 主线。
 
 ## 打包隐私
 
@@ -181,7 +181,7 @@ python tests/run_all.py --full
 只跑受影响测试：
 
 ```bash
-python tests/run_all.py --only test_seg_nav.py --only test_filter.js
+python tests/run_all.py --only test_i18n.py --only test_workspace_lines.py
 ```
 
 Electron 端契约测试：
@@ -200,10 +200,9 @@ npm test
 - 桌面主程序：`electron/main.js`、`electron/preload.js`、`electron/workspace/`。
 - 页面桥接：`bridge/bridge.js` 与 `bridge/*_api.js` / `bridge/*_model.js`。
 - Python sidecar：`electron/sidecar.py`，只依赖 `serapi_shared/`，不带 PyQt。
-- 旧版 PyQt6 界面：`app/mainwindow.py`、`app/qtedit.py`、`app/editor_backend.py`。
-- 保存 / 读取 / 行操作工作流：`app/save_coordinator.py`、`app/read_workflow.py`、`app/row_workflow.py`。
-- 文档统计 / 过滤 / 选择：`app/stats_filter_workflow.py`。
-- 行导航与行操作前置条件：`app/row_navigation.py`、`app/row_actions.py`。
+- 行模型/写回/查询：`electron/workspace/app.js`、`bridge/rows_api.js`、`bridge/segment_api.js`、`bridge/row_ops.js`。
+- 打包与 i18n：`electron/`、`i18n/`、`scripts/check_i18n.py`。
+- PyQt6 / 1.x 源码已归档，不在当前主线；见 `docs/PYQT6_RETIREMENT.md`。
 - 术语模型与服务：`bridge/terms_model.js`、`bridge/terms_api.js`。
 - 完整架构、拆分原则与模块职责见 [docs/BRIDGE_CONTRACT.md](docs/BRIDGE_CONTRACT.md) 和 [HANDOFF.md](HANDOFF.md)。
 

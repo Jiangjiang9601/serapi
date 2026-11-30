@@ -1,4 +1,4 @@
-// Build the same document-level script bundle that app/bridge.py injects via
+// Build the document-level script bundle that Serapi injects via
 // QWebEngineScript, but for Electron's main world.
 const fs = require('node:fs');
 const path = require('node:path');

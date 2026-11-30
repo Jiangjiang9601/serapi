@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from app import i18n  # noqa: E402
+from serapi_shared import i18n  # noqa: E402
 import check_i18n  # noqa: E402
 
 META = {"source": "zh-CN", "fallback": "zh-CN", "enabled": ["zh-CN", "en"]}
@@ -107,14 +107,14 @@ class LoaderTest(unittest.TestCase):
                          "Connecting to demo…")
 
     def test_missing_key_returns_empty_without_leaking_key(self):
-        with self.assertLogs("app.i18n", level="WARNING") as logs:
+        with self.assertLogs("serapi_shared.i18n", level="WARNING") as logs:
             value = i18n.tr("ghost.missing")
         self.assertEqual(value, "")
         self.assertNotIn("ghost.missing", value)
         self.assertTrue(any("ghost.missing" in line for line in logs.output))
 
     def test_unknown_locale_falls_back(self):
-        with self.assertLogs("app.i18n", level="WARNING"):
+        with self.assertLogs("serapi_shared.i18n", level="WARNING"):
             active = i18n.configure("ja", root=self.tmp)
         self.assertEqual(active, "zh-CN")
         self.assertEqual(i18n.tr("row.confirm"), "确认")
@@ -136,14 +136,14 @@ class LoaderTest(unittest.TestCase):
             )
 
         # A typo is dropped AND named in the log; prose braces are not parameters.
-        with self.assertLogs("app.i18n", level="WARNING") as logs:
+        with self.assertLogs("serapi_shared.i18n", level="WARNING") as logs:
             i18n._format("Connected to {hsot}", "edge.typo", {"host": "h1"})
         joined = "\n".join(logs.output)
         self.assertIn("hsot", joined)
         self.assertIn("edge.typo", joined)
 
     def test_missing_parameter_drops_placeholder(self):
-        with self.assertLogs("app.i18n", level="WARNING") as logs:
+        with self.assertLogs("serapi_shared.i18n", level="WARNING") as logs:
             value = i18n.tr("status.connecting", other="x")
         self.assertEqual(value, "Connecting to …")
         self.assertNotIn("{", value, "a missing parameter must not show {host} to the user")
@@ -346,7 +346,7 @@ class SkeletonGuardTest(unittest.TestCase):
         self.assertEqual(meta["enabled"], ["zh-CN", "en"])
 
     def test_loader_has_no_qt_dependency(self):
-        source = (ROOT / "app" / "i18n.py").read_text(encoding="utf-8")
+        source = (ROOT / "serapi_shared" / "i18n.py").read_text(encoding="utf-8")
         tree = ast.parse(source)
         forbidden = {"PyQt5", "PyQt6", "PySide2", "PySide6"}
         for node in ast.walk(tree):
@@ -357,7 +357,7 @@ class SkeletonGuardTest(unittest.TestCase):
                 self.assertNotIn((node.module or "").split(".")[0], forbidden)
 
     def test_python_namespaces_cover_electron(self):
-        source = (ROOT / "app" / "i18n.py").read_text(encoding="utf-8")
+        source = (ROOT / "serapi_shared" / "i18n.py").read_text(encoding="utf-8")
         self.assertIn('"app", "inject", "electron"', source)
 
     def test_inject_runtime_is_es5(self):
@@ -375,10 +375,6 @@ class SkeletonGuardTest(unittest.TestCase):
         self.assertNotIn("欢迎使用 Serapi", loader)
 
     def test_packaging_manifest_includes_i18n(self):
-        spec = (ROOT / "Serapi.spec").read_text(encoding="utf-8")
-        self.assertIn('("bridge/i18n.js", "bridge")', spec)
-        self.assertIn('("i18n", "i18n")', spec)
-
         pkg = json.loads((ROOT / "electron" / "package.json").read_text(
             encoding="utf-8"))
         files = pkg["build"]["files"]

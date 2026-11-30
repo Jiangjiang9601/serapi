@@ -27,7 +27,6 @@ assert match, "serapi_shared/version.py missing APP_VERSION"
 version = match.group(1)
 assert re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?", version), version
 assert "tag" in version_py.lower(), "version file must document tag/APP_VERSION"
-assert "serapi_shared.version" in read(os.path.join("app", "version.py"))
 
 # 2) Electron package: release scripts, icon, resources and NSIS settings.
 pkg = read_json(os.path.join("electron", "package.json"))
@@ -97,9 +96,5 @@ notes = read(os.path.join("docs", "RELEASE_2.0.0.md"))
 for token in ["更新内容", "贡献者", "Mameko230", "Guan Wei", "HTTP 405", "WebTrans"]:
     assert token in notes, f"release notes missing {token!r}"
 assert "Serapi-Setup-2.0.0.exe" in notes
-
-# 8) Legacy updater still uses the single version source.
-assert "APP_VERSION" in read(os.path.join("app", "updater.py"))
-assert "APP_VERSION" in read(os.path.join("app", "overlays.py"))
 
 print("RELEASE_READY_TEST: PASS (offline only)")

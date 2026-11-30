@@ -39,6 +39,7 @@ const args = [
   '--specpath', path.join(root, 'build'),
   '--paths', repo,
   '--add-data', `${path.join(root, 'fixtures')}${dataSeparator}electron/fixtures`,
+  '--add-data', `${path.join(repo, 'serapi_shared', 'qa_rules.json')}${dataSeparator}serapi_shared`,
   '--hidden-import', 'serapi_shared.assets',
   '--hidden-import', 'serapi_shared.write_policy',
   '--hidden-import', 'serapi_shared.version',

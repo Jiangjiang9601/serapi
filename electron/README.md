@@ -96,7 +96,7 @@ Captures the workspace View, then exits.
   (the toolbar’s “引擎” button).
 - Both views share the `persist:serapi` profile.
 - The engine page defaults to a placeholder; step 2 injects the same bridge bundle
-  as `app/bridge.py` through `bridge-inject.js` + `qwebchannel-shim.js`.
+  through `bridge-inject.js` + `qwebchannel-shim.js`.
 - Set a server URL for the engine only through the environment at this stage:
 
   ```powershell
@@ -118,7 +118,7 @@ Captures the workspace View, then exits.
   `SERAPI_WORKSPACE_ONLY=1` to see synthetic rows rendered through the
   Engine → sidecar → workspace chain. Selecting a row loads `readSegment`
   detail, `segmentInfo`, and runs the real `lint.js` QA engine.
-- QA rules come from sidecar `qa.config` (`app/qa_rules.json`); the lint
+- QA rules come from sidecar `qa.config` (`serapi_shared/qa_rules.json`); the lint
   execution stays in the Engine page via `engine:lint`.
 - TM/TB hits: Engine `tmHitsReq` + `tmHitsPoll` → sidecar
   `workspace.normalize_hits` → right-rail list and pinned detail.
@@ -126,7 +126,7 @@ Captures the workspace View, then exits.
   Engine through `engine:event`; sidecar `workspace.normalize_context` builds the
   five-line ribbon.
 - Dictionary: selecting a word in the paired editor calls sidecar
-  `dictionary.query` (reuses `app/assets.py`, personal library first, no TB).
+  `dictionary.query` (reuses `serapi_shared/assets.py`, personal library first, no TB).
   No full-text scan; no hit → section stays hidden.
 - Write path (synthetic fixture only): `Ctrl+S` / `Ctrl+Enter` asks sidecar
   `write.decide` first, then calls Engine `writeSegment` / `confirmSegment`.
@@ -211,7 +211,7 @@ Packaged layout:
 
 ```text
 resources/
-├─ app/                    bridge scripts + page_rules
+├─ bridge/                 injected page scripts + page_rules
 ├─ sidecar/                one-directory Python sidecar
 │  └─ serapi-sidecar(.exe)
 └─ app.asar                workspace/engine/main/preload

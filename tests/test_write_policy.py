@@ -5,8 +5,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from app.rowref import RowRef
-from app.write_policy import DocumentState, WriteIntent, decide, state_from_flags
+from serapi_shared.rowref import RowRef
+from serapi_shared.write_policy import DocumentState, WriteIntent, decide, state_from_flags
 
 # 正常保存放行。
 assert decide(WriteIntent.SAVE, DocumentState()).allowed

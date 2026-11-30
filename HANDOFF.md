@@ -11,7 +11,7 @@
 - 最新 Release/tag：`v2.0.4`（Prerelease）
 - 当前 `main`：已合入 PR #6 i18n 骨架与本轮 2.0.4 改动；v2.0.4 为 Windows Prerelease（以 `git log -1` 为准）
 - 技术栈：Electron 45 宿主 + 本地 workspace + memoQ Engine BrowserView + Python stdio sidecar
-- 旧 PyQt/Qt 源码：仍保留为 legacy 回退与历史基线，不作为当前主线；移除计划见 `docs/PYQT6_RETIREMENT.md`
+- PyQt6 / 1.x 源码：已归档到 `archive/1.x-pyqt` 分支和 `archive-1.x-pyqt-2026-12-01` tag；main 不再包含 `app/`。
 
 ## 当前架构
 

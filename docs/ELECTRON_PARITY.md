@@ -1,3 +1,5 @@
+> 历史对齐记录：PyQt6 / 1.x 代码已归档到 `archive/1.x-pyqt`，本文只用于追溯迁移过程，不是当前架构依据。
+
 # Electron 功能对齐清单（PyQt6 → Electron）
 
 目标：功能结果和关键交互与 PyQt6 版一致；不要求 UI 布局相同。

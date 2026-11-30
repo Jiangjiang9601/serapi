@@ -38,4 +38,4 @@
 - 不绕过认证或伪造服务端请求。
 - 不自动上传项目内容 / 遥测。
 - 不在未冒烟的情况下把结构操作 UI 推到 stable。
-- 不把 PyQt/Qt 旧代码当作当前主线；其退役按 `docs/PYQT6_RETIREMENT.md` 执行。
+- PyQt6 / 1.x 代码已归档到 `archive/1.x-pyqt`，当前主线只维护 Electron。

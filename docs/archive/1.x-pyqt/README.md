@@ -10,11 +10,11 @@
 | [LIMITATIONS_1.x.md](LIMITATIONS_1.x.md) | `docs/LIMITATIONS.md` | 混合了 PyQt 与早期 Electron 边界的旧限制说明 |
 | [BACKLOG_1.x.md](BACKLOG_1.x.md) | `docs/BACKLOG.md` | 1.x 时代需求池，部分已实现或已过时 |
 
-## 保留但未移动的内容
+## 代码归档
 
-- `app/`、`Serapi.spec` 等 PyQt/Qt 源码：按项目决定继续保留为 legacy 回退与历史基线，**不在本次归档中删除或移动**。
-- `docs/PYQT6_RETIREMENT.md`：仍是 PyQt 代码退役计划，不是 1.x 交接文档。
-- `docs/ELECTRON_PARITY.md`、`docs/PARITY_GAP.md`、`docs/electron-migration.md`：Electron 迁移/对齐的持续记录，保留在原位置。
+- `app/`、根 `Serapi.spec`、`installer/Serapi.iss`、PyQt6 专用测试已从 main 移除；
+- 完整源码在分支 `archive/1.x-pyqt` 和 tag `archive-1.x-pyqt-2026-12-01`；
+- `docs/ELECTRON_PARITY.md`、`docs/PARITY_GAP.md`、`docs/electron-migration.md` 保留为迁移历史记录，不再作为当前架构依据。
 
 ## 归档规则
 

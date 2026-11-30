@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app import assets
+from serapi_shared import assets
 
 assert "们" in assets.to_simplified("他們")
 assert "食べる" in assets.deinflect("食べた")

@@ -29,7 +29,7 @@
 
 ## 2. 契约与页面结构
 
-- [ ] `app/page_rules.json` 与当前 memoQ 版本匹配
+- [ ] `bridge/page_rules.json` 与当前 memoQ 版本匹配
 - [ ] 合成/脱敏 fixture 与新选择器一致
 - [ ] 如果 memoQ 改版：已记录差异，更新规则包与 fixture，而不是只改代码
 
@@ -38,20 +38,20 @@
 - [ ] 在打包安装包（或便携包）上验证本次改动面
 - [ ] patch：未跑全量 N1–N15 时，Release notes 明列未覆盖项
 - [ ] minor/major：新版 N1–N15 全部通过
-- [ ] 旧版 O1–O4 全部通过（涉及旧版改动时）
+- [ ] 涉及 macOS 时，按贡献者回执补包并复核
 - [ ] 失败项已修复并重跑
 
 ## 4. 打包
 
-- [ ] `PyInstaller` 构建成功，`dist/Serapi/Serapi.exe` 可启动
-- [ ] 安装包构建成功（如发 installer）
-- [ ] 新页面模块（api_client/editor_state/row_status/symbols/comments/hits/rows_store/rows_api/filter_api/legacy_api/terms_model/terms_api）已打进包
-- [ ] `app/page_rules.json` 已打进包
+- [ ] `npm run build:sidecar` 成功，sidecar 包内包含 `serapi_shared/qa_rules.json`，无 `app/`/PyQt/Qt DLL
+- [ ] `npm run dist` / `npm run dist:installer` 成功（或由 tag 触发的 Windows workflow）
+- [ ] `bridge/` 全部页面模块随 `resources/bridge` 打进包
+- [ ] `bridge/page_rules.json` 已随 `resources/bridge` 打进包
 - [ ] 干净环境安装/启动一次
 
 ## 5. 发布节奏
 
-- [ ] **快节奏发布**：patch 通过 L0/L1 + 改动面真机验证后可直接发 latest，不再要求 soak
+- [ ] **Windows Prerelease**：tag 只触发 Windows workflow，Release 默认 Prerelease；Windows 包必须构建
 - [ ] minor/major 仍按完整冒烟与回执执行
 - [ ] Release notes 明列未覆盖的真机项
 
