@@ -1186,9 +1186,6 @@ function showEngine() {
 }
 
 function trayIcon() {
-  // macOS draws the status item at 22pt. Both files below are the Serapi mark
-  // rendered from workspace/icon-a.svg, the same artwork the bundle icon and the
-  // in-app brand use, so nothing here can drift into a second identity.
   // Windows keeps the original 32px tile, which matches its app icon.
   if (process.platform === 'win32') {
     return nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon-32.png'));
@@ -1196,6 +1193,12 @@ function trayIcon() {
   if (process.platform !== 'darwin') {
     return nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon-32.png'));
   }
+  // A Template image is drawn in the menu bar's own colour and inverted in dark
+  // mode, so the glyph stays legible on both. Electron treats `*Template` names
+  // as template images and picks up the `@2x` variant next to them.
+  const template = nativeImage.createFromPath(path.join(__dirname, 'assets', 'trayTemplate.png'));
+  if (!template.isEmpty()) return template;
+  // Fallback: the coloured mark from icon-a.svg, at 22pt with a 2x rep.
   const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray-mac-22.png'));
   const hi = nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray-mac-44.png'));
   if (!hi.isEmpty()) icon.addRepresentation({ scaleFactor: 2, buffer: hi.toPNG() });
