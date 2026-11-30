@@ -152,13 +152,38 @@ jobs:
   #   APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID   notarization
   build-mac:
     needs: build
-    # macos-latest resolves to an arm64 image on this repository; asking for
-    # `macos-14` explicitly is rejected as an unsupported runner configuration.
-    runs-on: macos-latest
+    # Two architectures, one axis. `macos-latest` resolves to arm64 on this
+    # repository (asking for `macos-14` explicitly is rejected as an unsupported
+    # runner configuration), `macos-13` is the x86_64 image.
+    #
+    # max-parallel: 1 keeps the two legs from updating the same GitHub Release at
+    # the same time; the extra wall-clock is a few minutes on a tag.
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - runner: macos-latest
+            arch: arm64
+            machine: arm64
+          - runner: macos-13
+            arch: x64
+            machine: x86_64
+    runs-on: ${{ matrix.runner }}
     env:
       PYTHONUTF8: "1"
 
     steps:
+      - name: Verify runner architecture
+        run: |
+          have="$(uname -m)"
+          want="${{ matrix.machine }}"
+          if [ "$have" != "$want" ]; then
+            echo "runner is $have, expected $want (label ${{ matrix.runner }})"
+            exit 1
+          fi
+          echo "arch ok: $have"
+
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -253,13 +278,15 @@ jobs:
           files: |
             electron/dist/*-arm64-mac.dmg
             electron/dist/*-arm64-mac.zip
+            electron/dist/*-x64-mac.dmg
+            electron/dist/*-x64-mac.zip
           fail_on_unmatched_files: true
 
       - name: Upload artifact (manual runs)
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         uses: actions/upload-artifact@v4
         with:
-          name: Serapi-macos-arm64
+          name: Serapi-macos-${{ matrix.arch }}
           path: |
-            electron/dist/*-arm64-mac.dmg
-            electron/dist/*-arm64-mac.zip
+            electron/dist/*-${{ matrix.arch }}-mac.dmg
+            electron/dist/*-${{ matrix.arch }}-mac.zip

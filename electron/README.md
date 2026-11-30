@@ -192,10 +192,11 @@ an unsigned zip/dmg build.
 | job | runner | artifacts |
 |---|---|---|
 | `build` | `windows-latest` | portable exe + NSIS installer |
-| `build-mac` | `macos-latest` (arm64) | `*-arm64-mac.dmg` + `*-arm64-mac.zip` |
+| `build-mac` | `macos-latest` (arm64) + `macos-13` (x64) | `*-arm64-mac.dmg/.zip` + `*-x64-mac.dmg/.zip` |
 
 `build-mac` runs after `build`, so the release exists and the mac job only
-appends its assets.
+appends its assets. Its two legs run one after the other so they never update the
+same release at once.
 
 macOS signing is optional by design, so the missing Developer ID account is not
 a reason to have no Mac download at all:

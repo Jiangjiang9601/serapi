@@ -34,12 +34,18 @@ def check(text):
         block.append(line)
     body = "\n".join(block)
 
-    if "runs-on: macos-" not in body:
-        problems.append("build-mac 不在 macOS runner 上")
+    # Two architectures: arm64 and Intel. The labels must stay explicit; a bare
+    # "macos-latest" alone silently drops Intel support.
+    for label in ("macos-latest", "macos-13"):
+        if label not in body:
+            problems.append(f"build-mac 缺少 {label} runner")
+    if "uname -m" not in body:
+        problems.append("build-mac 没有校验 runner 架构：标签解析变了会产出错架构的包")
     if "needs: build" not in body:
         problems.append("build-mac 必须先跑 build，否则两个 job 抢着建 release")
-    if "*-arm64-mac.dmg" not in body or "*-arm64-mac.zip" not in body:
-        problems.append("build-mac 没有把 dmg/zip 挂到 release")
+    for pattern in ("*-arm64-mac.dmg", "*-arm64-mac.zip", "*-x64-mac.dmg", "*-x64-mac.zip"):
+        if pattern not in body:
+            problems.append(f"build-mac 没有把 {pattern} 挂到 release")
     if "signed != 'true'" not in body:
         problems.append("没有签名 secrets 的分支不见了：没账号就又没有 Mac 包了")
     if "--mac dmg zip" not in body:
