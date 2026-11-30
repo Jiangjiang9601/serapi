@@ -8076,7 +8076,10 @@ async function scanFullDocumentForSimilar() {
     if (scope) scope.textContent = `高精度句式 · 全文 ${similarFullCorpus.length} 段`;
     renderSimilar();
   } catch (err) {
-    if (status) status.textContent = "扫描失败：" + String(err && err.message || err).slice(0, 80);
+    if (status) {
+      const failure = String(err && err.message || err).slice(0, 80);
+      status.textContent = i18nText("workspace.toast.scan_failed", { reason: failure }, "扫描失败");
+    }
   } finally {
     similarScanInFlight = false;
     if (button) { button.disabled = false; button.textContent = "扫描全文"; }
