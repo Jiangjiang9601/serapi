@@ -22,6 +22,7 @@ const { buildBundle } = require('./bridge-inject');
 const externalEngine = require('./external-engine');
 const netTrust = require('./net-trust');
 const { describeLoadError } = require('./engine-errors');
+const sessionCookies = require('./session-cookies');
 const { SidecarClient } = require('./sidecar-client');
 const {
   getUserDataPath,
@@ -679,7 +680,11 @@ function createViews() {
     win.addBrowserView(engine);
     engine.setBounds({ x: -10000, y: -10000, width: 1200, height: 800 });
   } catch (_) {}
-  engine.webContents.on('did-finish-load', () => { engineLastLoadOk = true; maybeFinishSmoke(); });
+  engine.webContents.on('did-finish-load', () => {
+    engineLastLoadOk = true;
+    maybeFinishSmoke();
+    scheduleSessionCookiePromotion(engine.webContents.session, 600);
+  });
   engine.webContents.on('did-fail-load', (_e, code, desc, _url, isMainFrame) => {
     // Subframe failures (SSO widgets, telemetry) must not tear down the Engine
     // view or mark the main document as failed. ERR_ABORTED is a superseded
@@ -1394,6 +1399,51 @@ async function clearStaleLoginState(profile, reason) {
   console.log('[serapi] profile migration: login state cleared');
 }
 
+// memoQ hands out its login as session cookies, which Chromium drops on a
+// normal exit. Re-set them once with an expiry so the next launch is already
+// logged in (the QtWebEngine ForcePersistentCookies equivalent).
+let cookiePromoteTimer = null;
+let cookiePromoteBusy = false;
+let cookiePromotePending = false;
+
+function scheduleSessionCookiePromotion(profile, delayMs) {
+  if (!profile || cookiePromoteTimer) return;
+  const wait = Number.isFinite(delayMs) ? delayMs : 1200;
+  cookiePromoteTimer = setTimeout(async () => {
+    cookiePromoteTimer = null;
+    if (cookiePromoteBusy) { cookiePromotePending = true; return; }
+    cookiePromoteBusy = true;
+    try {
+      const all = await profile.cookies.get({});
+      const pending = sessionCookies.sessionCookiesToPromote(all);
+      if (!pending.length) return;
+      const now = Math.floor(Date.now() / 1000);
+      for (const item of pending) {
+        try {
+          await profile.cookies.set(sessionCookies.persistentPayload(
+            item.cookie, item.url, now,
+            sessionCookies.ttlDaysFromEnv(process.env[sessionCookies.TTL_ENV])
+          ));
+        } catch (err) {
+          console.error('[serapi] session cookie promote failed:', String(err && err.message || err).slice(0, 120));
+        }
+      }
+      try { await profile.cookies.flushStore(); } catch (_) {}
+      console.log('[serapi] session cookies kept for the next launch:', pending.length);
+    } catch (err) {
+      console.error('[serapi] session cookie scan failed:', String(err && err.message || err).slice(0, 120));
+    } finally {
+      cookiePromoteBusy = false;
+      // A cookie change that arrived during this pass was coalesced away by the
+      // single timer; run one more pass so it is not dropped for good.
+      if (cookiePromotePending) {
+        cookiePromotePending = false;
+        scheduleSessionCookiePromotion(profile, 400);
+      }
+    }
+  }, wait);
+}
+
 ipcMain.handle('config:remember', (_event, params) => {
   console.log('[serapi] config:remember invoked', {
     hasUrl: !!(params && params.url),
@@ -1903,6 +1953,7 @@ app.whenReady().then(async () => {
   // A profile from an older Chromium major dies here, once, before any window
   // talks to memoQ: its stale cookie jar is exactly the 400 we chased.
   if (PROFILE_MIGRATION) await clearStaleLoginState(profile, PROFILE_MIGRATION);
+  try { profile.cookies.on('changed', () => scheduleSessionCookiePromotion(profile)); } catch (_) {}
   // Keep the UA consistent with the actual Chromium build. A spoofed version
   // mismatch (UA 158 vs Chromium 156 client hints) makes memoQ reject login.
   // The OS token follows the real platform; SERAPI_UA overrides it for A/B runs.

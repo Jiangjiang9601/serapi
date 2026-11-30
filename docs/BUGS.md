@@ -210,3 +210,4 @@
 | Windows 原生白色标题栏与暖色 UI 割裂 | 默认 `frame` 使用系统标题条，颜色/圆角/字体不受应用控制 | 改用 `titleBarStyle:'hidden'` + 原生 `titleBarOverlay`（36px，透明底、主题 symbol 色），保留系统按钮/Snap Layouts；工作区加 36px 拖拽带，tabstrip 右侧留按钮区；host/workspace-contract；SMOKE E74 |
 
 | 自签 / 内网 CA 的 memoQ 服务器在登录表单出现前就报 `-202 ERR_CERT_AUTHORITY_INVALID`，没有任何放行入口 | 集成崩溃：QtWebEngine 自带证书提示，Electron 默认拒绝，宿主未接 `certificate-error` | `electron/net-trust.js` + `electron/tests/net-trust-contract.js`（默认拒绝 + 配置 origin 白名单 + 记 issuer/subject）；`docs/SMOKE.md` E83 |
+| 登录后 Cmd+Q 再启动又要重登 | 集成崩溃：memoQ 下发的是无过期时间的 session cookie，Chromium 正常退出即丢弃；2.0.0 删掉了 JSON 快照后没有替代 | `electron/session-cookies.js` + `electron/tests/session-cookies-contract.js`（只提升无生命周期的 cookie，值不改）；`docs/SMOKE.md` E84 |
