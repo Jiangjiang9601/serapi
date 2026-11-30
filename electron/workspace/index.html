@@ -167,6 +167,12 @@
         <div class="qa-list" id="qaList"></div>
       </section>
 
+      <section class="rail-section similar-section" id="similarSection">
+        <div class="section-head"><span>相似句 <b id="similarCount">0</b></span><span class="section-note" id="similarScope">已加载段</span></div>
+        <div class="similar-list" id="similarList" aria-live="polite"></div>
+        <div class="similar-detail" id="similarDetail" aria-live="polite"></div>
+      </section>
+
       <section class="rail-section hits-section">
         <div class="section-head"><span>记忆与术语 <b id="hitCount">20</b></span>
           <div class="hit-filters" id="hitFilters"><button class="mini-filter active" data-type="all">全部</button><button class="mini-filter" data-type="TM">TM</button><button class="mini-filter" data-type="TB">TB</button><button class="mini-filter" data-type="AR">AR</button></div>
@@ -658,6 +664,7 @@
 <script src="filter-query.js"></script>
 <script src="run-lines.js"></script>
 <script src="tag-profile.js"></script>
+<script src="similar.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

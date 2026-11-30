@@ -20,6 +20,7 @@
 | Ctrl+A 只能选中当前 contenteditable，Enter 不能清空全段 | 交互模型 | 编辑器级全选 + 全选后 Enter/Backspace 清空所有 target 行；workspace-contract；SMOKE E86 |
 | 网页/TM 纯文本粘贴带外部 HTML 样式 | 集成污染 | paste 只取 `text/plain`，多行按纯文本行重建；workspace-contract；SMOKE E86 |
 | 长文档确认落到错误行，本地 R2/Engine edited | P0-04 行 ID | 确认调用传 write 使用的 rowId，并校验返回 rowId；`bridge/row_ops.js` + workspace-contract；SMOKE E87 |
+| 相似句式不在 TM 阈值内，手动复制相邻段效率低 | 工作流缺口 | 当前文档内的单句/2–3 段组相似检索；源文 diff + 子句模板；只显式采用、不自动保存；`tests/test_similar.js` + workspace-contract；SMOKE E88 |
 | TM 命中带 Tag/换行却按纯文本插入，用户不可见 | API 语义 | sidecar 保留 `tgtTokens/tagDefs` + Tag 徽标/映射插入；`tests/test_sidecar_hit_tokens.py` + `docs/SMOKE.md` E82 |
 
 ## 2026-11-27

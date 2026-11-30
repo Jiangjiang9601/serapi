@@ -186,6 +186,12 @@ assert.ok(app.includes('function selectAllTargetText') && app.includes('selectio
   'Ctrl+A selects all target rows and Enter/Backspace can clear the selected segment');
 assert.ok(app.includes('getData("text/plain")'),
   'external paste is forced to plain text');
+assert.ok(fs.existsSync(path.join(root, 'workspace', 'similar.js'))
+  && html.includes('similar.js') && app.includes('buildCandidates')
+  && app.includes('adoptSimilarCandidate'),
+  'document-internal similar-sentence suggestions are wired into the rail');
+assert.ok(css.includes('.similar-section') && css.includes('.similar-diff-remove'),
+  'similar-sentence candidates/diff are styled');
 assert.ok(app.includes('verifyStatusWithTwoSources') && app.includes('statusVerifyTimers'),
   'a lower status must be confirmed by two native reads before downgrading locally');
 const verifyAt = app.indexOf('async function verifyStatusWithTwoSources');

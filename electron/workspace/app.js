@@ -1,5 +1,10 @@
 // Serapi Web Workspace — real Engine rows only; empty state uses welcome.
 let segments = [];
+const similarSeen = new Map();
+let similarCandidates = [];
+let similarSelected = 0;
+let similarDetailOpen = false;
+let similarRefreshTimer = null;
 let contextLines = [];
 let previewRows = {};
 let qaIssues = [];
@@ -602,6 +607,7 @@ function applySnapshot(snapshot) {
     document.querySelector(".dict-source").textContent = dictionary.source || "个人库";
   }
   updateDataSource();
+  scheduleSimilarRefresh(120);
   return true;
 }
 
@@ -2189,6 +2195,202 @@ function renderHits() {
   renderHitDetail();
   scheduleTermHighlights();
 }
+
+function rememberSimilarSegments() {
+  for (const seg of segments) {
+    if (!seg || !String(seg.src || "").trim()) continue;
+    similarSeen.set(String(seg.no), seg);
+  }
+}
+
+function similarDiffHtml(currentSource, candidateSource) {
+  const ops = window.SerapiSimilar
+    ? window.SerapiSimilar.diffOps(currentSource, candidateSource) : [];
+  return ops.map((op) => {
+    if (op.t === "equal") return esc(op.v);
+    const cls = op.t === "remove" ? "similar-diff-remove" : "similar-diff-add";
+    return `<span class="${cls}">${esc(op.v)}</span>`;
+  }).join("");
+}
+
+function similarTemplateFor(candidate, current) {
+  if (!window.SerapiSimilar || !candidate || !current) return null;
+  const candidateTags = runsFor(candidate.candidateSeg, "tgt")
+    .some((line) => line.some((run) => run && run.t === "tag"));
+  if (candidateTags) return null;
+  return window.SerapiSimilar.clauseTemplate(
+    current.src || "", current.tgt || "",
+    candidate.candidateSeg.src || "", candidate.candidateSeg.tgt || "",
+  );
+}
+
+function scheduleSimilarRefresh(delay = 120) {
+  clearTimeout(similarRefreshTimer);
+  similarRefreshTimer = setTimeout(renderSimilar, delay);
+}
+
+function renderSimilar() {
+  const current = segments[state.current];
+  const listEl = document.querySelector("#similarList");
+  const detailEl = document.querySelector("#similarDetail");
+  const countEl = document.querySelector("#similarCount");
+  const scopeEl = document.querySelector("#similarScope");
+  if (!listEl || !detailEl) return;
+  rememberSimilarSegments();
+  if (!current || !window.SerapiSimilar) {
+    similarCandidates = [];
+    similarDetailOpen = false;
+    if (countEl) countEl.textContent = "0";
+    listEl.innerHTML = '<div class="similar-empty">没有当前段</div>';
+    detailEl.innerHTML = "";
+    detailEl.hidden = true;
+    return;
+  }
+  const corpus = Array.from(similarSeen.values());
+  similarCandidates = window.SerapiSimilar.buildCandidates(corpus, current.no, { limit: 6 });
+  similarSelected = Math.max(0, Math.min(similarSelected, similarCandidates.length - 1));
+  if (countEl) countEl.textContent = String(similarCandidates.length);
+  if (scopeEl) scopeEl.textContent = `已看 ${corpus.length} 段`;
+  if (!similarCandidates.length) {
+    similarDetailOpen = false;
+    listEl.innerHTML = '<div class="similar-empty">当前已加载/滚动过的段里没有相似句；继续加载后会自动更新。</div>';
+    detailEl.innerHTML = "";
+    detailEl.hidden = true;
+    return;
+  }
+  listEl.innerHTML = similarCandidates.map((candidate, index) => {
+    const selected = index === similarSelected ? " selected" : "";
+    const currentLine = candidate.group[candidate.offset] || candidate.group[0] || {};
+    return `<div class="similar-card${selected}" data-index="${index}" tabindex="0" title="组相似 ${Math.round(candidate.score * 100)}%">
+      <div class="similar-card-top"><span class="similar-score">${Math.round(candidate.score * 100)}%</span><span>第 ${candidate.startNo}–${candidate.endNo} 段</span><span>· ${candidate.length} 句</span></div>
+      <div class="similar-preview">${esc(currentLine.src || "")}</div>
+      <div class="similar-preview target">${esc(currentLine.tgt || "（该段暂无译文）")}</div>
+    </div>`;
+  }).join("");
+  const candidate = similarCandidates[similarSelected];
+  if (!candidate) { detailEl.innerHTML = ""; detailEl.hidden = true; return; }
+  if (!similarDetailOpen) {
+    detailEl.innerHTML = "";
+    detailEl.hidden = true;
+    return;
+  }
+  detailEl.hidden = false;
+  const template = similarTemplateFor(candidate, current);
+  const groupHtml = candidate.group.map((row, index) => {
+    const isCurrent = index === candidate.offset;
+    const src = isCurrent
+      ? similarDiffHtml(current.src || "", row.src || "")
+      : esc(row.src || "");
+    return `<div class="similar-line${isCurrent ? " current" : ""}">
+      <span class="similar-no">${row.no}</span>
+      <div class="similar-src">${src}</div>
+      <div class="similar-tgt">${esc(row.tgt || "—")}</div>
+    </div>`;
+  }).join("");
+  detailEl.innerHTML = `<div class="similar-detail-head"><b>第 ${candidate.startNo}–${candidate.endNo} 段</b><span>组相似 ${Math.round(candidate.score * 100)}%</span><span>当前对应第 ${candidate.candidateNo} 段</span><span class="spacer"></span><button class="similar-close" data-similar-action="close">收起</button></div>
+    <div class="similar-group">${groupHtml}</div>
+    ${template ? `<div class="similar-template-preview">模板：${esc(template.text).replace(/〔([^〕]*)〕/g, '<span class="similar-placeholder">〔$1〕</span>')}</div>` : ""}
+    <div class="similar-actions">
+      <button class="similar-adopt" data-similar-action="adopt">采用当前句</button>
+      ${template ? '<button class="similar-template" data-similar-action="template">采用模板</button>' : ""}
+      <button class="similar-copy" data-similar-action="copy">复制译文</button>
+    </div>`;
+}
+
+async function adoptSimilarCandidate(action) {
+  if (action === "close") {
+    similarDetailOpen = false;
+    renderSimilar();
+    return;
+  }
+  const current = segments[state.current];
+  const candidate = similarCandidates[similarSelected];
+  if (!current || !candidate) return;
+  if (action === "copy") {
+    try {
+      await navigator.clipboard.writeText(String(candidate.candidateSeg.tgt || ""));
+      toast("已复制相似句译文");
+    } catch (_) { toast("复制失败"); }
+    return;
+  }
+  const hasExisting = !!String(current.tgt || "").trim()
+    || targetTextElements().some((el) => String(el.textContent || "").trim());
+  if (hasExisting) {
+    const ok = await appConfirm({
+      title: "替换当前译文？",
+      body: "采用相似句会覆盖当前译文。这个操作只改本地草稿，不会自动保存或确认。",
+      okText: "替换",
+    });
+    if (!ok) return;
+  }
+  if (action === "template") {
+    const template = similarTemplateFor(candidate, current);
+    if (!template) { toast("当前段没有可用的模板对齐"); return; }
+    setCurrentTargetFromTokens([{ t: "text", v: template.text }]);
+    toast(`已采用模板 · ${template.changed} 处需核对`);
+    return;
+  }
+  const tokens = [];
+  const lines = runsFor(candidate.candidateSeg, "tgt");
+  lines.forEach((line, index) => {
+    if (index) tokens.push({ t: "newline" });
+    for (const run of line) {
+      if (!run) continue;
+      if (run.t === "text") tokens.push({ t: "text", v: String(run.v || "") });
+      else if (run.t === "tag" && run.token) tokens.push(run.token);
+    }
+  });
+  const mapped = mapHitTokensToSource(current, tokens);
+  const sourceTags = tokens.some((token) => token && token.t === "tag");
+  if (sourceTags && mapped.dropped) {
+    toast(`相似句含 ${mapped.dropped} 个当前原文没有的 Tag，未采用（避免丢 Tag）`);
+    return;
+  }
+  setCurrentTargetFromTokens(mapped.tokens);
+  toast("已采用相似句译文，记得核对差异");
+}
+
+function setCurrentTargetFromTokens(tokens) {
+  const seg = segments[state.current];
+  if (!seg) return;
+  const lines = tokensToRuns(tokens || []);
+  seg.tgtRuns = lines;
+  seg.tgtLines = lines.map((line) => line.filter((run) => run && run.t === "text")
+    .map((run) => String(run.v || "")).join(""));
+  seg.tgt = seg.tgtLines.join(" ");
+  seg._dirty = true;
+  seg._userEdited = true;
+  seg._localEditSeq = (seg._localEditSeq || 0) + 1;
+  pendingRowStatus.delete(String(seg.key));
+  saveDraftSoon(seg);
+  renderEditor(seg);
+  const first = targetTextElements()[0];
+  if (first) first.focus();
+  $("#statusNote").textContent = "草稿 · 已采用相似句，尚未保存";
+  $("#targetState").textContent = "草稿";
+}
+
+document.querySelector("#similarList")?.addEventListener("click", (event) => {
+  const card = event.target.closest(".similar-card");
+  if (!card) return;
+  similarSelected = Number(card.dataset.index) || 0;
+  similarDetailOpen = true;
+  renderSimilar();
+});
+document.querySelector("#similarList")?.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" && event.key !== " ") return;
+  const card = event.target.closest(".similar-card");
+  if (!card) return;
+  event.preventDefault();
+  similarSelected = Number(card.dataset.index) || 0;
+  similarDetailOpen = true;
+  renderSimilar();
+});
+document.querySelector("#similarDetail")?.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-similar-action]");
+  if (!button) return;
+  adoptSimilarCandidate(button.dataset.similarAction).catch(() => {});
+});
 
 function selectHit(index) {
   state.selectedHit = index;
@@ -4736,6 +4938,10 @@ async function refreshWorkspaceFromEngineInner(force = false) {
       jumpLockUntil = 0;
       statusDowngradeAllowed.clear();
       pendingRowStatus.clear();
+      similarSeen.clear();
+      similarCandidates = [];
+      similarDetailOpen = false;
+      scheduleSimilarRefresh(180);
       for (const timer of statusVerifyTimers.values()) clearTimeout(timer);
       statusVerifyTimers.clear();
     }
@@ -5472,6 +5678,8 @@ function selectSegment(no) {
   $("#statusNote").textContent = `第 ${segments[idx].no} 段 · ${statusLabels[segments[idx].status]}`;
   document.querySelector(`#segList .seg[data-no="${no}"]`)?.scrollIntoView({ block: "nearest" });
   loadSegmentDetail(idx);
+  similarDetailOpen = false;
+  scheduleSimilarRefresh(100);
 }
 
 $$("#filters .filter").forEach((btn) => btn.addEventListener("click", () => {
