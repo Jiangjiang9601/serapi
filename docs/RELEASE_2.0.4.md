@@ -59,8 +59,8 @@
 
 ## 本地构建校验（Windows）
 
-- portable：`Serapi 2.0.4.exe`，149,888,882 bytes，SHA256 `BE0699AFE55B1F6A9E03F90462A30320366DA42A44033F3C3654E764D8323ED2`
-- installer：`Serapi-Setup-2.0.4.exe`，194,056,744 bytes，SHA256 `C02EAC72DC23EB8405DE3A8614C8D6F18E32498E8543CC6A3F62A3A5934F01D5`
+- portable：`Serapi 2.0.4.exe`，149,894,897 bytes，SHA256 `C66430E0CC77D5791D8B4681BD0C51C3773860241F5836668D12C4A3698E108C`
+- installer：`Serapi-Setup-2.0.4.exe`，194,057,070 bytes，SHA256 `06678860ADBF683B3E74D5CB74074DE63A16E1A35991BF96F4459312C484BCFD`
 - `PACKAGE_CLEAN`：win-unpacked 无本地 Chromium profile/user data；
 - asar 已确认包含 `i18n/locales.json`、`i18n/zh-CN/{app,electron,inject}.json`、`i18n/en/{app,electron,inject}.json`。
 - 以上是本地构建校验；CI 上传包的 checksum 以 Release body 自动追加内容为准。

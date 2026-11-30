@@ -12,10 +12,11 @@ vm.runInContext(src, context, { filename: 'rows_api.js' });
 
 let fetchCalls = 0;
 let pushCalls = 0;
+const rowState = { rows: {}, total: 120, fetching: false };
 const deps = {
   docBase: () => '/api/editor/doc',
   rowTotal: () => 120,
-  state: () => ({ rows: {}, total: 120, fetching: false }),
+  state: () => rowState,
   path: () => '/doc',
   headers: () => ({}),
   entry: (raw) => ({ rowNo: Number(raw.id) + 1, rowId: String(raw.id), src: String(raw.source || ''), tgt: String(raw.target || '') }),
@@ -40,5 +41,12 @@ const deps = {
   assert.strictEqual(windowReply.ok, true, windowReply);
   assert.strictEqual(windowReply.rows.length, 20);
   assert.strictEqual(windowReply.rows[0].rowNo, 51);
+  // A later window must not evict the row cache needed by writeSegment by
+  // explicit rowId (prefetch adjacents used to clear it, making save fail).
+  const earlier = await context.window.__mdRowsApi.windowRows(deps, 0, 20);
+  assert.strictEqual(earlier.ok, true, earlier);
+  assert.ok(rowState.rows[51], 'earlier block row 51 remains cached');
+  assert.ok(rowState.rows[20], 'new block row 20 is cached');
+  assert.ok(!rowState.rows[120], 'cache still tracks the requested range');
   console.log('ROWS_SCAN_TEST: PASS');
 })().catch((err) => { console.error(err.stack || err); process.exit(1); });

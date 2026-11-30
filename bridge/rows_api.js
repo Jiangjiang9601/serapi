@@ -375,11 +375,27 @@
       }).then(function (rows) {
         var out = [];
         var st = deps.state();
-        if (st) { st.rows = {}; st.mode = 'window'; st.windowStart = startAt; st.windowEnd = end - 1; st.next = end; }
+        // Keep rows from previously loaded blocks as well: the write path
+        // resolves an explicit rowId through this cache. Clearing it on every
+        // windowRows call made save/confirm fail after adjacent prefetch
+        // replaced the selected row's block.
+        if (st) { st.mode = 'window'; st.windowStart = startAt; st.windowEnd = end - 1; st.next = end; }
         if (Array.isArray(rows)) {
           for (var j = 0; j < rows.length; j += 1) {
             var entry = entryOf(deps, rows[j]);
             if (entry) { out.push(entry); if (st) st.rows[entry.rowNo] = entry; }
+          }
+        }
+        // Bound the bridge cache as the user scrolls through a very long doc.
+        if (st) {
+          var keys = Object.keys(st.rows);
+          if (keys.length > 2000) {
+            var keepMin = Math.max(1, startAt - 400);
+            var keepMax = end + 400;
+            for (var ki = 0; ki < keys.length; ki += 1) {
+              var rowNo = Number(keys[ki]);
+              if (rowNo < keepMin || rowNo > keepMax) delete st.rows[keys[ki]];
+            }
           }
         }
         if (st) {
