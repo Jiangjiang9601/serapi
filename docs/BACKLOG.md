@@ -52,10 +52,10 @@
 
 ### 12. 首次可编辑延迟与 TMTB 加载关系
 
-- 状态：`已实现首版，待基线复测`
-- 现状：`segmentInfo` / QA 已移出首次可编辑前置条件；编辑器先渲染，段列表重绘延后。
-- 初步：2,150 段选择未加载第 2000 段，首次可编辑约 172ms（dev，`SERAPI_PERF=1`）。
-- 后续：继续拆 `readSegment` / normalize / segmentInfo / lint / hits 的独立耗时；大列表 DOM 仍是瓶颈。
+- 状态：`窗口化首版已完成，待长文档基线复测`
+- 现状：`segmentInfo` / QA 已移出首次可编辑前置条件；编辑器先渲染，段列表重绘延后；2150 段列表改为约 16 行窗口 + 上下 spacer。
+- 初步：2,150 段选择未加载第 2000 段，首次可编辑约 172ms（dev，`SERAPI_PERF=1`）；列表真实 DOM 由 2150 行降到约 16 行。
+- 后续：继续拆 `readSegment` / normalize / segmentInfo / lint / hits 的独立耗时；观察长距离拖动时的窗口高度校正。
 - 守卫：`detailFirstEditable` 计时 + workspace-contract；SMOKE E113。
 
 ### 6. 相似句/模板范围与质量

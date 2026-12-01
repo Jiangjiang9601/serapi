@@ -267,6 +267,10 @@ assert.ok(app.includes('Start the slow TM/TB request alongside'), 'TM/TB starts 
 assert.ok(app.includes('const previousTop = listEl ? listEl.scrollTop')
   && app.includes('previousTop + nextTop - anchorOffset'),
   'list re-renders preserve the viewport anchor across status/block refreshes');
+assert.ok(app.includes('SEG_WINDOW_THRESHOLD') && app.includes('function renderSegmentWindow')
+  && app.includes('segRowHeights') && app.includes('seg-spacer')
+  && app.includes('function scrollSegmentListTo') && app.includes('segRowHeight'),
+  'long segment lists render a measured window instead of the whole DOM');
 assert.ok(app.includes('function rowsSignature'), 'unchanged poll snapshots skip the full DOM rebuild');
 assert.ok(app.includes('HITS_CACHE_LIMIT'), 'TM/TB cache memory is bounded');
 assert.ok(app.includes('HITS_REVALIDATE_AFTER_MS'), 'cached TM/TB results are revalidated in the background');

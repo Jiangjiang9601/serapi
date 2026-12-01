@@ -240,6 +240,7 @@ body.dark.has-window-bg .editor { background: rgba(30, 34, 35, var(--editor-alph
 .filter.active { background: var(--jade-soft); color: var(--jade); font-weight: 700; }
 .seg-list { flex: 1; overflow: auto; padding: 0 7px 8px; scrollbar-width: thin; outline: none; }
 .seg-list:focus-visible { box-shadow: inset 0 0 0 2px var(--jade); border-radius: 12px; }
+.seg-spacer { width: 100%; pointer-events: none; }
 .seg {
   display: grid; grid-template-columns: 42px 6px minmax(0, 1fr); gap: 8px;
   padding: 8px 9px; border-radius: 11px; cursor: pointer; position: relative;

@@ -2,7 +2,12 @@
 let segments = [];
 // Server-side row model: full row-number scaffold + blocks loaded near viewport.
 const VIRTUAL_BLOCK_SIZE = 100;
+const SEG_WINDOW_THRESHOLD = 500;
+const SEG_ROW_ESTIMATE = 64;
+const SEG_WINDOW_OVERSCAN = 320;
 let virtualRowsEnabled = false;
+const segRowHeights = new Map();
+let segWindowState = null;
 let virtualTotal = 0;
 let virtualDocumentUrl = "";
 const virtualLoadedBlocks = new Set();
@@ -799,13 +804,24 @@ function scheduleVirtualScroll() {
   virtualScrollTimer = setTimeout(() => {
     const list = document.querySelector("#segList");
     if (!list) return;
-    const box = list.getBoundingClientRect();
     let anchor = 0;
-    const nodes = list.querySelectorAll(".seg");
-    for (let i = 0; i < nodes.length; i += 1) {
-      if (nodes[i].getBoundingClientRect().bottom > box.top + 8) {
-        anchor = Number(nodes[i].dataset.no) || 1;
-        break;
+    if (segWindowState && segWindowState.rows && segWindowState.offsets) {
+      const top = list.scrollTop;
+      let lo = 0, hi = segWindowState.rows.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (segWindowState.offsets[mid] + segRowHeight(segWindowState.rows[mid].no) <= top) lo = mid + 1;
+        else hi = mid;
+      }
+      anchor = Number(segWindowState.rows[Math.min(lo, segWindowState.rows.length - 1)]?.no) || 1;
+    } else {
+      const box = list.getBoundingClientRect();
+      const nodes = list.querySelectorAll(".seg");
+      for (let i = 0; i < nodes.length; i += 1) {
+        if (nodes[i].getBoundingClientRect().bottom > box.top + 8) {
+          anchor = Number(nodes[i].dataset.no) || 1;
+          break;
+        }
       }
     }
     if (!anchor) anchor = 1;
@@ -1151,8 +1167,7 @@ async function loadMoreSegments(direction = "down") {
     renderEditor(segments[state.current]);
     loadSegmentDetail(state.current);
     requestAnimationFrame(() => {
-      const row = document.querySelector(`#segList .seg[data-no="${motionAnchorNo}"]`);
-      if (row) row.scrollIntoView({ block: direction === "up" ? "end" : "start", behavior: "auto" });
+      scrollSegmentListTo(motionAnchorNo, direction === "up" ? "end" : "start");
     });
     return true;
   } catch (_) {
@@ -1201,9 +1216,162 @@ function scheduleSegmentListRender(delay) {
   }, Math.max(0, Number(delay) || 0));
 }
 
+function segmentRowHtml(s, active) {
+  if (s._virtual || s._loading) {
+    const known = filterIsActive && s._filterStatusKnown && statusLabels[s.status];
+    const badge = known
+      ? `<span class="badge ${statusClass[s.status] || ""}">${esc(statusLabels[s.status])}</span>`
+      : "加载中";
+    return `<div class="seg ${active ? "active" : ""} loading" data-no="${s.no}">
+      <div class="seg-no">${s.no}</div><div class="seg-indicator"></div>
+      <div class="seg-txt"><div class="seg-src seg-skeleton"></div><div class="seg-tgt seg-skeleton short"></div>
+        <div class="seg-meta"><span class="badge">${badge}</span></div>
+      </div></div>`;
+  }
+  const rate = s.rate === null ? "—" : s.rate + "%";
+  const qa = s.qa ? `<span class="seg-qas">● ${s.qa}</span>` : "";
+  return `<div class="seg ${active ? "active" : ""}" data-no="${s.no}" data-status="${s.status}">
+    <div class="seg-no">${s.no}</div><div class="seg-indicator"></div>
+    <div class="seg-txt"><div class="seg-src">${sourceInlineHtml(s)}</div><div class="seg-tgt">${targetInlineHtml(s)}</div>
+      <div class="seg-meta"><span class="badge ${statusClass[s.status]}">${statusLabels[s.status]}</span>${qa}<span class="seg-rate">${rate}</span></div>
+    </div></div>`;
+}
+
+function segRowHeight(no) {
+  return Number(segRowHeights.get(Number(no))) || SEG_ROW_ESTIMATE;
+}
+
+function segLayoutMetrics(rows) {
+  const offsets = new Array(rows.length);
+  let total = 0;
+  for (let i = 0; i < rows.length; i += 1) {
+    offsets[i] = total;
+    total += segRowHeight(rows[i].no);
+  }
+  return { rows, offsets, total };
+}
+
+function segWindowRange(layout, scrollTop, clientHeight) {
+  const top = Math.max(0, Number(scrollTop) || 0);
+  const height = Math.max(120, Number(clientHeight) || 600);
+  let lo = 0, hi = layout.rows.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (layout.offsets[mid] + segRowHeight(layout.rows[mid].no) <= top) lo = mid + 1;
+    else hi = mid;
+  }
+  const start = Math.max(0, lo);
+  let end = start;
+  while (end < layout.rows.length
+      && layout.offsets[end] < top + height + SEG_WINDOW_OVERSCAN) end += 1;
+  return { start, end: Math.min(layout.rows.length, Math.max(start, end)) };
+}
+
+function renderSegmentWindow(rows) {
+  const listEl = document.querySelector("#segList");
+  if (!listEl) return;
+  const layout = segLayoutMetrics(rows);
+  const scrollTop = listEl.scrollTop;
+  const anchorNo = segWindowState
+    ? (() => {
+      const old = segWindowState;
+      let idx = 0;
+      while (idx + 1 < old.rows.length && old.offsets[idx + 1] <= scrollTop) idx += 1;
+      return { no: old.rows[idx] && old.rows[idx].no, delta: scrollTop - (old.offsets[idx] || 0) };
+    })() : null;
+  const range = segWindowRange(layout, scrollTop, listEl.clientHeight);
+  const pieces = [];
+  if (range.start > 0) pieces.push(`<div class="seg-spacer" style="height:${layout.offsets[range.start]}px"></div>`);
+  for (let i = range.start; i < range.end; i += 1) {
+    const s = rows[i];
+    const active = segments[state.current] && Number(segments[state.current].no) === Number(s.no);
+    pieces.push(segmentRowHtml(s, active));
+  }
+  const endOffset = range.end < layout.rows.length
+    ? layout.offsets[range.end] : layout.total;
+  const bottom = Math.max(0, layout.total - endOffset);
+  if (bottom > 0) pieces.push(`<div class="seg-spacer" style="height:${bottom}px"></div>`);
+  listEl.innerHTML = rows.length ? pieces.join("") : '<div class="seg-empty" role="status">没有符合条件的段</div>';
+  if (anchorNo && anchorNo.no) {
+    let idx = rows.findIndex((row) => Number(row.no) === Number(anchorNo.no));
+    if (idx >= 0) listEl.scrollTop = Math.max(0, layout.offsets[idx] + anchorNo.delta);
+    else listEl.scrollTop = scrollTop;
+  } else {
+    listEl.scrollTop = scrollTop;
+  }
+  segWindowState = { ...layout, start: range.start, end: range.end };
+  requestAnimationFrame(() => measureSegmentWindow());
+}
+
+function measureSegmentWindow() {
+  const listEl = document.querySelector("#segList");
+  if (!listEl || !segWindowState) return;
+  let changed = false;
+  for (const node of listEl.querySelectorAll(".seg")) {
+    const no = Number(node.dataset.no);
+    if (!no) continue;
+    const h = Math.round(node.getBoundingClientRect().height);
+    if (h > 0 && Math.abs((segRowHeights.get(no) || SEG_ROW_ESTIMATE) - h) > 1) {
+      segRowHeights.set(no, h);
+      changed = true;
+    }
+  }
+  if (changed) {
+    const rows = segWindowState.rows;
+    const scrollTop = listEl.scrollTop;
+    renderSegmentWindow(rows);
+    listEl.scrollTop = scrollTop;
+  }
+}
+
+function scrollSegmentListTo(no, block) {
+  const listEl = document.querySelector("#segList");
+  if (!listEl) return;
+  const rows = visibleSegments();
+  if (!(virtualRowsEnabled && rows.length > SEG_WINDOW_THRESHOLD)) {
+    const row = listEl.querySelector(`.seg[data-no="${no}"]`);
+    if (row) row.scrollIntoView({ block: block || "nearest" });
+    return;
+  }
+  const layout = segLayoutMetrics(rows);
+  const index = rows.findIndex((row) => Number(row.no) === Number(no));
+  if (index < 0) return;
+  const viewport = Math.max(120, listEl.clientHeight || 600);
+  const target = block === "center"
+    ? layout.offsets[index] - Math.max(0, (viewport - segRowHeight(no)) / 2)
+    : layout.offsets[index];
+  segWindowState = null;
+  listEl.scrollTop = Math.max(0, Math.min(layout.total - viewport, target));
+  renderSegmentList();
+  requestAnimationFrame(() => {
+    const row = listEl.querySelector(`.seg[data-no="${no}"]`);
+    if (row) row.scrollIntoView({ block: block || "nearest" });
+  });
+}
+
+function bindSegmentListDelegation() {
+  if (segListDelegationBound) return;
+  segListDelegationBound = true;
+  $("#segList").addEventListener("click", (event) => {
+    const row = event.target && event.target.closest ? event.target.closest(".seg") : null;
+    if (row && row.dataset.no) selectSegment(Number(row.dataset.no));
+  });
+}
+
 function renderSegmentList() {
   const __perfT0 = PERF_ON ? performance.now() : 0;
   const rows = visibleSegments();
+  if (virtualRowsEnabled && rows.length > SEG_WINDOW_THRESHOLD) {
+    renderSegmentWindow(rows);
+    $("#segCount").textContent = filterIsActive
+      ? `${rows.length} / ${Number(filterMeta && filterMeta.total) || Number(documentRowTotal) || rows.length}`
+      : virtualTotal;
+    if (PERF_ON) perfAdd("renderSegmentList", performance.now() - __perfT0,
+      { rows: segWindowState ? segWindowState.end - segWindowState.start : 0 });
+    bindSegmentListDelegation();
+    return;
+  }
+  segWindowState = null;
   const listEl = document.querySelector("#segList");
   // Status refreshes and block loads re-render the whole list. Replacing
   // innerHTML resets scrollTop to 0, which made a jumped/selected deep row
@@ -1223,29 +1391,9 @@ function renderSegmentList() {
       }
     }
   }
-  $("#segList").innerHTML = rows.map((s) => {
-    const active = segments[state.current] && Number(segments[state.current].no) === Number(s.no);
-    if (s._virtual || s._loading) {
-      // 状态过滤命中但正文还没加载的行：状态来自全文状态索引，先显示真实
-      // 状态徽标，正文仍显示 skeleton，不拿占位状态冒充。
-      const known = filterIsActive && s._filterStatusKnown && statusLabels[s.status];
-      const badge = known
-        ? `<span class="badge ${statusClass[s.status] || ""}">${esc(statusLabels[s.status])}</span>`
-        : "加载中";
-      return `<div class="seg ${active ? "active" : ""} loading" data-no="${s.no}">
-        <div class="seg-no">${s.no}</div><div class="seg-indicator"></div>
-        <div class="seg-txt"><div class="seg-src seg-skeleton"></div><div class="seg-tgt seg-skeleton short"></div>
-          <div class="seg-meta"><span class="badge">${badge}</span></div>
-        </div></div>`;
-    }
-    const rate = s.rate === null ? "—" : s.rate + "%";
-    const qa = s.qa ? `<span class="seg-qas">● ${s.qa}</span>` : "";
-    return `<div class="seg ${active ? "active" : ""}" data-no="${s.no}" data-status="${s.status}">
-      <div class="seg-no">${s.no}</div><div class="seg-indicator"></div>
-      <div class="seg-txt"><div class="seg-src">${sourceInlineHtml(s)}</div><div class="seg-tgt">${targetInlineHtml(s)}</div>
-        <div class="seg-meta"><span class="badge ${statusClass[s.status]}">${statusLabels[s.status]}</span>${qa}<span class="seg-rate">${rate}</span></div>
-      </div></div>`;
-  }).join("");
+  $("#segList").innerHTML = rows.map((s) =>
+    segmentRowHtml(s, segments[state.current] && Number(segments[state.current].no) === Number(s.no))
+  ).join("");
   if (!rows.length && filterIsActive && !filterBusy) {
     $("#segList").innerHTML = '<div class="seg-empty" role="status">没有符合条件的段</div>';
   }
@@ -1266,13 +1414,7 @@ function renderSegmentList() {
     ? `${rows.length} / ${Number(filterMeta && filterMeta.total) || Number(documentRowTotal) || rows.length}`
     : virtualRowsEnabled ? virtualTotal : rows.length;
   if (PERF_ON) perfAdd("renderSegmentList", performance.now() - __perfT0, { rows: rows.length });
-  if (!segListDelegationBound) {
-    segListDelegationBound = true;
-    $("#segList").addEventListener("click", (event) => {
-      const row = event.target && event.target.closest ? event.target.closest(".seg") : null;
-      if (row && row.dataset.no) selectSegment(Number(row.dataset.no));
-    });
-  }
+  bindSegmentListDelegation();
 }
 
 function formatContextText(text) {
@@ -4050,8 +4192,7 @@ async function performJumpToSegment() {
       loadSegmentDetail(index);
       jumpLockTarget = target;
       jumpLockUntil = Infinity;
-      const row = document.querySelector(`#segList .seg[data-no="${target}"]`);
-      if (row) row.scrollIntoView({ block: "center", behavior: "auto" });
+      scrollSegmentListTo(target, "center");
       toast(`已定位到第 ${target} 段`);
       return;
     }
@@ -6640,7 +6781,7 @@ function selectSegment(no, source) {
   renderEditor(chosen);
   scheduleSegmentListRender(60);
   $("#statusNote").textContent = `第 ${segments[idx].no} 段 · ${statusLabels[segments[idx].status]}`;
-  document.querySelector(`#segList .seg[data-no="${no}"]`)?.scrollIntoView({ block: "nearest" });
+  scrollSegmentListTo(no, "nearest");
   loadSegmentDetail(idx);
   similarDetailOpen = false;
   scheduleSimilarRefresh(100);
@@ -7209,8 +7350,7 @@ function applyFilterFocus(options) {
     return;
   }
   if (list) list.scrollTop = 0;
-  const row = document.querySelector(`#segList .seg[data-no="${currentNo}"]`);
-  if (row) row.scrollIntoView({ block: "nearest" });
+  scrollSegmentListTo(currentNo, "nearest");
 }
 
 // 自动跳段/快捷键导航只走当前可见列表：过滤状态下不会跳到被过滤掉的段。
