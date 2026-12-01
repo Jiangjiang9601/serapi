@@ -20,7 +20,7 @@
 gh release edit vX.Y.Z --prerelease=false --latest
 ```
 
-## 当前 2.0.4 轮次
+## 当前 2.0.5 轮次
 
 - 本轮 **Windows 包要打**：本地构建 portable + installer，或由 tag 触发的 Windows workflow 构建；
 - 本轮 **macOS 包不打**：不等待、不补传 macOS artifact；
