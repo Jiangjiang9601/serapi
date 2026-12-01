@@ -372,6 +372,18 @@ assert.ok(app.includes('computeLimitSnapshot') && app.includes('applyLimitSnapsh
   'limits are recomputed live from the edited lines');
 assert.ok(app.includes('charCodeAt(i) < 128 ? 0.5 : 1'),
   'live limit counting matches the fullwidth-1/halfwidth-0.5 rule');
+assert.ok(html.includes('id="lineCountMode"') && html.includes('data-linecount="all"')
+  && html.includes('data-linecount="over"') && app.includes('line_count_mode')
+  && app.includes('showAllCounts'),
+  'line character counts default to all rows with an over-only simplification mode');
+assert.ok(html.includes('id="infoToggleRail"') && html.includes('id="infoToggleIcon"')
+  && html.includes('id="infoBody"') && app.includes('applyInfoCollapsed')
+  && app.includes('updateInfoSummary'),
+  'segment info has a rail toggle and editor-header toggle');
+assert.ok(css.includes('.rail > .hits-section { flex: 1 1 auto; min-height: 180px; }')
+  && css.includes('max-height: min(230px, 36vh)')
+  && css.includes('.info-section.collapsed .info-body'),
+  'long segment info is capped and collapsible without hiding TM/TB');
 assert.ok(html.includes('id="punctMode"') && html.includes('id="showSpacesToggle"'),
   'punctuation and space visualization have explicit controls');
 assert.ok(app.includes('renderPunctuationView') && app.includes('CSS.highlights'),

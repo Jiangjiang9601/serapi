@@ -20,6 +20,13 @@ with tempfile.TemporaryDirectory() as tmp:
         bad = sidecar._config_update({"hit_order": "other"})
         assert not bad.get("ok")
         assert bad.get("error") == "bad-hit-order"
+        assert sidecar._config_get({}).get("line_count_mode") == "all"
+        count_result = sidecar._config_update({"line_count_mode": "over"})
+        assert count_result.get("ok"), count_result
+        assert count_result["config"].get("line_count_mode") == "over"
+        bad_count = sidecar._config_update({"line_count_mode": "bad"})
+        assert not bad_count.get("ok")
+        assert bad_count.get("error") == "bad-line-count-mode"
     finally:
         sidecar._config_path = old_path
 

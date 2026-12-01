@@ -43,7 +43,7 @@ let welcomeRefreshHistory = null;
 let workspaceSource = "empty";
 let dataSourceAnnounced = false;
 let qaConfig = null;
-let uiConfig = { outer_theme: "paper", editor_theme: "follow", tag_palette: "follow", editor_font_size: 16, editor_line_style: "zebra", tag_display: "long", hit_order: "tm", text_tone: "standard" };
+let uiConfig = { outer_theme: "paper", editor_theme: "follow", tag_palette: "follow", editor_font_size: 16, editor_line_style: "zebra", tag_display: "long", hit_order: "tm", line_count_mode: "all", text_tone: "standard" };
 
 const TB_DETAIL_PREFS_KEY = "serapi:tbDetailPrefs";
 function readTbDetailPrefs() {
@@ -1841,6 +1841,7 @@ function applyLimitSnapshot(seg, snapshot) {
   const pane = document.querySelector("#codePane");
   if (!pane) return;
   const rows = Array.from(pane.querySelectorAll(".code-row"));
+  const showAllCounts = (uiConfig.line_count_mode || "all") !== "over";
   rows.forEach((row, i) => {
     const len = snapshot.lengths[i];
     const over = snapshot.overLines.has(i);
@@ -1848,21 +1849,33 @@ function applyLimitSnapshot(seg, snapshot) {
     const rowOver = snapshot.rowOver && i === rows.length - 1 && !over;
     row.classList.toggle("over-limit", !sourceOnly && (over || rowOver));
     const badge = row.querySelector(".line-limit");
-    if (badge) {
-      if (sourceOnly) {
-        badge.textContent = "";
-        badge.classList.remove("over");
-      } else if (snapshot.lineLimit || over) {
-        const extra = snapshot.lineLimit && len > snapshot.lineLimit
-          ? ` +${formatLimit(len - snapshot.lineLimit)}` : "";
-        badge.textContent = snapshot.lineLimit
-          ? `${formatLimit(len)}/${snapshot.lineLimit}${extra}` : formatLimit(len);
-        badge.classList.toggle("over", !!over);
-      } else {
-        badge.textContent = "";
-        badge.classList.remove("over");
-      }
+    if (!badge) return;
+    if (sourceOnly) {
+      badge.textContent = "";
+      badge.classList.remove("over", "row-over");
+      badge.removeAttribute("title");
+      return;
     }
+    // 全部行是默认；简化模式只保留真正超限/整段超限的行。普通行只显示
+    // 本行字数，超限行才带 /上限 与 +超出量，避免每行都像警告。
+    if (!showAllCounts && !over && !rowOver) {
+      badge.textContent = "";
+      badge.classList.remove("over", "row-over");
+      badge.removeAttribute("title");
+      return;
+    }
+    const extra = snapshot.lineLimit && len > snapshot.lineLimit
+      ? ` +${formatLimit(len - snapshot.lineLimit)}` : "";
+    badge.textContent = over && snapshot.lineLimit
+      ? `${formatLimit(len)}/${snapshot.lineLimit}${extra}` : formatLimit(len);
+    badge.classList.toggle("over", !!over);
+    badge.classList.toggle("row-over", !!rowOver && !over);
+    badge.title = [
+      `本行 ${formatLimit(len)} 字`,
+      snapshot.lineLimit ? `每行上限 ${formatLimit(snapshot.lineLimit)}` : "",
+      over ? "已超限" : (rowOver ? "整段超限" : ""),
+      "全角1/半角0.5，Tag不计",
+    ].filter(Boolean).join("；");
   });
   const overCount = snapshot.overLines.size + (snapshot.rowOver ? 1 : 0);
   const stat = document.querySelector("#editorStat");
@@ -2382,7 +2395,8 @@ function renderSegmentInfoExtras() {
   const seg = segments[state.current];
   const host = document.querySelector("#infoExtras");
   if (!host) return;
-  if (!seg) { host.innerHTML = ""; return; }
+  if (!seg) { host.innerHTML = ""; updateInfoSummary(null); return; }
+  updateInfoSummary(seg);
   if (seg._detailLoading) {
     host.innerHTML = '<div class="info-loading">段信息加载中…</div>';
     renderPreviewTextLines(seg);
@@ -2420,6 +2434,44 @@ function renderSegmentInfoExtras() {
   renderPreviewTextLines(seg);
 }
 
+const INFO_COLLAPSE_KEY = "serapi:infoCollapsed";
+
+function infoSectionCollapsed() {
+  try { return localStorage.getItem(INFO_COLLAPSE_KEY) === "1"; } catch (_) { return false; }
+}
+
+function applyInfoCollapsed(collapsed) {
+  const section = document.querySelector("#infoSection");
+  if (!section) return;
+  section.classList.toggle("collapsed", !!collapsed);
+  for (const id of ["#infoToggleRail", "#infoToggleIcon"]) {
+    const el = document.querySelector(id);
+    if (!el) continue;
+    el.setAttribute("aria-expanded", String(!collapsed));
+    if (id === "#infoToggleIcon") {
+      el.classList.toggle("active", !collapsed);
+      el.title = collapsed ? "展开段信息" : "收起段信息";
+    }
+  }
+}
+
+function toggleInfoSection() {
+  const next = !document.querySelector("#infoSection")?.classList.contains("collapsed");
+  try { localStorage.setItem(INFO_COLLAPSE_KEY, next ? "1" : "0"); } catch (_) {}
+  applyInfoCollapsed(next);
+}
+
+function updateInfoSummary(seg) {
+  const el = document.querySelector("#infoSummary");
+  if (!el) return;
+  const preview = previewFor(seg || {});
+  const extras = Array.isArray(preview.extras) ? preview.extras.length : 0;
+  const lines = (seg && Array.isArray(seg.previewTextLines) ? seg.previewTextLines : [])
+    .filter((line) => line && (line.label || line.value)).length;
+  const total = extras + lines;
+  el.textContent = total ? `${total} 条` : "";
+}
+
 function renderPreviewTextLines(seg) {
   const host = document.querySelector("#infoPreviewLines");
   if (!host) return;
@@ -2442,6 +2494,7 @@ function renderPreviewTextLines(seg) {
     const value = String(line.value || "").replace(/\s+/g, " ").trim();
     return `<div><span>${esc(label || "预览")}</span><b>${esc(value || "—")}</b></div>`;
   }).join("");
+  updateInfoSummary(seg);
 }
 
 function renderQA() {
@@ -7579,6 +7632,7 @@ function applyUiConfig(config) {
     editor_line_style: config.editor_line_style || uiConfig.editor_line_style,
     tag_display: config.tag_display || uiConfig.tag_display,
     hit_order: config.hit_order === "tb" ? "tb" : "tm",
+    line_count_mode: config.line_count_mode === "over" ? "over" : "all",
     text_tone: ["standard", "strong", "high"].includes(config.text_tone)
       ? config.text_tone : (uiConfig.text_tone || "standard"),
   };
@@ -8171,7 +8225,7 @@ const SETTINGS_SECTION_FOR_ID = {
   settingTheme: "appearance", settingTagDisplay: "appearance", settingTagPalette: "appearance",
   settingFontSize: "editor",
   settingHitOrder: "memory",
-  settingQaRules: "quality", settingWordLimits: "quality",
+  settingQaRules: "quality", settingWordLimits: "quality", settingLineCount: "quality",
   backgroundState: "background", settingBackground: "background",
   updateState: "about", settingUpdate: "about",
 };
@@ -8366,6 +8420,9 @@ function renderSettingsState() {
   document.querySelectorAll("#tagDisplay button").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.tagdisplay === uiConfig.tag_display);
   });
+  document.querySelectorAll("#lineCountMode button").forEach((btn) => {
+    btn.classList.toggle("active", (btn.dataset.linecount || "all") === (uiConfig.line_count_mode || "all"));
+  });
   document.querySelectorAll("#lineStyle button").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.line === uiConfig.editor_line_style);
   });
@@ -8416,6 +8473,9 @@ async function saveUiConfig(patch) {
 function initSettings() {
   const overlay = document.querySelector("#settings");
   if (!overlay) return;
+  applyInfoCollapsed(infoSectionCollapsed());
+  document.querySelector("#infoToggleRail")?.addEventListener("click", toggleInfoSection);
+  document.querySelector("#infoToggleIcon")?.addEventListener("click", toggleInfoSection);
   document.querySelector("#settingsClose").addEventListener("click", () => { overlay.hidden = true; clearSettingHighlight(); });
   document.querySelectorAll("#settingsNav [data-settings-section]").forEach((btn) => {
     btn.addEventListener("click", () => showSettingsSection(btn.dataset.settingsSection));
@@ -8438,6 +8498,9 @@ function initSettings() {
   });
   document.querySelectorAll("#tagDisplay button").forEach((btn) => {
     btn.addEventListener("click", () => saveUiConfig({ tag_display: btn.dataset.tagdisplay }));
+  });
+  document.querySelectorAll("#lineCountMode button").forEach((btn) => {
+    btn.addEventListener("click", () => saveUiConfig({ line_count_mode: btn.dataset.linecount === "over" ? "over" : "all" }));
   });
   document.querySelectorAll("#textTone button").forEach((btn) => {
     btn.addEventListener("click", () => saveUiConfig({ text_tone: btn.dataset.texttone }));

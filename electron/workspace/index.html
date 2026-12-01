@@ -128,7 +128,7 @@
           <span class="spacer"></span>
           <button class="limit-chip" id="limitChip" type="button" title="编辑本项目的字数/行数限制">限制 —</button>
           <span class="editor-stat" id="editorStat">12 行 · 28 / 42 字</span>
-          <button class="icon-btn tiny" title="段信息"><svg class="icon sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></button>
+          <button class="icon-btn tiny" id="infoToggleIcon" type="button" title="收起段信息" aria-controls="infoBody" aria-expanded="true"><svg class="icon sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></button>
         </div>
         <div class="limit-popover" id="limitPopover" hidden>
           <div class="limit-pop-head"><div><div class="eyebrow">LIMITS</div><b>本段限制</b></div><button class="text-btn" id="limitClose" type="button">关闭</button></div>
@@ -180,11 +180,18 @@
         <div class="hit-detail" id="hitDetail" aria-live="polite"></div>
       </section>
 
-      <section class="rail-section info-section">
-        <div class="section-head"><span>段信息</span><span class="section-note">只读</span></div>
-        <div class="info-grid"><div><span>角色</span><b id="infoSpeaker">—</b></div><div><span>上下文 ID</span><b id="infoContext">—</b></div><div><span>注释</span><b id="infoComments">—</b></div><div><span>锁定</span><b id="infoLocked">—</b></div></div>
-        <div class="info-extras" id="infoExtras"></div>
-        <div class="info-preview-lines" id="infoPreviewLines" hidden></div>
+      <section class="rail-section info-section" id="infoSection">
+        <div class="section-head info-head">
+          <button class="section-toggle" id="infoToggleRail" type="button" aria-expanded="true" aria-controls="infoBody">
+            <span>段信息</span><span class="info-summary" id="infoSummary"></span><span class="section-chevron" aria-hidden="true">▾</span>
+          </button>
+          <span class="section-note">只读</span>
+        </div>
+        <div class="info-body" id="infoBody">
+          <div class="info-grid"><div><span>角色</span><b id="infoSpeaker">—</b></div><div><span>上下文 ID</span><b id="infoContext">—</b></div><div><span>注释</span><b id="infoComments">—</b></div><div><span>锁定</span><b id="infoLocked">—</b></div></div>
+          <div class="info-extras" id="infoExtras"></div>
+          <div class="info-preview-lines" id="infoPreviewLines" hidden></div>
+        </div>
       </section>
 
       <section class="rail-section dict-section" id="dictSection">
@@ -614,6 +621,12 @@
               </div>
             </div>
             <div class="setting-panel-note" id="settingsLimitPreview">当前项目未设置字数限制；在编辑框内超限行会显示暖色提示。</div>
+          </div>
+          <div class="setting-row" id="settingLineCount">
+            <div><div class="setting-title">行字数显示</div><div class="setting-note">默认显示每行字数；简化模式只显示超限行</div></div>
+            <div class="segmented" id="lineCountMode">
+              <button type="button" data-linecount="all">全部行</button><button type="button" data-linecount="over">仅超限</button>
+            </div>
           </div>
           <div class="setting-row">
             <div><div class="setting-title">超限提示</div><div class="setting-note">编辑区底部显示当前段的行数/字数，超限行加暖色标记</div></div>
