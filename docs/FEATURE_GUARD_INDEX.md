@@ -12,7 +12,10 @@
 | 相似句浮窗 | 右下角可拖动/缩放，打开不抢焦点；位置/尺寸持久化；折叠/复位；宽屏双栏；Esc 仅在浮窗内焦点时关闭 | workspace-contract（drag/resize/persist/no list.focus） | SMOKE E109 |
 | TM/TB 动作后刷新 | 切行缓存后强制后台重读；写回/确认/拒绝失效当前行；术语 mutation bump revision 并刷新当前行；旧结果保留、按 rowId 去重、旧行不覆盖当前行 | workspace-contract（refresh helpers/force/epoch/调用点）+ 运行时触发探针 | SMOKE E110 |
 | 长文档列表视口锚点 | 状态/块/过滤重渲染不得把跳转后的列表拉回顶部；保留顶部段号与偏移 | workspace-contract（`previousTop`/anchorOffset） | SMOKE E111（待真机复测） |
-| 确认状态映射与切行保护 | `translated`/`translatedConfirmed` 归入确认；批量确认轮询认可；写回/拒绝异步返回不得覆盖已切换的编辑器 | `tests/test_row_status.js`；workspace-contract；SMOKE E111 | E111（待真机复测） |
+| 确认状态映射与切行保护 | `translated`/`translatedConfirmed` 归入确认；批量确认轮询认可；写回/拒绝异步返回不得覆盖已切换的编辑器 | `tests/test_row_status.js`；workspace-contract；SMOKE E111 | E111（真机二次确认收敛） |
+| 确认 watchdog / row cache | 确认后服务端被 autosave 改回 edited 时，短周期复核并用同一 rowId 重确认；`refreshRowCacheByRow` 用 1 基 rowNo | workspace-contract（watchdog/rowNo/重确认） | E111 |
+| 项目术语库记忆 | Ctrl+E/Ctrl+Q 按项目保存默认术语库；旧全局键迁移回退；项目 key 脱敏 | workspace-contract（`QUICK_TERM_MAP_KEY`/`quickTermProjectKey`） | E112（待双项目真机） |
+| 首次可编辑性能 | segmentInfo/QA 不挡编辑器；列表重绘延后；`detailFirstEditable` 可观测 | workspace-contract（`detailFirstEditable`/顺序）；`SERAPI_PERF` | E113（初步 172ms） |
 
 ## 2.0.5 新增/变更
 

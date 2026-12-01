@@ -1192,6 +1192,15 @@ function initSegmentScrollLoader() {
   }, { passive: true });
 }
 
+let segmentListRenderTimer = 0;
+function scheduleSegmentListRender(delay) {
+  clearTimeout(segmentListRenderTimer);
+  segmentListRenderTimer = setTimeout(() => {
+    segmentListRenderTimer = 0;
+    if (segments.length) renderSegmentList();
+  }, Math.max(0, Number(delay) || 0));
+}
+
 function renderSegmentList() {
   const __perfT0 = PERF_ON ? performance.now() : 0;
   const rows = visibleSegments();
@@ -3732,7 +3741,10 @@ function renderTermBases(items, selected) {
     const readonly = item.readOnly ? "（只读）" : "";
     return `<option value="${esc(item.guid || "")}">${esc(label + readonly)}</option>`;
   }).join("");
-  if (selected) select.value = String(selected);
+  const memory = readQuickTermMemory();
+  const preferred = memory && list.some((item) => String(item.guid || "") === String(memory.guid))
+    ? memory.guid : selected;
+  if (preferred) select.value = String(preferred);
   if (!list.length) setTermStatus("没有可用的 memoQ 术语库", true);
 }
 
@@ -4647,7 +4659,7 @@ async function rejectCurrentSegment() {
     // Nudge the native row so its badge/state is re-read after the server action.
     setTimeout(() => {
       try {
-        host.invokeEngineApi("refreshRowCacheByRow", [seg.key]).catch(() => {});
+        host.invokeEngineApi("refreshRowCacheByRow", [seg.no]).catch(() => {});
         host.invokeEngineApi("activateRow", [seg.no]).catch(() => {});
       } catch (_) {}
     }, 260);
@@ -4759,6 +4771,10 @@ async function saveCurrentSegment(confirm) {
         toast(`确认行不一致（写入 ${seg.key}，确认 ${confirmedRowId}），请重试`);
         return;
       }
+      // The Engine row cache can still hold the pre-confirm meta status even
+      // after the action result. Refresh this exact row (rowNo, not rowId) so
+      // the next readback cannot show the old "edited" value.
+      host.invokeEngineApi("refreshRowCacheByRow", [seg.no]).catch(() => {});
       // confirmSegment returns "pending"; the real status arrives through a
       // bridge row-action-result event. Keep the optimistic state briefly and
       // suppress list refreshes that would race the native action.
@@ -5616,6 +5632,16 @@ const statusVerifyInFlight = new Set();
 const confirmWatchdogs = new Map();
 const STATUS_RANK = { untranslated: 0, draft: 0, edited: 1, rejected: 1, confirmed: 2, reviewer1: 3, reviewer2: 4 };
 function statusRank(status) { return STATUS_RANK[String(status || "")] ?? 0; }
+function pendingStatusProtects(pending, incoming) {
+  if (!pending || !pending.status || Date.now() >= pending.until) return false;
+  const inRank = statusRank(incoming);
+  const pendingRank = statusRank(pending.status);
+  // Same-rank terminals are distinct (edited vs rejected). Keep the local
+  // action until its pending window closes instead of letting a stale read
+  // flip rejected -> edited or confirmed -> rejected.
+  return inRank < pendingRank
+    || (inRank === pendingRank && String(incoming || "") !== String(pending.status));
+}
 
 function normalizeConfirmText(value) {
   return String(value == null ? "" : value)
@@ -5660,35 +5686,28 @@ async function runConfirmWatchdog(state) {
       if (row) status = String(row.status || "");
     }
     if (statusRank(status) >= statusRank("confirmed")) {
-      // 原生 autosave 可能晚到；确认态再观察一个短窗口，避免 watchdog
-      // 刚好在 autosave 之前退出。
-      if ((state.stableChecks || 0) < 1) {
+      // Native autosave can arrive after the confirm response. Observe a few
+      // short windows; if a later read regresses, confirm again.
+      if ((state.stableChecks || 0) < 2) {
         state.stableChecks = (state.stableChecks || 0) + 1;
-        state.timer = setTimeout(() => runConfirmWatchdog(state), 3500);
+        state.timer = setTimeout(() => runConfirmWatchdog(state), 1500);
         return;
       }
       clearConfirmWatchdog(key);
       return;
     }
-    const listed = await host.invokeEngineApi("listRows", []).catch(() => null);
-    const rows = listed && listed.ok && listed.value && Array.isArray(listed.value.rows)
-      ? listed.value.rows : [];
-    const row = rows.find((item) => Number(item.rowNo) === Number(seg.no));
-    const actual = normalizeConfirmText(row && row.tgt);
-    const expected = normalizeConfirmText(state.expectedText);
-    if (!row || actual !== expected) {
-      // 服务端内容已经被别的来源改过；不能拿旧内容重新确认。
-            clearConfirmWatchdog(key);
-      return;
-    }
-    if (state.attempt >= 1) {
-            clearConfirmWatchdog(key);
+    // An edited row after an accepted confirm is usually the Engine's late
+    // autosave, not a content change (the target is often unavailable from a
+    // readSegment in a virtual row). Re-confirm the same row a bounded number
+    // of times; never touch the editor or local draft.
+    if (state.attempt >= 2) {
+      clearConfirmWatchdog(key);
       return;
     }
     state.attempt += 1;
-        const reply = await host.invokeEngineApi("confirmSegment", [seg.no, seg.key]);
+    const reply = await host.invokeEngineApi("confirmSegment", [seg.no, seg.key]);
     const ok = !!(reply && reply.ok && reply.value && reply.value.ok);
-        if (!ok) { clearConfirmWatchdog(key); return; }
+    if (!ok) { clearConfirmWatchdog(key); return; }
     pendingRowStatus.set(key, { status: "confirmed", until: Date.now() + 12000 });
     statusDowngradeAllowed.delete(key);
     seg.status = "confirmed";
@@ -5696,7 +5715,8 @@ async function runConfirmWatchdog(state) {
     renderSegmentList();
     if (segments[state.current] === seg) renderEditor(seg);
     $("#statusNote").textContent = `第 ${seg.no} 段 · 已重新确认`;
-    state.timer = setTimeout(() => runConfirmWatchdog(state), 3500);
+    state.stableChecks = 0;
+    state.timer = setTimeout(() => runConfirmWatchdog(state), 1200);
   } catch (_) {
     clearConfirmWatchdog(key);
   }
@@ -5711,7 +5731,11 @@ function armConfirmWatchdog(seg, expectedText, localSeq) {
     localSeq: Number(localSeq) || 0, attempt: 0, timer: null,
   };
   confirmWatchdogs.set(key, state);
-  state.timer = setTimeout(() => runConfirmWatchdog(state), 6000);
+  // Start checking as soon as the confirm response settles instead of waiting
+  // through the whole autosave window; a transient edited must be re-confirmed
+  // before the user checks the web editor. A second pass still covers the
+  // late Engine autosave.
+  state.timer = setTimeout(() => runConfirmWatchdog(state), 1500);
   }
 
 function rowsSignature(rows) {
@@ -5846,9 +5870,9 @@ async function refreshWorkspaceFromEngineInner(force = false) {
         for (const seg of segments) {
           const pending = pendingRowStatus.get(String(seg.key));
           if (!pending) continue;
-          if (Date.now() < pending.until && statusRank(seg.status) < statusRank(pending.status)) {
+          if (pendingStatusProtects(pending, seg.status)) {
             // A list snapshot older than the last native action must not pull the
-            // row status backwards (the "confirmed then draft" jitter).
+            // row status backwards or flip rejected <-> edited.
             seg.status = pending.status;
           } else {
             pendingRowStatus.delete(String(seg.key));
@@ -5974,7 +5998,7 @@ async function legacySyncRowStatuses(host) {
         continue;
       }
       const pending = pendingRowStatus.get(key);
-      if (pending && Date.now() < pending.until && statusRank(status) < statusRank(pending.status)) continue;
+      if (pendingStatusProtects(pending, status)) continue;
       seg.status = status;
       noteFilterStatusChange(seg.no, status);
       changed = true;
@@ -6099,7 +6123,7 @@ function applyEventStatus(seg, status) {
   if (!seg || !status || seg.status === status) return false;
   const key = String(seg.key);
   const pending = pendingRowStatus.get(key);
-  if (pending && Date.now() < pending.until && statusRank(status) < statusRank(pending.status)) return false;
+  if (pendingStatusProtects(pending, status)) return false;
     if (pending) pendingRowStatus.delete(key);
   seg.status = status;
   noteFilterStatusChange(seg.no, status);
@@ -6235,7 +6259,7 @@ async function refreshVisibleStatuses() {
       }
       const pending = pendingRowStatus.get(key);
       // 确认/拒绝的请求还在途时，允许短暂保留乐观状态；过期后以服务端为准。
-      if (pending && Date.now() < pending.until && statusRank(status) < statusRank(pending.status)) continue;
+      if (pendingStatusProtects(pending, status)) continue;
       if (pending) pendingRowStatus.delete(key);
       if (seg.status !== status) {
                 seg.status = status;
@@ -6421,6 +6445,7 @@ if (event.type === "row-action-result") {
 
 async function loadSegmentDetail(index) {
   if (workspaceSource !== "engine-listRows") return;
+  const __detailT0 = PERF_ON ? performance.now() : 0;
   const host = window.serapiHost;
   const seg = segments[index];
   if (!host || !host.invokeEngineApi || !host.sidecar || !seg) return;
@@ -6505,6 +6530,17 @@ async function loadSegmentDetail(index) {
       seg._hasTags = Array.isArray(raw.value.tokens) && raw.value.tokens.some((t) => t && t.t === "tag");
     }
     if (segments[state.current] !== seg) return;
+    // The row text is ready now. Make the editor editable before the optional
+    // segment metadata and QA lint finish; those panes update independently.
+    seg._detailLoading = false;
+    // First priority is the editable body. The full 2k+ row skeleton can
+    // take hundreds of ms to lay out; never put it in front of the editor.
+    if (!localEditing) renderEditor(seg);
+    else {
+      $("#targetState").textContent = statusLabels[seg.status] || seg.status;
+      applyLimitSnapshot(seg, computeLimitSnapshot(seg));
+    }
+    if (PERF_ON) perfAdd("detailFirstEditable", performance.now() - __detailT0);
     // Start the slow TM/TB request alongside segmentInfo/QA instead of after
     // all detail work finishes. The hits pane owns its own loading state.
     loadHitsForSegment(seg, index).catch(() => {});
@@ -6548,19 +6584,21 @@ async function loadSegmentDetail(index) {
         seg.qa = qaIssues.length;
       }
     }
-    renderSegmentList();
-    renderQA();
-    if (!localEditing) {
-      renderEditor(seg);
-    } else {
+    // Metadata/QA are background work now. Defer the full list repaint so it
+    // cannot sit in the same task as the first editable frame on long docs.
+    setTimeout(() => {
+      if (segments[state.current] !== seg) return;
+      renderSegmentList();
+      renderQA();
+      renderSegmentInfoExtras();
+    }, 60);
+    if (localEditing) {
       // Keep the caret/content exactly where the translator left it.
       $("#targetState").textContent = statusLabels[seg.status] || seg.status;
       applyLimitSnapshot(seg, computeLimitSnapshot(seg));
     }
-    seg._detailLoading = false;
     if (restoredDraft) toast("已恢复本地草稿");
     else if (seg._draftConflict) toast("本地草稿与服务器版本不一致，未自动覆盖");
-    loadHitsForSegment(seg, index);
     scheduleHitsPrefetch(seg, index);
     loadContextForSegment(seg, index);
     $("#statusNote").textContent = localEditing
@@ -6596,7 +6634,11 @@ function selectSegment(no, source) {
     }
   }
   renderHits();
-  renderSegmentList(); renderContext(); renderEditor(chosen);
+  renderContext();
+  // Paint the editor before rebuilding the 2k+ row list. Reordering this was
+  // the difference between "click then wait" and an immediately editable row.
+  renderEditor(chosen);
+  scheduleSegmentListRender(60);
   $("#statusNote").textContent = `第 ${segments[idx].no} 段 · ${statusLabels[segments[idx].status]}`;
   document.querySelector(`#segList .seg[data-no="${no}"]`)?.scrollIntoView({ block: "nearest" });
   loadSegmentDetail(idx);
@@ -8028,6 +8070,7 @@ document.addEventListener("keydown", (event) => {
 
 const ENGINE_AUTO_CLOSE_KEY = "serapi:engineAutoClose";
 const QUICK_TERM_KEY = "serapi:quickTermMemory";
+const QUICK_TERM_MAP_KEY = "serapi:quickTermMemoryByProject";
 const UPDATE_LAST_KEY = "serapi:updateLastCheck";
 const UPDATE_SKIP_KEY = "serapi:updateSkipped";
 let lastUpdateInfo = null;
@@ -8045,7 +8088,24 @@ function applyEngineAutoClose(enabled) {
   }
 }
 
+function quickTermProjectKey() {
+  return String(tagProfileProjectKey || "").trim() || "default";
+}
+
+function readQuickTermMap() {
+  try {
+    const data = JSON.parse(localStorage.getItem(QUICK_TERM_MAP_KEY) || "{}");
+    return data && typeof data === "object" && !Array.isArray(data) ? data : {};
+  } catch (_) { return {}; }
+}
+
 function readQuickTermMemory() {
+  const map = readQuickTermMap();
+  const project = quickTermProjectKey();
+  const scoped = map[project];
+  if (scoped && scoped.guid) return scoped;
+  // Migration fallback: the old global selection remains the default until
+  // this project gets its own memory.
   try {
     const data = JSON.parse(localStorage.getItem(QUICK_TERM_KEY) || "null");
     return data && data.guid ? data : null;
@@ -8054,12 +8114,23 @@ function readQuickTermMemory() {
 
 function rememberQuickTerm(tbGuid, tbName) {
   if (!tbGuid) return;
-  try { localStorage.setItem(QUICK_TERM_KEY, JSON.stringify({ guid: String(tbGuid), name: String(tbName || "") })); } catch (_) {}
+  const entry = { guid: String(tbGuid), name: String(tbName || "") };
+  const map = readQuickTermMap();
+  map[quickTermProjectKey()] = entry;
+  try {
+    localStorage.setItem(QUICK_TERM_MAP_KEY, JSON.stringify(map));
+    localStorage.setItem(QUICK_TERM_KEY, JSON.stringify(entry));
+  } catch (_) {}
   renderSettingsState();
 }
 
 function clearQuickTermMemory() {
-  try { localStorage.removeItem(QUICK_TERM_KEY); } catch (_) {}
+  const map = readQuickTermMap();
+  delete map[quickTermProjectKey()];
+  try {
+    localStorage.setItem(QUICK_TERM_MAP_KEY, JSON.stringify(map));
+    localStorage.removeItem(QUICK_TERM_KEY);
+  } catch (_) {}
   renderSettingsState();
 }
 
@@ -8604,6 +8675,11 @@ function initSettings() {
   applyInfoCollapsed(infoSectionCollapsed());
   document.querySelector("#infoToggleRail")?.addEventListener("click", toggleInfoSection);
   document.querySelector("#infoToggleIcon")?.addEventListener("click", toggleInfoSection);
+  document.querySelector("#termBase")?.addEventListener("change", (event) => {
+    const select = event.currentTarget;
+    const option = select && select.selectedOptions && select.selectedOptions[0];
+    if (select && select.value) rememberQuickTerm(select.value, option ? option.textContent : "");
+  });
   document.querySelector("#settingsClose").addEventListener("click", () => { overlay.hidden = true; clearSettingHighlight(); });
   document.querySelectorAll("#settingsNav [data-settings-section]").forEach((btn) => {
     btn.addEventListener("click", () => showSettingsSection(btn.dataset.settingsSection));

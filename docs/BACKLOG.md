@@ -44,19 +44,19 @@
 
 ### 11. Ctrl+E 默认术语库按项目记忆
 
-- 状态：`待方案`
-- 现状：`QuickTermMemory` 是全局单值（`serapi:quickTermMemory`），Ctrl+E 打开术语浮层时默认术语库不会随项目切换。
+- 状态：`已实现，待真机双项目验证`
+- 现状：`QuickTermMemory` 已按项目保存到 `serapi:quickTermMemoryByProject`；旧全局记忆作为迁移回退。
 - 目标：Ctrl+E（以及 Ctrl+Q 快捷添加）记住**每个项目最后一次选择的术语库**；切回该项目自动选中；没有项目记忆时回退全局/当前默认。
 - 约束：项目 key 使用现有 `tagProfileProjectKey` 或工程 URL 的脱敏 hash，不把真实项目名/GUID 写进日志；记忆只存术语库标识和显示名；设置里可清除当前项目默认。
 - 守卫：离线配置/项目 key 测试 + 真机两个项目来回切换；SMOKE 新增 E112。
 
 ### 12. 首次可编辑延迟与 TMTB 加载关系
 
-- 状态：`待测量`
-- 现状：`loadSegmentDetail` 在 `readSegment` 后还会串行等待 `segmentInfo` 和 `lintEngine`，最后才 `renderEditor`；TM/TB 其实已异步启动。
-- 目标：先量化 `readSegment` / normalize / segmentInfo / lint / hits 各自耗时，确认用户体感；再决定是否把 QA/段信息改成后台补全，编辑器先可编辑。
-- 不先猜优化；用 `SERAPI_PERF` 计时和真机长文档对比。
-- 守卫：性能基线记录到 `docs/PERFORMANCE.md`；SMOKE E113。
+- 状态：`已实现首版，待基线复测`
+- 现状：`segmentInfo` / QA 已移出首次可编辑前置条件；编辑器先渲染，段列表重绘延后。
+- 初步：2,150 段选择未加载第 2000 段，首次可编辑约 172ms（dev，`SERAPI_PERF=1`）。
+- 后续：继续拆 `readSegment` / normalize / segmentInfo / lint / hits 的独立耗时；大列表 DOM 仍是瓶颈。
+- 守卫：`detailFirstEditable` 计时 + workspace-contract；SMOKE E113。
 
 ### 6. 相似句/模板范围与质量
 

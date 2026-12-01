@@ -7,7 +7,7 @@
 | bug | 根因类别 | 守卫 |
 |---|---|---|
 | 长文档新打开后跳到第 1500 段，随后滚动触发选区/块加载时，视图突然跳回文档开头约 20 多段；当前选区/焦点丢失 | 焦点/虚拟滚动竞态 | `renderSegmentList` 以前每次 `innerHTML` 都重置 `scrollTop`；现在保留顶部段号和偏移，状态/块刷新不再回跳；`electron/tests/workspace-contract.js` + SMOKE E111（待真机复测） |
-| 确认后网页服务端仍是已编辑，疑似发生在选区交界处的行 | 状态映射/异步切行 | 补 `translated`/`translatedConfirmed` 到确认映射和批量确认轮询；写回/拒绝异步返回时只有当前行仍是目标行才重渲染编辑器，避免切行途中旧行覆盖；`tests/test_row_status.js` + workspace-contract + SMOKE E111（待真机复测） |
+| 确认后网页服务端仍是已编辑，疑似发生在选区交界处的行 | 状态映射/异步切行 | 补 `translated`/`translatedConfirmed` 到确认映射和批量确认轮询；写回/拒绝异步返回时只有当前行仍是目标行才重渲染编辑器；确认 watchdog 短周期复核并按同一 rowId 重确认；`refreshRowCacheByRow` 改用 rowNo；`tests/test_row_status.js` + workspace-contract + SMOKE E111（真机 edited→reviewer2 约 8s 收敛，继续测） |
 | Ctrl+Q 只读当前浏览器 selection，未复用 Ctrl+E 的双侧选区记忆，用户被迫重新选两侧 | 交互逻辑 | Ctrl+Q 与 Ctrl+E 共用 `paneSelectionMemory` 回退；只有一侧时打开术语窗口预填；workspace-contract + SMOKE E108 |
 | 相似句抽屉固定右侧且打开时 `list.focus()` 抢焦点，列表/详情挤在窄窗口 | 交互布局 | 右下角可拖动/缩放浮窗，打开不 focus，位置/尺寸持久化，宽屏双栏；workspace-contract + SMOKE E109 |
 | 写回、术语新增/编辑、切行后 TM/TB 命中缓存未及时失效，最长等 60s/20s | 缓存失效 | 写回/确认/拒绝、术语 mutation、切行统一失效并按 rowId 后台刷新；`hitsEpoch`/force + stale-while-revalidate；workspace-contract + SMOKE E110 |

@@ -222,6 +222,12 @@ assert.ok(app.includes('concordanceTokenHtml') && app.includes('renderTagPill(ru
 assert.ok(app.includes('openAssetCapture();') && !app.includes('else lookupCurrentWord();'), 'Ctrl+D captures a personal asset instead of dictionary lookup');
 assert.ok(!termsAdd.includes('newTermApi') && !termsAdd.includes('termContextReq = function'), 'terms_add must not shadow the working term context API');
 assert.ok(app.includes('function loadMoreSegments') && app.includes('initSegmentScrollLoader'), 'segment list loads adjacent windows near scroll edges');
+assert.ok(app.includes('QUICK_TERM_MAP_KEY') && app.includes('quickTermProjectKey')
+  && app.includes('readQuickTermMap') && app.includes('rememberQuickTerm'),
+  'Ctrl+E/Ctrl+Q termbase memory is scoped per project');
+assert.ok(app.includes('detailFirstEditable') && app.includes('seg._detailLoading = false;')
+  && app.includes('if (!localEditing) renderEditor(seg);'),
+  'segment metadata and QA no longer block the first editable render');
 assert.ok(allowJson.includes('"windowRows"') && app.includes('function loadVirtualBlock'), 'viewport scroll loads row blocks through windowRows');
 assert.ok(app.includes('function enableVirtualRows') && app.includes('function loadVirtualBlock'), 'server-side row model with block cache exists');
 assert.ok(app.includes('function renderVirtualEditor') && app.includes('段加载中'), 'unloaded rows render a skeleton editor');
