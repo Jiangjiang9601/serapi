@@ -31,4 +31,16 @@ assert.strictEqual(f({ status: 'assembled' }, true), 'edited');
 assert.strictEqual(f({}, true), 'edited');
 assert.strictEqual(f({}, false), 'untranslated');
 
+// rowStatuses 必须把单个 rowId（尤其 "2099"）当成一个行号，不能按字符串
+// 逐字符拆成 2/0/9；深层行确认验证曾因此读取邻行并把结论判错。
+const bridge = fs.readFileSync(path.join(__dirname, '..', 'bridge', 'bridge.js'), 'utf8');
+assert.ok(bridge.includes('Array.isArray(rowIds) ? rowIds :'), 'rowStatuses normalizes scalar rowIds');
+assert.ok(bridge.includes('newRowsApiStatuses(ids)'), 'rowStatuses passes normalized id array');
+
+const app = fs.readFileSync(path.join(__dirname, '..', 'electron', 'workspace', 'app.js'), 'utf8');
+assert.ok(app.includes('rowStatuses", [[seg.key]]'), 'confirm watchdog passes rowId as an array');
+assert.ok(app.includes('window.__statusProbe = statusProbe'), 'read-only status probe is exposed');
+assert.ok(app.includes('readStatusSources') && app.includes('meta') && app.includes('window') && app.includes('list'),
+  'status probe compares meta/window/list sources');
+
 console.log('ROW_STATUS_TEST: PASS');

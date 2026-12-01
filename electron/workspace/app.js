@@ -4919,6 +4919,7 @@ async function saveCurrentSegment(confirm) {
       // after the action result. Refresh this exact row (rowNo, not rowId) so
       // the next readback cannot show the old "edited" value.
       host.invokeEngineApi("refreshRowCacheByRow", [seg.no]).catch(() => {});
+      traceStatusSources(seg);
       // confirmSegment returns "pending"; the real status arrives through a
       // bridge row-action-result event. Keep the optimistic state briefly and
       // suppress list refreshes that would race the native action.
@@ -5817,7 +5818,7 @@ async function runConfirmWatchdog(state) {
   }
   try {
     let status = "";
-    const meta = await host.invokeEngineApi("rowStatuses", [seg.key]).catch(() => null);
+    const meta = await host.invokeEngineApi("rowStatuses", [[seg.key]]).catch(() => null);
     if (meta && meta.ok && meta.value && Array.isArray(meta.value.rows)) {
       const found = meta.value.rows.find((row) => String(row.rowId) === key);
       if (found) status = String(found.status || "");
@@ -6106,6 +6107,63 @@ function segmentRowId(seg) {
   return Number.isFinite(no) && no > 0 ? no - 1 : null;
 }
 
+// Read-only source probe for the confirm/status cache mismatch. It never
+// writes to memoQ; the optional forced row-cache refresh is a read that can
+// reveal whether the window cache was merely stale.
+async function readStatusSources(rowNo) {
+  const host = window.serapiHost;
+  const seg = segments.find((item) => Number(item.no) === Number(rowNo));
+  const rowId = segmentRowId(seg);
+  if (!host || !host.invokeEngineApi || rowId === null) return null;
+  const [metaReply, windowReply, listReply] = await Promise.all([
+    host.invokeEngineApi("rowStatuses", [[rowId]]).catch(() => null),
+    host.invokeEngineApi("windowRows", [Math.max(0, Number(rowNo) - 1), 1]).catch(() => null),
+    host.invokeEngineApi("listRows", []).catch(() => null),
+  ]);
+  const metaRows = metaReply && metaReply.ok && metaReply.value && metaReply.value.rows;
+  const windowRows = windowReply && windowReply.ok && windowReply.value && windowReply.value.rows;
+  const listRows = listReply && listReply.ok && listReply.value && listReply.value.rows;
+  const meta = (metaRows || []).find((row) => String(row && (row.rowId ?? row.id)) === String(rowId));
+  const windowRow = (windowRows || []).find((row) => Number(row && row.rowNo) === Number(rowNo));
+  const listRow = (listRows || []).find((row) => Number(row && row.rowNo) === Number(rowNo));
+  return {
+    at: Date.now(),
+    rowNo: Number(rowNo),
+    rowId,
+    meta: meta && meta.status || "",
+    window: windowRow && windowRow.status || "",
+    list: listRow && listRow.status || "",
+  };
+}
+
+async function statusProbe(rowNo) {
+  const before = await readStatusSources(rowNo);
+  const host = window.serapiHost;
+  try {
+    await host.invokeEngineApi("refreshRowCacheByRow", [Number(rowNo)]);
+  } catch (_) {}
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  const after = await readStatusSources(rowNo);
+  return { rowNo: Number(rowNo), before, after };
+}
+
+function traceStatusSources(seg) {
+  if (!PERF_ON || !seg || !seg.no) return;
+  window.__statusTrace = window.__statusTrace || [];
+  const rowNo = Number(seg.no);
+  [0, 100, 300, 1000, 3000, 6000].forEach((delay) => {
+    setTimeout(async () => {
+      const sample = await readStatusSources(rowNo).catch(() => null);
+      if (sample) {
+        window.__statusTrace.push(sample);
+        if (window.__statusTrace.length > 60) window.__statusTrace.splice(0, window.__statusTrace.length - 60);
+      }
+    }, delay);
+  });
+}
+window.__statusProbe = statusProbe;
+window.__statusTrace = [];
+
 // 左栏状态必须以服务端 meta.status 为准。listRows 返回的是 Engine 行缓存，
 // 写入回包/旧窗口都可能让它比服务器旧；缓存快照一应用就会把已确认行批量
 // 降级成“已编辑”。这里只做一次 metaOnly 只读刷新，不碰正文和缓存窗。
@@ -6194,7 +6252,7 @@ async function verifyStatusWithTwoSources(key, expectedStatus) {
     if (!current || current.status !== expectedStatus) return;
     const readSources = async () => {
       const [metaReply, listReply] = await Promise.all([
-        host.invokeEngineApi("rowStatuses", [id]),
+        host.invokeEngineApi("rowStatuses", [[id]]),
         host.invokeEngineApi("listRows", []),
       ]);
       const metaRows = metaReply && metaReply.ok && metaReply.value && metaReply.value.rows;

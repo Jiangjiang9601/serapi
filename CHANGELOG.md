@@ -14,6 +14,7 @@
 - 补 `translated` / `translatedConfirmed` 到确认状态映射，补齐批量确认轮询的确认态判断；
 - 写回/拒绝异步返回时，只有当前行仍是目标行才重渲染编辑器，避免切行途中把旧行内容写回新编辑器；
 - 确认 watchdog 改为短周期复核，发现服务端被 autosave 改回 edited 时按同一 rowId 重新确认；
+- 修复 `rowStatuses` 把 `"2099"` 这类多位数 rowId 当字符数组拆成 2/0/9 的问题；深层行确认验证现可读取自身状态；
 - `refreshRowCacheByRow` 使用 1 基 rowNo，不再把 rowId 当行号刷新邻行；
 - pending 状态保护区分 rejected/edited 同 rank，避免拒绝后被旧刷新翻回 edited。
 

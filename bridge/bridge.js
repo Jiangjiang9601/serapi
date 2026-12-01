@@ -241,7 +241,7 @@
       }
       return __rowListOld;
     }
-    window.__md.api.listRows = function () { return newRowListOld().listRows(); }; window.__md.api.startRows = function () { return newRowsApiStart.apply(null, arguments); }; window.__md.api.prevRows = function (count) { return window.__mdRowsApi.prev(newRowsDeps(), count || 100); }; window.__md.api.rowStatuses = function (rowIds) { return newRowsRuntime().newRowsApiStatuses(rowIds || []); }; window.__md.api.rowMeta = function () { return newRowsRuntime().newRowsApiMeta(); };
+    window.__md.api.listRows = function () { return newRowListOld().listRows(); }; window.__md.api.startRows = function () { return newRowsApiStart.apply(null, arguments); }; window.__md.api.prevRows = function (count) { return window.__mdRowsApi.prev(newRowsDeps(), count || 100); }; window.__md.api.rowStatuses = function (rowIds) { var ids = Array.isArray(rowIds) ? rowIds : (rowIds == null ? [] : [rowIds]); return newRowsRuntime().newRowsApiStatuses(ids); }; window.__md.api.rowMeta = function () { return newRowsRuntime().newRowsApiMeta(); };
     var __filterWorkflow = null;
     function newFilterWorkflow() {
       if (!__filterWorkflow) {
