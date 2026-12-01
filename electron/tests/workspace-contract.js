@@ -26,6 +26,8 @@ assert.ok(app.includes('previewContextReq') && app.includes('function applyPrevi
 assert.ok(!app.includes('workspace.normalize_context')
   && app.includes('原文|翻译|source|target'),
   'source/translation preview cells are excluded from segment info');
+assert.ok(app.includes('previewRows[Number(seg.no)]'),
+  'segment info reads the latest preview row map after virtual row replacement');
 assert.ok(app.includes('function normalizeStatus') && app.includes('function statusLabel')
   && app.includes('partiallyEdited') && app.includes('statusClassOf'),
   'raw memoQ statuses including partiallyEdited are normalized before display');
@@ -216,10 +218,10 @@ assert.ok(app.includes('paneSelectionMemory') && app.includes('selectionchange')
   && app.includes('selectedTextIn(".source-text") || paneSelectionMemory.source')
   && app.includes('selectedTextIn(".target-text") || paneSelectionMemory.target'),
   'Ctrl+E and Ctrl+Q remember selections from both panes');
-assert.ok(html.includes('paneSelectionBar') && html.includes('paneSelectionCount')
-  && app.includes('updatePaneSelectionBar') && app.includes('clearPaneSelections')
+assert.ok(!html.includes('paneSelectionBar') && !app.includes('updatePaneSelectionBar')
+  && app.includes('function clearPaneSelections')
   && app.includes('if (!selection || selection.isCollapsed) clearPaneSelections()'),
-  'dual-selection bar clears on a plain click and never needs an explicit unpin control');
+  'the selection bar is removed; native selection memory/highlight still clears on a plain click');
 assert.ok(app.includes('function insertTargetLineBreak') && app.includes('lineRuns.splice') && app.includes('focusTargetLine'), 'Enter splits a target line into a new editor row');
 assert.ok(app.includes('function mergeTargetLineIntoPrevious') && app.includes('event.key !== "Backspace"'), 'Backspace at a line start merges into the previous line');
 assert.ok(app.includes('source-only') && app.includes('code-row:not(.source-only)'), 'source-only alignment rows never create trailing target newline tags');
@@ -298,7 +300,8 @@ assert.ok(app.includes('function refreshHitsAfterAction') && app.includes('funct
   'writing, term mutations and switching invalidate/reload TM/TB with stale-while-revalidate');
 assert.ok(app.includes('options.background') || app.includes('{ background: true }'), 'background revalidation does not blank the visible TM/TB pane');
 assert.ok(app.includes('draftTimers.delete(seg.key)'), 'draft timers are cleaned up after saving');
-assert.ok(app.includes('TM/TB must still refresh'), 'refocusing a cached segment still triggers the TM/TB pane');
+assert.ok(app.includes('TM/TB and the preview') && app.includes('loadContextForSegment(seg, index)'),
+  'refocusing a cached segment still refreshes TM/TB and the preview table');
 assert.ok(app.includes('function diffPlainText') && app.includes('hitRateValue(hit) >= 100'), '>=100% TM hits suppress the source diff and ignore tag placeholders');
 assert.ok(app.includes('function applyWindowBackgroundConfig'), 'background tuning is applied as CSS variables');
 assert.ok(app.includes('LEGACY_OUTER_THEMES') && app.includes('TAG_PALETTES'), 'old theme values migrate to paired themes');
@@ -377,6 +380,12 @@ assert.ok(app.includes('function applyQaFocus') && app.includes('rangesForQaMatc
   'QA clicks jump to the row and highlight matching source/target text without rewriting the editor');
 assert.ok(app.includes('function scheduleLiveQaLint') && app.includes('qaIssuesFromLint'),
   'QA reruns against the live editor after input');
+assert.ok(app.includes('qa-focus-mode') && css.includes('body.qa-focus-mode ::highlight(serapi-term-src)')
+  && css.includes('text-decoration: underline dotted') && css.includes('.code-row.over-limit { background: transparent; }'),
+  'highlight hierarchy keeps terms/punctuation quiet and suppresses ambient marks in QA focus');
+assert.ok(app.includes('function scheduleAmbientWork') && app.includes('requestIdleCallback')
+  && app.includes('cancelAmbientWork'),
+  'ambient highlights and side panels are idle work that can be cancelled on row switch');
 assert.ok(app.includes('function punctuationRect')
   && app.includes('event.clientX < rect.left - pad'),
   'punctuation tooltip only triggers inside the glyph box');

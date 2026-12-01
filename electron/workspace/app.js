@@ -26,6 +26,7 @@ let similarRefreshTimer = null;
 let qaFocus = null;
 let contextLines = [];
 let previewRows = {};
+let previewContextDoc = "";
 let qaIssues = [];
 let hits = [];
 let hitsLoadSeq = 0;
@@ -52,6 +53,49 @@ let dataSourceAnnounced = false;
 let qaConfig = null;
 let qaLintTimer = 0;
 let qaLintSeq = 0;
+let ambientWorkSeq = 0;
+let ambientWorkTimer = 0;
+let ambientWorkIdle = 0;
+
+function cancelAmbientWork() {
+  ambientWorkSeq += 1;
+  clearTimeout(ambientWorkTimer);
+  ambientWorkTimer = 0;
+  if (ambientWorkIdle && typeof cancelIdleCallback === "function") {
+    try { cancelIdleCallback(ambientWorkIdle); } catch (_) {}
+  }
+  ambientWorkIdle = 0;
+}
+
+function scheduleAmbientWork(seg, index, delay) {
+  cancelAmbientWork();
+  const seq = ambientWorkSeq;
+  const run = () => {
+    ambientWorkTimer = 0;
+    ambientWorkIdle = 0;
+    if (seq !== ambientWorkSeq) return;
+    const live = segments[state.current];
+    if (!live || !seg || String(live.key) !== String(seg.key)) return;
+    const t0 = PERF_ON ? performance.now() : 0;
+    renderHits();
+    renderContext();
+    renderQA();
+    renderSegmentInfoExtras();
+    schedulePunctuationView();
+    scheduleTermHighlights();
+    if (PERF_ON) perfAdd("ambientWork", performance.now() - t0, { rows: segments.length });
+  };
+  const start = () => {
+    if (seq !== ambientWorkSeq) return;
+    if (typeof requestIdleCallback === "function") {
+      ambientWorkIdle = requestIdleCallback(run, { timeout: 200 });
+    } else {
+      ambientWorkTimer = setTimeout(run, 16);
+    }
+  };
+  if (Number(delay) > 0) ambientWorkTimer = setTimeout(start, Number(delay));
+  else start();
+}
 const SEGMENT_DETAIL_CACHE_TTL_MS = 15000;
 const segmentDetailCache = new Map();
 const segmentDetailInFlight = new Map();
@@ -2595,7 +2639,6 @@ function renderEditor(seg) {
   requestAnimationFrame(updateSplitHandle);
   if (PERF_ON) perfAdd("renderEditor", performance.now() - __perfT0,
     { lines: (seg.tgtLines || []).length, tags: Array.isArray(seg.tgtTags) ? seg.tgtTags.length : 0 });
-  schedulePunctuationView();
   if (seg._focusOnRender && !seg._detailLoading && segments[state.current] === seg) {
     seg._focusOnRender = false;
     requestAnimationFrame(() => {
@@ -2606,7 +2649,13 @@ function renderEditor(seg) {
 }
 
 function previewInfoLines(seg) {
-  const lines = Array.isArray(seg && seg.previewTextLines) ? seg.previewTextLines : [];
+  // The virtual scaffold can replace a loaded row object after preview data
+  // arrives. Keep the row map as the source of truth instead of relying only
+  // on seg.previewTextLines copied at event time.
+  const row = seg ? previewRows[Number(seg.no)] : null;
+  const lines = row && Array.isArray(row.previewTextLines)
+    ? row.previewTextLines
+    : (Array.isArray(seg && seg.previewTextLines) ? seg.previewTextLines : []);
   return lines.filter((line) => {
     if (!line || (!line.label && !line.value)) return false;
     return !/原文|翻译|source|target/i.test(String(line.label || ""));
@@ -2618,7 +2667,8 @@ function renderSegmentInfoExtras() {
   const host = document.querySelector("#infoExtras");
   if (!host) return;
   if (!seg) { host.innerHTML = ""; renderPreviewTextLines(null); updateInfoSummary(null); return; }
-  const maxLen = Number(seg.maxLen) || 0;
+  const previewRow = previewRows[Number(seg.no)] || null;
+  const maxLen = Number((previewRow && previewRow.maxLen) || seg.maxLen) || 0;
   const lines = previewInfoLines(seg);
   const section = document.querySelector("#infoSection");
   if (section) section.hidden = !maxLen && !lines.length;
@@ -3706,10 +3756,8 @@ function nextTermReq() {
   return "term-" + termReqSeq;
 }
 
-// Chromium has one document Selection, so the source selection disappears as
-// soon as the user selects the target (or vice versa). Remember the last
-// non-empty selection from each pane independently; Ctrl+E can then fill both
-// term boxes even though the two selections cannot coexist visually.
+// The selection bar was removed, but the two-pane selection memory/highlight
+// stays: it keeps Ctrl+E/Ctrl+Q useful without moving the editor UI.
 const paneSelectionMemory = { source: "", target: "" };
 const paneSelectionRanges = { source: null, target: null };
 const paneHighlightNames = { source: "serapi-source-memory", target: "serapi-target-memory" };
@@ -3717,49 +3765,22 @@ const paneHighlightNames = { source: "serapi-source-memory", target: "serapi-tar
 function setPaneSelectionHighlight(kind, range) {
   paneSelectionRanges[kind] = range ? range.cloneRange() : null;
   try {
-    if (!window.CSS || !CSS.highlights || typeof Highlight !== "function") { updatePaneSelectionBar(); return; }
-    if (!range) { CSS.highlights.delete(paneHighlightNames[kind]); updatePaneSelectionBar(); return; }
+    if (!window.CSS || !CSS.highlights || typeof Highlight !== "function") return;
+    if (!range) { CSS.highlights.delete(paneHighlightNames[kind]); return; }
     CSS.highlights.set(paneHighlightNames[kind], new Highlight(range.cloneRange()));
   } catch (_) {}
-  updatePaneSelectionBar();
-}
-
-function updatePaneSelectionBar() {
-  const bar = document.querySelector("#paneSelectionBar");
-  if (!bar) return;
-  const source = String(paneSelectionMemory.source || "").trim();
-  const target = String(paneSelectionMemory.target || "").trim();
-  bar.hidden = !source && !target;
-  const setChip = (kind, text) => {
-    const chip = bar.querySelector(`[data-pane="${kind}"]`);
-    if (!chip) return;
-    chip.hidden = !text;
-    const label = chip.querySelector("b");
-    if (label) {
-      label.textContent = text.length > 28 ? text.slice(0, 28) + "…" : text;
-      chip.title = text;
-    }
-  };
-  setChip("source", source);
-  setChip("target", target);
-  const count = document.querySelector("#paneSelectionCount");
-  if (count) count.textContent = `${(source ? 1 : 0) + (target ? 1 : 0)}/2`;
 }
 
 function clearPaneSelections() {
   paneSelectionMemory.source = "";
   paneSelectionMemory.target = "";
-  clearPaneSelectionHighlights();
-  updatePaneSelectionBar();
-}
-
-function clearPaneSelectionHighlights() {
   paneSelectionRanges.source = null;
   paneSelectionRanges.target = null;
   try {
-    if (!window.CSS || !CSS.highlights) return;
-    CSS.highlights.delete(paneHighlightNames.source);
-    CSS.highlights.delete(paneHighlightNames.target);
+    if (window.CSS && CSS.highlights) {
+      CSS.highlights.delete(paneHighlightNames.source);
+      CSS.highlights.delete(paneHighlightNames.target);
+    }
   } catch (_) {}
 }
 
@@ -3795,7 +3816,6 @@ function rememberPaneSelections() {
     paneSelectionMemory.target = target.slice(0, 240);
     setPaneSelectionHighlight("target", capturePaneSelectionRange(".target-text"));
   }
-  updatePaneSelectionBar();
 }
 document.addEventListener("selectionchange", () => {
   const t0 = PERF_ON ? performance.now() : 0;
@@ -3804,8 +3824,7 @@ document.addEventListener("selectionchange", () => {
 });
 
 // A plain click outside a text pane, or a caret click inside one without
-// dragging a selection, ends the dual-selection memory. Selecting in the other
-// pane keeps the first side so the user can build a source/target pair.
+// dragging a selection, ends the remembered pair/highlight.
 document.addEventListener("pointerdown", (event) => {
   const target = event.target;
   if (target && target.closest && target.closest(".source-text, .target-text")) return;
@@ -4260,6 +4279,7 @@ function clearQaFocusHighlight() {
       CSS.highlights.delete("qa-source-focus");
     }
   } catch (_) {}
+  document.body.classList.remove("qa-focus-mode");
   document.querySelectorAll("#codePane .code-row.qa-focus, #codePane .code-row.qa-row").forEach((row) => {
     row.classList.remove("qa-focus", "qa-row");
   });
@@ -4310,6 +4330,7 @@ function applyQaFocus() {
   const source = row.querySelector(".source-text");
   const ranges = target ? rangesForQaMatch(target, qaFocus.match) : [];
   const sourceRanges = source ? rangesForQaMatch(source, qaFocus.match) : [];
+  document.body.classList.add("qa-focus-mode");
   if (window.CSS && CSS.highlights && typeof Highlight !== "undefined") {
     try {
       if (ranges.length) CSS.highlights.set("qa-focus", new Highlight(...ranges));
@@ -4650,6 +4671,7 @@ function applyPreviewContext(rows) {
   if (!Array.isArray(rows)) return;
   for (const row of rows) {
     if (!row || !Number.isFinite(Number(row.rowNo))) continue;
+    if (Number(row.rowNo) > segments.length) continue;
     previewRows[Number(row.rowNo)] = row;
     const seg = segments.find((item) => Number(item.no) === Number(row.rowNo));
     if (!seg) continue;
@@ -4664,7 +4686,16 @@ async function loadContextForSegment(seg, index) {
   const host = window.serapiHost;
   if (!host || !host.invokeEngineApi) return;
   try {
-    const started = await host.invokeEngineApi("previewContextReq", []);
+    const docKey = String(currentDocumentUrl || "current-document");
+    const force = !previewContextDoc || previewContextDoc !== docKey;
+    if (force) {
+      previewContextDoc = docKey;
+      previewRows = {};
+      for (const item of segments) {
+        if (item && !item._virtual) item.previewTextLines = [];
+      }
+    }
+    const started = await host.invokeEngineApi("previewContextReq", [force]);
     if (segments[index] !== seg) return;
     if (started && started.ok && started.value && Array.isArray(started.value.rows)) {
       applyPreviewContext(started.value.rows);
@@ -5942,6 +5973,8 @@ async function refreshWorkspaceFromEngineInner(force = false) {
       virtualLoadingBlocks.clear();
       segmentDetailCache.clear();
       segmentDetailInFlight.clear();
+      previewRows = {};
+      previewContextDoc = "";
       similarDetailOpen = false;
       scheduleSimilarRefresh(180);
       resetDocumentFilterForDocumentChange();
@@ -6680,9 +6713,11 @@ async function loadSegmentDetail(index) {
     return;
   }
   if (seg._detailLoaded) {
-    // The detail endpoint only runs once per segment. TM/TB must still refresh
-    // when the translator comes back to this row; the hits cache makes it instant.
+    // The detail endpoint only runs once per segment. TM/TB and the preview
+    // table must still refresh when the translator comes back to this row; the
+    // caches make both instant.
     if (segments[state.current] === seg) loadHitsForSegment(seg, index);
+    loadContextForSegment(seg, index);
     return;
   }
   seg._detailLoaded = true;
@@ -6693,8 +6728,8 @@ async function loadSegmentDetail(index) {
   if (workspaceSource === "engine-listRows") {
     qaIssues = [];
     hits = [];
-    renderQA();
-    renderHits();
+    applyTermHighlights();
+    scheduleAmbientWork(seg, index, 0);
   }
   try {
     let raw = null;
@@ -6803,8 +6838,7 @@ async function loadSegmentDetail(index) {
     setTimeout(() => {
       if (segments[state.current] !== seg) return;
       renderSegmentList();
-      renderQA();
-      renderSegmentInfoExtras();
+      scheduleAmbientWork(seg, index, 0);
     }, 60);
     if (localEditing) {
       // Keep the caret/content exactly where the translator left it.
@@ -6876,15 +6910,19 @@ function selectSegment(no, source) {
       chosen._detailUnavailable = false;
     }
   }
-  renderHits();
-  renderContext();
-  // Paint the editor before rebuilding the 2k+ row list. Reordering this was
-  // the difference between "click then wait" and an immediately editable row.
+  // Paint the authoritative row text and move focus first. Hits/context/QA/
+  // segment info and ambient highlights are idle work so they cannot delay the
+  // first keystroke.
+  applyTermHighlights();
   renderEditor(chosen);
+  scheduleAmbientWork(chosen, idx, 0);
   scheduleSegmentListRender(60);
   $("#statusNote").textContent = `第 ${segments[idx].no} 段 · ${statusLabel(segments[idx].status)}`;
   scrollSegmentListTo(no, "nearest");
   loadSegmentDetail(idx);
+  // Detail may already be cached; the preview table still needs its own
+  // document-scoped request on every explicit selection.
+  loadContextForSegment(chosen, idx);
   similarDetailOpen = false;
   scheduleSimilarRefresh(100);
 }

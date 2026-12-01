@@ -393,8 +393,8 @@
       }
       return __previewContext;
     }
-    window.__md.api.previewContextReq = function () {
-      return newPreviewContext().previewContextReq();
+    window.__md.api.previewContextReq = function (force) {
+      return newPreviewContext().previewContextReq(!!force);
     };
 
     window.__md.api.parseEditorString = function (s) { return newTagsApi().parseEditorString(s); };

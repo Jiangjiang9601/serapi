@@ -733,6 +733,15 @@ M4 的前置状态（贡献者 2026-11-29 实测）：bundle 未封装签名，�
 5. 检查 `partiallyEdited` 原始状态不显示 `undefined`，按“编辑”处理；过滤/排序/确认 watchdog 仍按内部 `edited`；
 6. 守卫：`tests/test_lint.js`、`tests/test_row_status.js`、workspace-contract；结果记录 `docs/SMOKE_RESULTS.md`。
 
+## E117 高亮分层 / 选区 bar / 段信息回填（待真机）
+
+1. 选中原文/译文：编辑器上方不再出现“选区”bar，正文区域高度不跳动；选区高亮仍保留；
+2. Ctrl+E/Ctrl+Q 仍能使用两栏选区记忆；
+3. 术语只显示点状下划线、标点弱化、超限行不铺整行背景；点击 QA 问题进入聚焦模式后环境高亮暂时消失；
+4. 切段后先能看到正文并获得焦点；标点/术语/右栏/QA/段信息随后出现，不抢焦点；
+5. 选中含预览表格的段：只显示非原文/翻译字段（ID 等），不显示正文；虚拟行替换后仍能回填；
+6. 守卫：workspace-contract；结果记录 E117。
+
 ## E116 Ctrl+Enter 自动前进聚焦（待真机）
 
 1. 选中可写段，修改译文后按 Ctrl+Enter；

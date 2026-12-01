@@ -81,14 +81,14 @@
   }
 
   function create(deps) {
-function load() {
+function load(force) {
       var docKey = location.pathname;
       var old = window.__md._previewCtx;
-      if (old && old.doc === docKey && old.status === 'done') {
+      if (!force && old && old.doc === docKey && old.status === 'done') {
         deps.push('preview-context', { ok: true, cached: true, rows: old.rows });
         return { ok: true, cached: true, rows: old.rows };
       }
-      if (old && old.doc === docKey && old.status === 'pending') {
+      if (!force && old && old.doc === docKey && old.status === 'pending') {
         return { ok: true, pending: true };
       }
       window.__md._previewCtx = { doc: docKey, status: 'pending', rows: [] };
@@ -183,7 +183,7 @@ function load() {
       return { ok: true, pending: true };
     }
 
-    return { previewContextReq: function () { return load(); } };
+    return { previewContextReq: function (force) { return load(!!force); } };
   }
 
   window.__mdPreviewContext = { create: create };

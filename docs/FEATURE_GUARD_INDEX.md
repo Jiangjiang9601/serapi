@@ -4,6 +4,15 @@
 > 每次新增功能、修 P0/P1 bug、改长文档/写回/焦点逻辑，都要在对应行补证据。
 > P0 红线本身见 `docs/MUST_DO.md` 和 `docs/P0_GUARD_INDEX.md`。
 
+## 2.0.7 新增/变更
+
+| 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
+|---|---|---|---|
+| 高亮分层 | 术语点状下划线、标点弱化、超限不整行铺底、QA 波浪线；QA 聚焦压掉环境高亮 | workspace-contract（`qa-focus-mode`/`underline dotted`/`over-limit background transparent`） | E117 |
+| 选区 bar 移除 | 删除编辑器上方选区 bar，不改变正文高度；保留选区高亮与 Ctrl+E/Ctrl+Q 双选区记忆 | workspace-contract（无 `paneSelectionBar`，保留 `paneSelectionMemory`/highlights） | E117 |
+| 正文优先 + 环境延后 | 切段先渲染正文/聚焦；标点、术语、右栏 TM/TB、QA、段信息走 `scheduleAmbientWork`，切段取消旧任务 | workspace-contract（`scheduleAmbientWork`/`requestIdleCallback`） | E117 |
+| 段信息 preview 回填 | 虚拟行替换后从 `previewRows[段号]` 读取；缓存详情再次选中也刷新 preview；不显示原文/翻译 | workspace-contract（`previewRows[Number(seg.no)]`）；`test_preview_context.js` | E117 |
+
 ## 2.0.6 新增/变更
 
 | 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
