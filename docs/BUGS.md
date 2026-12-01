@@ -6,6 +6,7 @@
 
 | bug | 根因类别 | 守卫 |
 |---|---|---|
+| 长文档新打开后跳到第 1500 段，随后滚动触发选区/块加载时，视图突然跳回文档开头约 20 多段；当前选区/焦点丢失 | 焦点/虚拟滚动竞态（待修） | 待修：先复现并记录 jump 后 `jumpLock`、`windowRows`、滚动锚点与 `state.current` 的时序；修复需保证跳转后的滚动加载不能把窗口/scrollTop 重置到初始块；离线守卫 + SMOKE E111（待真机验证） |
 | Ctrl+Q 只读当前浏览器 selection，未复用 Ctrl+E 的双侧选区记忆，用户被迫重新选两侧 | 交互逻辑 | Ctrl+Q 与 Ctrl+E 共用 `paneSelectionMemory` 回退；只有一侧时打开术语窗口预填；workspace-contract + SMOKE E108 |
 | 相似句抽屉固定右侧且打开时 `list.focus()` 抢焦点，列表/详情挤在窄窗口 | 交互布局 | 右下角可拖动/缩放浮窗，打开不 focus，位置/尺寸持久化，宽屏双栏；workspace-contract + SMOKE E109 |
 | 写回、术语新增/编辑、切行后 TM/TB 命中缓存未及时失效，最长等 60s/20s | 缓存失效 | 写回/确认/拒绝、术语 mutation、切行统一失效并按 rowId 后台刷新；`hitsEpoch`/force + stale-while-revalidate；workspace-contract + SMOKE E110 |
