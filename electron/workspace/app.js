@@ -27,6 +27,8 @@ let hitsLoadSeq = 0;
 let hitsLoading = false;
 let hitsLoadingKey = '';
 const hitsCache = new Map();
+const hitsRefreshTimers = new Map();
+let hitsEpoch = 0;
 const HITS_CACHE_LIMIT = 24;
 const HITS_CACHE_TTL_MS = 60000;
 const HITS_REVALIDATE_AFTER_MS = 5000;
@@ -3534,10 +3536,40 @@ const paneHighlightNames = { source: "serapi-source-memory", target: "serapi-tar
 function setPaneSelectionHighlight(kind, range) {
   paneSelectionRanges[kind] = range ? range.cloneRange() : null;
   try {
-    if (!window.CSS || !CSS.highlights || typeof Highlight !== "function") return;
-    if (!range) { CSS.highlights.delete(paneHighlightNames[kind]); return; }
+    if (!window.CSS || !CSS.highlights || typeof Highlight !== "function") { updatePaneSelectionBar(); return; }
+    if (!range) { CSS.highlights.delete(paneHighlightNames[kind]); updatePaneSelectionBar(); return; }
     CSS.highlights.set(paneHighlightNames[kind], new Highlight(range.cloneRange()));
   } catch (_) {}
+  updatePaneSelectionBar();
+}
+
+function updatePaneSelectionBar() {
+  const bar = document.querySelector("#paneSelectionBar");
+  if (!bar) return;
+  const source = String(paneSelectionMemory.source || "").trim();
+  const target = String(paneSelectionMemory.target || "").trim();
+  bar.hidden = !source && !target;
+  const setChip = (kind, text) => {
+    const chip = bar.querySelector(`[data-pane="${kind}"]`);
+    if (!chip) return;
+    chip.hidden = !text;
+    const label = chip.querySelector("b");
+    if (label) {
+      label.textContent = text.length > 28 ? text.slice(0, 28) + "…" : text;
+      chip.title = text;
+    }
+  };
+  setChip("source", source);
+  setChip("target", target);
+  const count = document.querySelector("#paneSelectionCount");
+  if (count) count.textContent = `${(source ? 1 : 0) + (target ? 1 : 0)}/2`;
+}
+
+function clearPaneSelections() {
+  paneSelectionMemory.source = "";
+  paneSelectionMemory.target = "";
+  clearPaneSelectionHighlights();
+  updatePaneSelectionBar();
 }
 
 function clearPaneSelectionHighlights() {
@@ -3582,12 +3614,28 @@ function rememberPaneSelections() {
     paneSelectionMemory.target = target.slice(0, 240);
     setPaneSelectionHighlight("target", capturePaneSelectionRange(".target-text"));
   }
+  updatePaneSelectionBar();
 }
 document.addEventListener("selectionchange", () => {
   const t0 = PERF_ON ? performance.now() : 0;
   rememberPaneSelections();
   if (PERF_ON) perfAdd("selectionPanes", performance.now() - t0);
 });
+
+// A plain click outside a text pane, or a caret click inside one without
+// dragging a selection, ends the dual-selection memory. Selecting in the other
+// pane keeps the first side so the user can build a source/target pair.
+document.addEventListener("pointerdown", (event) => {
+  const target = event.target;
+  if (target && target.closest && target.closest(".source-text, .target-text")) return;
+  clearPaneSelections();
+}, true);
+document.addEventListener("pointerup", (event) => {
+  const target = event.target;
+  if (!target || !target.closest || !target.closest(".source-text, .target-text")) return;
+  const selection = window.getSelection && window.getSelection();
+  if (!selection || selection.isCollapsed) clearPaneSelections();
+}, true);
 
 function setTermStatus(text, error) {
   const el = document.querySelector("#termStatus");
@@ -3733,9 +3781,14 @@ async function submitTermAdd() {
 }
 
 async function quickAddTerm() {
-  const source = selectedTextIn(".source-text");
-  const target = selectedTextIn(".target-text");
+  const source = selectedTextIn(".source-text") || paneSelectionMemory.source;
+  const target = selectedTextIn(".target-text") || paneSelectionMemory.target;
   if (!source || !target) {
+    if (source || target) {
+      toast(source ? "已记住原文，请在译文选中对应术语" : "已记住译文，请在原文选中对应术语");
+      openTermEditor();
+      return;
+    }
     toast("Ctrl+Q：请分别在原文和译文里选中术语");
     return;
   }
@@ -3806,6 +3859,8 @@ async function handleTermEvent(event) {
     if (!termPending || termPending.kind !== "edit" || String(termPending.req) !== String(data.req)) return;
     if (data.ok) {
       closeTermEditor();
+      clearPaneSelections();
+      afterTermMutation();
       toast("术语修改已保存");
       refreshWorkspaceFromEngine();
     } else {
@@ -3821,6 +3876,8 @@ async function handleTermEvent(event) {
       const option = select && select.selectedOptions && select.selectedOptions[0];
       rememberQuickTerm(select && select.value, option ? option.textContent.replace(/（只读）$/, "") : "");
       closeTermEditor();
+      clearPaneSelections();
+      afterTermMutation();
       toast("术语已写入 memoQ 术语库");
       refreshWorkspaceFromEngine();
     } else {
@@ -3850,7 +3907,7 @@ async function handleTermEvent(event) {
       const seg = segments[state.current];
       if (seg) {
         try { await window.serapiHost.invokeEngineApi("refreshRowCacheByRow", [seg.no]); } catch (_) {}
-        loadHitsForSegment(seg, state.current);
+        afterTermMutation();
       }
     } else {
       toast("删除失败：" + String(data.err || "memoQ 拒绝"));
@@ -4203,6 +4260,48 @@ function scheduleHitsPrefetch(seg, index) {
   }, 320);
 }
 
+function hitsCacheKeyFor(seg) {
+  return String(seg && (seg.key || seg.no) || "") + ":"
+    + String(seg && seg.src || "").length + ":" + hitsEpoch;
+}
+
+function scheduleHitsRefresh(seg, reason, delay) {
+  if (!seg) return;
+  const index = segments.indexOf(seg);
+  if (index < 0) return;
+  const timerKey = String(seg.key || seg.no);
+  clearTimeout(hitsRefreshTimers.get(timerKey));
+  hitsRefreshTimers.set(timerKey, setTimeout(() => {
+    hitsRefreshTimers.delete(timerKey);
+    if (segments[index] !== seg || state.current !== index) return;
+    // Keep the old hits visible while the fresh request is in flight.
+    loadHitsForSegment(seg, index, { background: true, force: true }).catch(() => {});
+  }, Math.max(0, Number(delay) || 0)));
+}
+
+// Explicit local actions invalidate only the current row. Term mutations bump
+// the epoch and invalidate every cached hit row, but still refresh only the
+// focused row; other rows revalidate when the translator switches back.
+function refreshHitsAfterAction(seg, reason, delay) {
+  if (!seg) return;
+  const key = hitsCacheKeyFor(seg);
+  const entry = hitsCache.get(key);
+  if (entry) entry.at = 0;
+  const index = segments.indexOf(seg);
+  if (index >= 0 && state.current === index) scheduleHitsRefresh(seg, reason, delay === undefined ? 120 : delay);
+}
+
+function afterTermMutation() {
+  hitsEpoch += 1;
+  hitsLoadSeq += 1;
+  hitsLoadingKey = "";
+  hitsCache.clear();
+  for (const timer of hitsRefreshTimers.values()) clearTimeout(timer);
+  hitsRefreshTimers.clear();
+  const current = segments[state.current];
+  if (current) scheduleHitsRefresh(current, "term", 100);
+}
+
 function scheduleHitsAutoRefresh(seg, index, cacheKey) {
   clearTimeout(hitsAutoRefreshTimer);
   hitsAutoRefreshTimer = setTimeout(() => {
@@ -4223,9 +4322,10 @@ async function loadHitsForSegment(seg, index, options) {
   if (!host || !host.invokeEngineApi || !host.sidecar) return;
   if (!seg || !seg.key) return;
   const background = !!(options && options.background);
-  const cacheKey = String(seg.key || seg.no) + ":" + String(seg.src || "").length;
+  const force = !!(options && options.force);
+  const cacheKey = hitsCacheKeyFor(seg);
   const cached = hitsCache.get(cacheKey);
-  if (cached && Date.now() - cached.at < HITS_CACHE_TTL_MS && !background) {
+  if (cached && !force && Date.now() - cached.at < HITS_CACHE_TTL_MS && !background) {
     hits = cached.hits;
     hitsLoading = false;
     if (hitsLoadingKey === cacheKey) hitsLoadingKey = "";
@@ -4233,19 +4333,10 @@ async function loadHitsForSegment(seg, index, options) {
     renderHits();
     scheduleTermHighlights();
     scheduleHitsAutoRefresh(seg, index, cacheKey);
-    // Show cached TM/TB immediately, then quietly revalidate so a teammate's
-    // term/TM update is picked up without blocking the translator.
-    if (!cached.refreshing && Date.now() - cached.at > HITS_REVALIDATE_AFTER_MS) {
-      cached.refreshing = true;
-      setTimeout(() => {
-        if (segments[index] === seg && state.current === index) {
-          loadHitsForSegment(seg, index, { background: true }).catch(() => {});
-        } else {
-          const entry = hitsCache.get(cacheKey);
-          if (entry) entry.refreshing = false;
-        }
-      }, 1200);
-    }
+    // Show cached TM/TB immediately, then always revalidate on selection.
+    // Native memoQ re-queries the active row when the cursor moves; a 60s
+    // cache with a 5s gate made writes/term edits look stale for too long.
+    scheduleHitsRefresh(seg, "switch", 150);
     return;
   }
   if (hitsLoadingKey === cacheKey) return;
@@ -4512,6 +4603,7 @@ async function rejectCurrentSegment() {
     pendingRowStatus.set(String(seg.key), { status: "rejected", until: Date.now() + 8000 });
     seg.status = "rejected";
     noteFilterStatusChange(seg.no, "rejected", true);
+    refreshHitsAfterAction(seg, "reject", 120);
     seg._dirty = false;
     seg._userEdited = false;
     renderSegmentList();
@@ -4651,6 +4743,7 @@ async function saveCurrentSegment(confirm) {
     // 全文过滤缓存同步：正文写回后补语料，状态补索引并在缓存上重算命中。
     patchFilterCorpusRow(seg);
     noteFilterStatusChange(seg.no, seg.status, true);
+    refreshHitsAfterAction(seg, "write", 120);
     seg._dirty = false;
     seg._userEdited = false;
     seg._localEditSeq = (seg._localEditSeq || 0) + 1;
@@ -6447,9 +6540,7 @@ async function loadSegmentDetail(index) {
 function selectSegment(no, source) {
   const idx = segments.findIndex((s) => Number(s.no) === Number(no)); if (idx < 0) return;
     if (jumpLockTarget && Number(no) !== jumpLockTarget) { jumpLockTarget = 0; jumpLockUntil = 0; }
-  paneSelectionMemory.source = "";
-  paneSelectionMemory.target = "";
-  clearPaneSelectionHighlights();
+  clearPaneSelections();
   const previous = segments[state.current];
   if (previous && previous._dirty) saveDraft(previous, draftLinesFromDom(), buildTargetTokensFromDom());
   state.current = idx;
@@ -8875,22 +8966,169 @@ document.addEventListener("keydown", (e) => {
 
 if (location.hash === "#dark") document.body.classList.add("dark");
 
+const SIMILAR_FLOAT_KEY = "serapi:similarFloat";
+
+function readSimilarFloatState() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SIMILAR_FLOAT_KEY) || "{}");
+    return raw && typeof raw === "object" ? raw : {};
+  } catch (_) { return {}; }
+}
+
+function saveSimilarFloatState(patch) {
+  try {
+    localStorage.setItem(SIMILAR_FLOAT_KEY, JSON.stringify({
+      ...readSimilarFloatState(), ...patch,
+    }));
+  } catch (_) {}
+}
+
+function clampSimilarFloat(rect) {
+  const margin = 8;
+  const maxW = Math.max(340, window.innerWidth - margin * 2);
+  const maxH = Math.max(240, window.innerHeight - margin * 2);
+  const w = Math.min(Math.max(340, Number(rect.width) || 408), maxW);
+  const h = Math.min(Math.max(240, Number(rect.height) || 330), maxH);
+  const x = Math.min(Math.max(margin, Number(rect.left) || 0), Math.max(margin, window.innerWidth - w - margin));
+  const y = Math.min(Math.max(margin, Number(rect.top) || 0), Math.max(margin, window.innerHeight - h - margin));
+  return { left: x, top: y, width: w, height: h };
+}
+
 function initSimilarOverlay() {
   const button = document.querySelector("#similarToggle");
   const drawer = document.querySelector("#similarOverlay");
-  const close = document.querySelector("#similarClose");
   if (!button || !drawer) return;
+  const close = document.querySelector("#similarClose");
+  const collapse = document.querySelector("#similarCollapse");
+  const reset = document.querySelector("#similarReset");
+  const drag = document.querySelector("#similarDrag");
+  const resize = document.querySelector("#similarResize");
+  let dragState = null;
+  let resizeState = null;
+
+  const applyGeometry = () => {
+    const saved = readSimilarFloatState();
+    if (saved.left !== undefined && saved.top !== undefined) {
+      const rect = clampSimilarFloat({
+        left: saved.left, top: saved.top, width: saved.width, height: saved.height,
+      });
+      drawer.style.left = rect.left + "px";
+      drawer.style.top = rect.top + "px";
+      drawer.style.right = "auto";
+      drawer.style.bottom = "auto";
+      drawer.style.width = rect.width + "px";
+      drawer.style.height = saved.collapsed ? "" : rect.height + "px";
+    } else {
+      drawer.style.left = "";
+      drawer.style.top = "";
+      drawer.style.right = "";
+      drawer.style.bottom = "";
+      drawer.style.width = "";
+      drawer.style.height = "";
+    }
+    drawer.classList.toggle("collapsed", !!saved.collapsed);
+    drawer.classList.toggle("wide", drawer.getBoundingClientRect().width >= 540);
+    if (collapse) collapse.textContent = saved.collapsed ? "□" : "—";
+  };
+
   const open = () => {
     drawer.hidden = false;
+    applyGeometry();
     renderSimilar();
-    const list = document.querySelector("#similarList");
-    if (list) list.focus();
+    button.classList.add("active");
+    button.setAttribute("aria-expanded", "true");
+    // Deliberately no focus(): the editor caret must stay where it was.
   };
-  const shut = () => { drawer.hidden = true; };
-  button.addEventListener("click", open);
+  const shut = () => {
+    drawer.hidden = true;
+    button.classList.remove("active");
+    button.setAttribute("aria-expanded", "false");
+  };
+  button.setAttribute("aria-expanded", "false");
+  button.addEventListener("click", () => {
+    if (drawer.hidden) open(); else shut();
+  });
   close?.addEventListener("click", shut);
+  collapse?.addEventListener("click", () => {
+    const collapsed = !drawer.classList.contains("collapsed");
+    drawer.classList.toggle("collapsed", collapsed);
+    saveSimilarFloatState({ collapsed });
+    if (collapse) collapse.textContent = collapsed ? "□" : "—";
+    if (!collapsed) applyGeometry();
+  });
+  reset?.addEventListener("click", () => {
+    try { localStorage.removeItem(SIMILAR_FLOAT_KEY); } catch (_) {}
+    drawer.style.cssText = "";
+    drawer.classList.remove("collapsed", "wide");
+    drawer.hidden = false;
+    renderSimilar();
+  });
+
+  drag?.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || (event.target.closest && event.target.closest("button"))) return;
+    const rect = drawer.getBoundingClientRect();
+    dragState = { dx: event.clientX - rect.left, dy: event.clientY - rect.top };
+    drag.setPointerCapture?.(event.pointerId);
+    event.preventDefault();
+  });
+  drag?.addEventListener("pointermove", (event) => {
+    if (!dragState) return;
+    const rect = drawer.getBoundingClientRect();
+    const next = clampSimilarFloat({
+      left: event.clientX - dragState.dx, top: event.clientY - dragState.dy,
+      width: rect.width, height: rect.height,
+    });
+    drawer.style.left = next.left + "px";
+    drawer.style.top = next.top + "px";
+    drawer.style.right = "auto";
+    drawer.style.bottom = "auto";
+  });
+  const endDrag = () => {
+    if (!dragState) return;
+    dragState = null;
+    const rect = drawer.getBoundingClientRect();
+    saveSimilarFloatState({ left: Math.round(rect.left), top: Math.round(rect.top),
+      width: Math.round(rect.width), height: Math.round(rect.height) });
+  };
+  drag?.addEventListener("pointerup", endDrag);
+  drag?.addEventListener("pointercancel", endDrag);
+
+  resize?.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    const rect = drawer.getBoundingClientRect();
+    resizeState = { x: event.clientX, y: event.clientY, width: rect.width, height: rect.height };
+    resize.setPointerCapture?.(event.pointerId);
+    event.preventDefault();
+    event.stopPropagation();
+  });
+  resize?.addEventListener("pointermove", (event) => {
+    if (!resizeState) return;
+    const next = clampSimilarFloat({
+      left: drawer.getBoundingClientRect().left, top: drawer.getBoundingClientRect().top,
+      width: resizeState.width + (event.clientX - resizeState.x),
+      height: resizeState.height + (event.clientY - resizeState.y),
+    });
+    drawer.style.width = next.width + "px";
+    drawer.style.height = next.height + "px";
+    drawer.classList.toggle("wide", next.width >= 540);
+  });
+  const endResize = () => {
+    if (!resizeState) return;
+    resizeState = null;
+    const rect = drawer.getBoundingClientRect();
+    saveSimilarFloatState({ left: Math.round(rect.left), top: Math.round(rect.top),
+      width: Math.round(rect.width), height: Math.round(rect.height) });
+  };
+  resize?.addEventListener("pointerup", endResize);
+  resize?.addEventListener("pointercancel", endResize);
+
+  window.addEventListener("resize", () => {
+    if (!drawer.hidden) applyGeometry();
+  });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !drawer.hidden) shut();
+    // Escape only when the floating panel itself has focus; editing the
+    // workspace must not close it accidentally.
+    if (event.key === "Escape" && !drawer.hidden && drawer.contains(document.activeElement)) shut();
   });
 }
 

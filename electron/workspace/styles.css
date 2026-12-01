@@ -348,6 +348,20 @@ body.dark .limit-popover { background: #24282a; }
 body.dark .line-limit { background: transparent; }
 body.dark .line-limit.over { background: #4a3020; color: #f0b28c; }
 body.dark .line-limit.row-over { background: rgba(74, 48, 32, .72); color: #f0b28c; }
+.pane-selection-bar {
+  display: flex; align-items: center; gap: 6px; padding: 5px 16px 0;
+  color: var(--faint); font-size: 9px; min-height: 20px;
+}
+.pane-selection-bar[hidden] { display: none; }
+.pane-selection-label { font-weight: 700; letter-spacing: .05em; }
+.pane-selection-chip {
+  display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 220px;
+  padding: 2px 6px; border-radius: 5px; background: rgba(31,111,92,.10);
+  color: var(--body);
+}
+.pane-selection-chip em { color: var(--jade); font-style: normal; font-weight: 700; }
+.pane-selection-chip b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pane-selection-count { margin-left: auto; color: var(--faint); font-family: var(--font-mono); }
 .editor-head { display: flex; align-items: center; gap: 7px; padding: 10px 16px 0; }
 .editor-meta { display: flex; align-items: center; gap: 6px; color: var(--faint); font-size: 10px; }
 .row-id { color: var(--body); font-weight: 700; }
@@ -469,6 +483,7 @@ body.dark .line-text:focus { background: rgba(255,255,255,.06); }
 }
 .rail-link:hover b { background: rgba(255,255,255,.2); }
 .rail-link.has-hits { box-shadow: 0 0 0 3px color-mix(in srgb, var(--jade) 13%, transparent); }
+.rail-link.active { background: var(--jade-soft); border-color: var(--jade); color: var(--jade); }
 
 .rail-head { display: flex; align-items: flex-start; justify-content: space-between; padding: 13px 14px 4px; }
 .rail-id { color: var(--faint); font-family: var(--font-mono); font-size: 10px; }
@@ -1755,9 +1770,9 @@ body.dark .cd-kind, body.theme-graphite .cd-kind { background: rgba(255,255,255,
 /* Retained dual-pane selection: the native selection can only live in one
    contenteditable, so the other pane's last range is painted via CSS Highlights. */
 ::highlight(serapi-source-memory) { background-color: rgba(31, 111, 92, .20); color: inherit; }
-::highlight(serapi-target-memory) { background-color: rgba(180, 83, 9, .18); color: inherit; }
+::highlight(serapi-target-memory) { background-color: rgba(31, 111, 92, .20); color: inherit; }
 body.dark ::highlight(serapi-source-memory) { background-color: rgba(143, 212, 192, .20); }
-body.dark ::highlight(serapi-target-memory) { background-color: rgba(224, 161, 121, .20); }
+body.dark ::highlight(serapi-target-memory) { background-color: rgba(143, 212, 192, .20); }
 
 
 .info-preview-lines {
@@ -1783,18 +1798,42 @@ body.dark ::highlight(serapi-target-memory) { background-color: rgba(224, 161, 1
 .info-preview-lines b { font-weight: 500; color: var(--text); overflow-wrap: anywhere; }
 
 .similar-drawer {
-  position: fixed; top: 76px; right: 18px; bottom: 44px; width: min(390px, 42vw);
-  z-index: 35; display: flex; flex-direction: column; gap: 6px;
-  padding: 14px; border: 1px solid var(--line); border-radius: 16px;
-  background: color-mix(in srgb, var(--panel) 96%, transparent);
-  box-shadow: var(--shadow); backdrop-filter: blur(18px);
+  position: fixed; right: 18px; bottom: 52px; left: auto; top: auto;
+  z-index: 35; display: flex; flex-direction: column;
+  width: min(408px, calc(100vw - 24px)); height: 330px; min-width: 340px; min-height: 240px;
+  border: 1px solid var(--line); border-radius: 14px;
+  background: color-mix(in srgb, var(--panel) 97%, transparent);
+  box-shadow: 0 18px 44px rgba(58,47,34,.20), 0 2px 8px rgba(58,47,34,.08);
+  backdrop-filter: blur(18px); overflow: hidden;
 }
 .similar-drawer[hidden] { display: none; }
-.similar-drawer-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.similar-drawer.collapsed { height: auto !important; min-height: 0; }
+.similar-drawer.collapsed .similar-toolbar,
+.similar-drawer.collapsed .similar-body,
+.similar-drawer.collapsed .similar-resize { display: none; }
+.similar-drawer-head {
+  display: flex; align-items: flex-start; gap: 8px; padding: 12px 13px 7px;
+  border-bottom: 1px solid var(--line-soft); cursor: grab; user-select: none;
+}
+.similar-drawer-head:active { cursor: grabbing; }
+.similar-drag-handle { color: var(--faint); font-size: 12px; letter-spacing: 1px; padding-top: 2px; }
+.similar-drawer-head > div:nth-child(2) { flex: 1 1 auto; min-width: 0; }
 .similar-drawer-head h2 { margin: 2px 0 0; font-size: 15px; }
 .similar-drawer-head h2 b { display: block; margin-top: 2px; color: var(--faint); font-size: 9px; font-weight: 400; }
+.similar-head-actions { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.similar-head-actions .text-btn { padding: 3px 5px; font-size: 9px; }
+.similar-toolbar { padding: 6px 12px 4px; }
+.similar-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .similar-drawer .similar-list { flex: 1 1 auto; max-height: none; }
 .similar-drawer .similar-detail { max-height: 42%; }
+.similar-drawer.wide .similar-body { display: grid; grid-template-columns: 190px minmax(0, 1fr); }
+.similar-drawer.wide .similar-detail { max-height: none; border-top: 0; border-left: 1px solid var(--line-soft); }
+.similar-resize {
+  position: absolute; right: 4px; bottom: 4px; width: 16px; height: 16px;
+  cursor: nwse-resize; border-right: 2px solid var(--faint); border-bottom: 2px solid var(--faint);
+  opacity: .65;
+}
+.similar-resize:hover { opacity: 1; }
 
 
 .similar-toolbar { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:0 2px 6px; }

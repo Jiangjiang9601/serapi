@@ -41,6 +41,12 @@ assert.ok(app.includes('function renderPreviewTextLines'), 'raw preview lines re
 assert.ok(app.includes('_detailLoading'), 'segment info shows loading instead of stale data');
 assert.ok(!app.includes('activate-row-fallback'), 'auto selection does not activate Engine row for detail');
 assert.ok(html.includes('id="similarToggle"') && html.includes('id="similarOverlay"'), 'similar drawer markup present');
+assert.ok(html.includes('id="similarDrag"') && html.includes('id="similarResize"')
+  && app.includes('clampSimilarFloat') && app.includes('saveSimilarFloatState')
+  && !app.includes('list.focus()'),
+  'similar panel is draggable/resizable, persisted, and never steals editor focus on open');
+assert.ok(app.includes('drawer.classList.toggle("wide"') && html.includes('similar-body'),
+  'similar panel switches to a wide list/detail layout when resized');
 assert.ok(html.includes('id="textTone"') && app.includes('text_tone'), 'text contrast setting is wired');
 assert.ok(app.includes('text-tone-strong') && app.includes('text-tone-high'), 'text contrast presets apply body classes');
 assert.ok(html.indexOf('class="rail-section qa-section"') < html.indexOf('class="rail-section hits-section"'), 'QA stays above memory hits');
@@ -195,7 +201,14 @@ assert.ok(!app.includes('if (info && info.engineVisible) await refreshWorkspaceF
 assert.ok(html.includes('data-settings-section') && html.includes('settingsLineLimit') && html.includes('settingsCompareMode'), 'settings uses grouped sections and word-limit controls');
 assert.ok(html.includes('hitOrder') && app.includes('hit_order'), 'TM/TB order is configurable');
 assert.ok(app.includes('updateEditorLimitHint') && app.includes('over-limit'), 'over-limit lines get inline feedback');
-assert.ok(app.includes('paneSelectionMemory') && app.includes('selectionchange'), 'Ctrl+E remembers selections from both panes');
+assert.ok(app.includes('paneSelectionMemory') && app.includes('selectionchange')
+  && app.includes('selectedTextIn(".source-text") || paneSelectionMemory.source')
+  && app.includes('selectedTextIn(".target-text") || paneSelectionMemory.target'),
+  'Ctrl+E and Ctrl+Q remember selections from both panes');
+assert.ok(html.includes('paneSelectionBar') && html.includes('paneSelectionCount')
+  && app.includes('updatePaneSelectionBar') && app.includes('clearPaneSelections')
+  && app.includes('if (!selection || selection.isCollapsed) clearPaneSelections()'),
+  'dual-selection bar clears on a plain click and never needs an explicit unpin control');
 assert.ok(app.includes('function insertTargetLineBreak') && app.includes('lineRuns.splice') && app.includes('focusTargetLine'), 'Enter splits a target line into a new editor row');
 assert.ok(app.includes('function mergeTargetLineIntoPrevious') && app.includes('event.key !== "Backspace"'), 'Backspace at a line start merges into the previous line');
 assert.ok(app.includes('source-only') && app.includes('code-row:not(.source-only)'), 'source-only alignment rows never create trailing target newline tags');
@@ -249,6 +262,10 @@ assert.ok(app.includes('function rowsSignature'), 'unchanged poll snapshots skip
 assert.ok(app.includes('HITS_CACHE_LIMIT'), 'TM/TB cache memory is bounded');
 assert.ok(app.includes('HITS_REVALIDATE_AFTER_MS'), 'cached TM/TB results are revalidated in the background');
 assert.ok(app.includes('HITS_AUTO_REFRESH_MS'), 'TM/TB refreshes in the background while a segment stays focused');
+assert.ok(app.includes('function refreshHitsAfterAction') && app.includes('function afterTermMutation')
+  && app.includes('refreshHitsAfterAction(seg, "write"') && app.includes('afterTermMutation();')
+  && app.includes('hitsEpoch') && app.includes('force: true'),
+  'writing, term mutations and switching invalidate/reload TM/TB with stale-while-revalidate');
 assert.ok(app.includes('options.background') || app.includes('{ background: true }'), 'background revalidation does not blank the visible TM/TB pane');
 assert.ok(app.includes('draftTimers.delete(seg.key)'), 'draft timers are cleaned up after saving');
 assert.ok(app.includes('TM/TB must still refresh'), 'refocusing a cached segment still triggers the TM/TB pane');

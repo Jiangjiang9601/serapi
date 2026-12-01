@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>相似句浮窗位置预览</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 1200px; height: 760px; overflow: hidden; }
+  body {
+    font-family: "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+    color: #3e3831; background: #f3eee5;
+  }
+  .app { position: absolute; inset: 0; display: grid; grid-template-rows: 46px 1fr 34px; }
+  .topbar {
+    display: flex; align-items: center; gap: 10px; padding: 0 18px;
+    background: rgba(255,252,246,.92); border-bottom: 1px solid #e4dbcf;
+  }
+  .brand { font-family: Georgia, serif; font-size: 18px; color: #265d4d; }
+  .top-pill { height: 22px; border-radius: 7px; background: #efe7db; }
+  .main { display: grid; grid-template-columns: 252px 1fr 252px; gap: 10px; padding: 10px; min-height: 0; }
+  .panel { background: rgba(255,252,246,.9); border: 1px solid #e5dccf; border-radius: 12px; }
+  .left { display: flex; flex-direction: column; overflow: hidden; }
+  .left-head { height: 38px; display: flex; align-items: center; padding: 0 12px; gap: 6px; border-bottom: 1px solid #eee5da; }
+  .chip { height: 20px; padding: 0 7px; border-radius: 5px; background: #eee6da; }
+  .segment { display: grid; grid-template-columns: 26px 5px 1fr; gap: 8px; padding: 9px 10px; margin: 1px 6px; border-radius: 8px; }
+  .segment.active { background: #e8f0ea; }
+  .no { font: 10px Consolas, monospace; color: #9a9083; text-align: right; padding-top: 2px; }
+  .bar-track { width: 5px; border-radius: 99px; background: #d7cec0; }
+  .segment.active .bar-track { background: #5a9a7b; }
+  .lines { display: flex; flex-direction: column; gap: 6px; padding-top: 2px; }
+  .bar { height: 7px; border-radius: 99px; background: #ded5c7; }
+  .bar.short { width: 62%; } .bar.mid { width: 82%; } .bar.long { width: 96%; }
+  .editor { display: flex; flex-direction: column; overflow: hidden; }
+  .editor-head { height: 46px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-bottom: 1px solid #ece3d8; }
+  .rowid { font-size: 13px; font-weight: 700; }
+  .muted { color: #9e9487; font-size: 10px; }
+  .editor-cols { display: grid; grid-template-columns: 1fr 1px 1fr; flex: 1; min-height: 0; }
+  .col { padding: 12px 16px; display: flex; flex-direction: column; gap: 13px; }
+  .col-label { color: #8b8174; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
+  .divider { background: #e6ddd1; }
+  .line { display: grid; grid-template-columns: 18px 1fr; gap: 8px; align-items: start; }
+  .ln { font: 9px Consolas, monospace; color: #a99f91; padding-top: 2px; }
+  .copy { display: flex; flex-direction: column; gap: 5px; }
+  .copy .bar { background: #d9cfc0; }
+  .copy .bar:nth-child(2) { width: 88%; }
+  .copy .bar:nth-child(3) { width: 70%; }
+  .target .copy .bar { background: #c9d8cc; }
+  .cursor { display: inline-block; width: 1px; height: 13px; background: #2f6b58; margin-left: 2px; }
+  .foot { display: flex; align-items: center; gap: 16px; padding: 0 16px; border-top: 1px solid #e4dbcf; color: #958a7c; font-size: 10px; background: rgba(255,252,246,.7); }
+  .right { display: flex; flex-direction: column; gap: 8px; padding: 10px; overflow: hidden; }
+  .rail-sec { padding: 9px 10px; border-radius: 9px; background: rgba(255,252,246,.94); border: 1px solid #e7ded2; }
+  .rail-head { display: flex; justify-content: space-between; color: #8d8275; font-size: 9px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 7px; }
+  .rail-lines { display: flex; flex-direction: column; gap: 6px; }
+  .rail-lines .bar { background: #dcd3c5; }
+  .rail-lines .bar:nth-child(2) { width: 76%; }
+  .rail-lines .bar:nth-child(3) { width: 58%; }
+  .rail-small { height: 88px; }
+  .rail-info { height: 114px; }
+  .rail-dict { height: 108px; }
+  .float {
+    position: fixed; z-index: 20; width: 408px; height: 330px;
+    display: flex; flex-direction: column;
+    border: 1px solid rgba(47,107,88,.28); border-radius: 14px;
+    background: rgba(255,252,246,.97);
+    box-shadow: 0 18px 44px rgba(58,47,34,.20), 0 2px 8px rgba(58,47,34,.08);
+    overflow: hidden;
+  }
+  .float-head { display: flex; align-items: center; gap: 8px; padding: 11px 13px; border-bottom: 1px solid #ece3d8; cursor: grab; }
+  .drag { color: #b6aa9a; letter-spacing: 2px; font-size: 12px; }
+  .float-title { font-size: 12px; font-weight: 700; color: #2f5d4d; }
+  .float-sub { font-size: 9px; color: #9a8f81; }
+  .float-actions { margin-left: auto; display: flex; gap: 7px; color: #9e9181; font-size: 11px; }
+  .float-toolbar { display: flex; gap: 5px; padding: 8px 12px 5px; }
+  .tag { height: 18px; padding: 0 6px; border-radius: 4px; background: #eee7db; }
+  .float-body { display: grid; grid-template-columns: 190px 1fr; flex: 1; min-height: 0; }
+  .similar-list { border-right: 1px solid #eee5da; padding: 6px 7px; display: flex; flex-direction: column; gap: 5px; overflow: hidden; }
+  .similar-card { padding: 6px 7px; border-radius: 7px; background: #f4eee5; border: 1px solid transparent; }
+  .similar-card.sel { background: #e8f1eb; border-color: #c8ded1; }
+  .sc-top { display: flex; align-items: center; gap: 5px; font: 8px Consolas, monospace; color: #9c9082; margin-bottom: 4px; }
+  .score { color: #2f7a5f; font-weight: 700; font-size: 9px; }
+  .sc-line { height: 6px; border-radius: 99px; background: #dcd3c5; margin-top: 4px; width: 94%; }
+  .sc-line.short { width: 66%; }
+  .similar-detail { padding: 8px 10px; display: flex; flex-direction: column; gap: 7px; overflow: hidden; }
+  .detail-title { color: #8d8173; font-size: 9px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+  .detail-row { display: grid; grid-template-columns: 22px 1fr 1fr; gap: 5px; align-items: start; padding: 4px 4px; border-radius: 4px; }
+  .detail-row.current { background: #eef6f0; }
+  .dno { font: 8px Consolas, monospace; color: #a69a8c; padding-top: 3px; }
+  .dbar { height: 6px; border-radius: 99px; background: #d8cec0; margin-top: 3px; }
+  .dbar.short { width: 75%; }
+  .dbar.target { background: #c7d9cc; }
+  .detail-note { margin-top: 2px; padding: 6px 7px; border-radius: 5px; background: #f1e9dd; color: #8e7f6f; font-size: 9px; line-height: 1.5; }
+  .resize { position: absolute; right: 5px; bottom: 5px; width: 14px; height: 14px; border-right: 2px solid #b5a796; border-bottom: 2px solid #b5a796; border-radius: 0 0 3px 0; }
+  .label {
+    position: fixed; left: 18px; bottom: 48px; z-index: 30;
+    padding: 8px 11px; border-radius: 8px; background: rgba(38,56,48,.90); color: #fff;
+    font-size: 12px; line-height: 1.45; max-width: 360px;
+  }
+  .label b { color: #bfe5d1; }
+  .float.br { right: 18px; bottom: 52px; }
+  .float.rc { right: 18px; top: 170px; }
+  .float.er { right: 278px; bottom: 52px; }
+  .float.er { border-color: rgba(180,124,74,.35); }
+  .dim { opacity: .82; }
+  .marker { position: absolute; z-index: 25; color: #b56f43; font-size: 10px; }
+</style>
+</head>
+<body>
+  <div class="app">
+    <div class="topbar">
+      <div class="brand">Serapi</div>
+      <div class="top-pill" style="width:110px"></div>
+      <div class="top-pill" style="width:70px"></div>
+      <div style="flex:1"></div>
+      <div class="top-pill" style="width:58px"></div>
+      <div class="top-pill" style="width:88px"></div>
+    </div>
+    <div class="main">
+      <div class="panel left">
+        <div class="left-head"><div class="chip" style="width:32px"></div><div class="chip" style="width:28px"></div><div class="chip" style="width:28px"></div><div class="chip" style="width:28px"></div></div>
+        <!-- neutral segment placeholders only, no document content -->
+        <div class="segment"><div class="no">01</div><div class="bar-track"></div><div class="lines"><div class="bar long"></div><div class="bar mid"></div></div></div>
+        <div class="segment"><div class="no">02</div><div class="bar-track"></div><div class="lines"><div class="bar mid"></div><div class="bar short"></div></div></div>
+        <div class="segment active"><div class="no">03</div><div class="bar-track"></div><div class="lines"><div class="bar long"></div><div class="bar mid"></div><div class="bar short"></div></div></div>
+        <div class="segment"><div class="no">04</div><div class="bar-track"></div><div class="lines"><div class="bar long"></div><div class="bar mid"></div></div></div>
+        <div class="segment"><div class="no">05</div><div class="bar-track"></div><div class="lines"><div class="bar mid"></div><div class="bar short"></div></div></div>
+        <div class="segment"><div class="no">06</div><div class="bar-track"></div><div class="lines"><div class="bar long"></div><div class="bar short"></div></div></div>
+      </div>
+      <div class="panel editor">
+        <div class="editor-head"><span class="rowid">第 3 段</span><span class="muted">/</span><span class="muted">项目示例行</span><span style="flex:1"></span><div class="chip" style="width:56px"></div><div class="chip" style="width:88px"></div></div>
+        <div class="editor-cols">
+          <div class="col">
+            <div class="col-label">原文 · 只读</div>
+            <div class="line"><div class="ln">01</div><div class="copy"><div class="bar long"></div><div class="bar mid"></div></div></div>
+            <div class="line"><div class="ln">02</div><div class="copy"><div class="bar long"></div><div class="bar short"></div></div></div>
+            <div class="line"><div class="ln">03</div><div class="copy"><div class="bar mid"></div></div></div>
+            <div class="line"><div class="ln">04</div><div class="copy"><div class="bar long"></div><div class="bar short"></div></div></div>
+          </div>
+          <div class="divider"></div>
+          <div class="col target">
+            <div class="col-label">译文 · 可编辑</div>
+            <div class="line"><div class="ln">01</div><div class="copy"><div class="bar long"></div><div class="bar short"></div></div></div>
+            <div class="line"><div class="ln">02</div><div class="copy"><div class="bar long"></div><div class="bar mid"></div><span class="cursor"></span></div></div>
+            <div class="line"><div class="ln">03</div><div class="copy"><div class="bar mid"></div></div></div>
+            <div class="line"><div class="ln">04</div><div class="copy"><div class="bar long"></div><div class="bar short"></div></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="panel right">
+        <div class="rail-sec rail-small"><div class="rail-head"><span>质量检查</span><span>1 警告</span></div><div class="rail-lines"><div class="bar long"></div><div class="bar short"></div><div class="bar short"></div></div></div>
+        <div class="rail-sec" style="flex:1"><div class="rail-head"><span>记忆与术语 8</span><span>TM · TB · AR</span></div><div class="rail-lines"><div class="bar long"></div><div class="bar mid"></div><div class="bar short"></div><div class="bar long"></div><div class="bar short"></div></div></div>
+        <div class="rail-sec rail-info"><div class="rail-head"><span>段信息</span><span>只读</span></div><div class="rail-lines"><div class="bar long"></div><div class="bar short"></div><div class="bar short"></div></div></div>
+        <div class="rail-sec rail-dict"><div class="rail-head"><span>词典</span><span>本地库</span></div><div class="rail-lines"><div class="bar mid"></div><div class="bar short"></div></div></div>
+      </div>
+    </div>
+    <div class="foot"><span>已翻译示例</span><span>20 / 40 段</span><span style="margin-left:auto">Ctrl+Enter 确认</span><span>Ctrl+S 保存</span></div>
+  </div>
+
+  <!-- floating panel; position chosen by query param -->
+  <div class="float" id="float">
+    <div class="float-head"><span class="drag">⋮⋮</span><span class="float-title">相似句</span><span class="float-sub">4 组 · 已看 40 段</span><span class="float-actions">—　×</span></div>
+    <div class="float-toolbar"><div class="tag" style="width:30px"></div><div class="tag" style="width:30px"></div><div class="tag" style="width:44px"></div><span style="margin-left:auto;color:#a79b8d;font-size:9px">扫描全文</span></div>
+    <div class="float-body">
+      <div class="similar-list">
+        <div class="similar-card sel"><div class="sc-top"><span class="score">88%</span><span>12–13 段 · 2 句</span></div><div class="sc-line"></div><div class="sc-line short"></div></div>
+        <div class="similar-card"><div class="sc-top"><span class="score">84%</span><span>27–28 段 · 2 句</span></div><div class="sc-line"></div><div class="sc-line short"></div></div>
+        <div class="similar-card"><div class="sc-top"><span class="score">81%</span><span>35–35 段 · 1 句</span></div><div class="sc-line short"></div></div>
+        <div class="similar-card"><div class="sc-top"><span class="score">79%</span><span>41–42 段 · 2 句</span></div><div class="sc-line"></div></div>
+      </div>
+      <div class="similar-detail">
+        <div class="detail-title">组详情 · 当前段对照</div>
+        <div class="detail-row current"><div class="dno">12</div><div><div class="dbar"></div><div class="dbar short"></div></div><div><div class="dbar target"></div><div class="dbar target short"></div></div></div>
+        <div class="detail-row"><div class="dno">13</div><div><div class="dbar"></div><div class="dbar short"></div></div><div><div class="dbar target"></div><div class="dbar target short"></div></div></div>
+        <div class="detail-note">差异片段采用〔占位〕提示；双击/按钮仅写本地草稿，需再保存。</div>
+      </div>
+    </div>
+    <span class="resize" aria-hidden="true"></span>
+  </div>
+  <div class="label" id="label"></div>
+
+<script>
+  const pos = new URLSearchParams(location.search).get('pos') || location.hash.slice(1) || 'br';
+  const float = document.getElementById('float');
+  float.classList.add(pos);
+  const labels = {
+    br: '<b>方案 A：右下角，推荐</b><br>默认 408×330，离状态栏 52px；不挡当前正文和 TM/TB 上半部，覆盖词典/右栏底部。可拖动、可缩放、可折叠。',
+    rc: '<b>方案 B：右侧中部</b><br>与当前右栏同高，靠近段信息/TB，但会挡住 TM/TB 的主要阅读区。',
+    er: '<b>方案 C：编辑器右下</b><br>紧贴译文列，组相关性强，但会遮住当前段下方的译文，翻译时更容易被打断。'
+  };
+  document.getElementById('label').innerHTML = labels[pos] || labels.br;
+</script>
+</body>
+</html>

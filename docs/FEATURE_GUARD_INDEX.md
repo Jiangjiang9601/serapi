@@ -4,6 +4,14 @@
 > 每次新增功能、修 P0/P1 bug、改长文档/写回/焦点逻辑，都要在对应行补证据。
 > P0 红线本身见 `docs/MUST_DO.md` 和 `docs/P0_GUARD_INDEX.md`。
 
+## 2.0.6 新增/变更
+
+| 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
+|---|---|---|---|
+| 双选区与 Ctrl+Q | 原文/译文共用同一高亮色；选区条 `2/2`；Ctrl+Q 复用 Ctrl+E 记忆；点击其他位置/切段/术语添加后自动清除，无显式取消按钮 | `electron/tests/workspace-contract.js`（选区条、memory 回退、清除逻辑） | SMOKE E108 |
+| 相似句浮窗 | 右下角可拖动/缩放，打开不抢焦点；位置/尺寸持久化；折叠/复位；宽屏双栏；Esc 仅在浮窗内焦点时关闭 | workspace-contract（drag/resize/persist/no list.focus） | SMOKE E109 |
+| TM/TB 动作后刷新 | 切行缓存后强制后台重读；写回/确认/拒绝失效当前行；术语 mutation bump revision 并刷新当前行；旧结果保留、按 rowId 去重、旧行不覆盖当前行 | workspace-contract（refresh helpers/force/epoch/调用点）+ 运行时触发探针 | SMOKE E110 |
+
 ## 2.0.5 新增/变更
 
 | 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |

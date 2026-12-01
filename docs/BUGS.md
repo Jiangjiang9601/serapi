@@ -6,6 +6,9 @@
 
 | bug | 根因类别 | 守卫 |
 |---|---|---|
+| Ctrl+Q 只读当前浏览器 selection，未复用 Ctrl+E 的双侧选区记忆，用户被迫重新选两侧 | 交互逻辑 | Ctrl+Q 与 Ctrl+E 共用 `paneSelectionMemory` 回退；只有一侧时打开术语窗口预填；workspace-contract + SMOKE E108 |
+| 相似句抽屉固定右侧且打开时 `list.focus()` 抢焦点，列表/详情挤在窄窗口 | 交互布局 | 右下角可拖动/缩放浮窗，打开不 focus，位置/尺寸持久化，宽屏双栏；workspace-contract + SMOKE E109 |
+| 写回、术语新增/编辑、切行后 TM/TB 命中缓存未及时失效，最长等 60s/20s | 缓存失效 | 写回/确认/拒绝、术语 mutation、切行统一失效并按 rowId 后台刷新；`hitsEpoch`/force + stale-while-revalidate；workspace-contract + SMOKE E110 |
 | 原生状态过滤的完整命中集合被 metaOnly/listRows 批量刷新逐行剪掉：真机 TR 2,105 在几百毫秒内掉到 123，R2 24 恰好完整所以没暴露 | 状态模型 | 原生命中只允许本机明确确认/拒绝修改；普通状态刷新只更新索引/语料，不剪完整原生结果；`tests/test_filter_runtime.js`（非 authoritative 刷新不改变命中）+ workspace-contract；SMOKE E104 真机 2,150 段 |
 | 段列表状态筛选（旧 全部/关注/审校/完成）只在已加载 `segments` 上本地过滤：长文档未加载块里的段永远不命中，却看起来像“全文筛选” | 逻辑错误 | 2.0.5 改为分类（全部/确认/R1/R2/拒绝）+ memoQ 原生 `filterSet.status` 全文过滤（`rangesByRowIds` rowId → 段号）；`tests/test_status_filter.js` + `tests/test_new_editor_filter.js` + `tests/test_filter_runtime.js` + `electron/tests/workspace-contract.js` + `tests/test_full_document_ops.py`；SMOKE E104（待真机验证） |
 | 状态分类早期版本没有原生状态字段证据，用整篇 `rowStatuses` metaOnly 分块扫描 + 本地判状态；5 分钟 TTL 过期后每次切分类都要重扫全文 | API 语义 | 确认 memoQ 前端 `getFilterSetFromUiState` 支持 `status` 数组后改为原生 `POST /filter`（一次请求 + 只读 `filterState` 轮询）；`rowStatuses` 扫描只保留为原生不可用/失败时的显式回退；`tests/test_status_filter.js` + `tests/test_new_editor_filter.js` + `tests/test_filter_runtime.js` + workspace-contract；SMOKE E104（待真机验证） |
