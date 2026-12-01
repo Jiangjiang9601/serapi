@@ -445,6 +445,7 @@ body.target-select-all #codePane .target-text { background: var(--jade-soft); }
 .code-row.qa-focus { background: color-mix(in srgb, #c47c4a 13%, transparent); }
 .code-row.qa-focus .target-text { box-shadow: inset 3px 0 0 #c47c4a; }
 ::highlight(qa-focus) { background: rgba(196, 124, 74, .38); color: var(--ink); text-decoration: underline; }
+::highlight(qa-source-focus) { background: rgba(196, 124, 74, .24); color: var(--ink); text-decoration: underline dotted; }
 body.dark .code-row:nth-child(even) { background: rgba(255,255,255,.035); }
 body.dark .line-text:focus { background: rgba(255,255,255,.06); }
 .tag { display: inline-flex; align-items: baseline; height: 18px; padding: 0 5px; margin: 0 2px; border-radius: 4px; background: var(--jade-soft); color: var(--jade); font-size: 10px; line-height: 18px; font-family: var(--font-mono); vertical-align: 1px; }
@@ -610,11 +611,43 @@ body.dark .hit-tag-badge { background: rgba(224, 161, 121, .15); color: #e0a179;
 .section-chevron { font-size: 10px; transition: transform var(--motion); }
 .info-section.collapsed .section-chevron { transform: rotate(-90deg); }
 .info-summary { color: var(--faint); font: 400 8px/1.4 var(--font-mono); letter-spacing: 0; text-transform: none; }
-.info-body { min-height: 0; overflow: auto; padding-right: 2px; scrollbar-width: thin; }
-.info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; margin-top: 5px; }
-.info-grid > div { display: flex; flex-direction: column; gap: 0; }
-.info-grid span { color: var(--faint); font-size: 8px; }
-.info-grid b { color: var(--body); font-size: 10px; font-weight: 600; }
+.info-body {
+  min-height: 0; overflow: auto; padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--line) 75%, transparent) transparent;
+}
+.info-body::-webkit-scrollbar { width: 7px; height: 7px; }
+.info-body::-webkit-scrollbar-track { background: transparent; }
+.info-body::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--line) 75%, transparent);
+  border-radius: 999px;
+}
+.info-body::-webkit-scrollbar-thumb:hover { background: var(--line); }
+.info-preview-lines {
+  margin-top: 7px;
+  padding: 5px 7px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel) 82%, transparent);
+  max-height: 82px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--line) 75%, transparent) transparent;
+  font-size: 10px;
+  line-height: 1.45;
+}
+.info-preview-lines::-webkit-scrollbar { width: 6px; }
+.info-preview-lines::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--line) 75%, transparent); border-radius: 99px; }
+.info-preview-lines > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 7px;
+  padding: 2px 0;
+  border-top: 1px dashed color-mix(in srgb, var(--line) 60%, transparent);
+}
+.info-preview-lines > div:first-child { border-top: 0; }
+.info-preview-lines span { color: var(--muted); overflow-wrap: anywhere; }
+.info-preview-lines b { font-weight: 500; color: var(--text); overflow-wrap: anywhere; }
 .dict-section { padding-top: 6px; padding-bottom: 10px; border-top: 1px solid var(--line-soft); }
 .dict-card { margin-top: 4px; padding: 6px 8px; border-radius: 8px; background: var(--dict-card); }
 .dict-top { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
@@ -1776,27 +1809,6 @@ body.dark ::highlight(serapi-source-memory) { background-color: rgba(143, 212, 1
 body.dark ::highlight(serapi-target-memory) { background-color: rgba(143, 212, 192, .20); }
 
 
-.info-preview-lines {
-  margin-top: 8px;
-  padding: 6px 8px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--panel) 82%, transparent);
-  max-height: 96px;
-  overflow: auto;
-  font-size: 11px;
-  line-height: 1.55;
-}
-.info-preview-lines > div {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 8px;
-  padding: 2px 0;
-  border-top: 1px dashed color-mix(in srgb, var(--line) 60%, transparent);
-}
-.info-preview-lines > div:first-child { border-top: 0; }
-.info-preview-lines span { color: var(--muted); overflow-wrap: anywhere; }
-.info-preview-lines b { font-weight: 500; color: var(--text); overflow-wrap: anywhere; }
 
 .similar-drawer {
   position: fixed; right: 18px; bottom: 52px; left: auto; top: auto;

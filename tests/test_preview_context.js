@@ -43,7 +43,10 @@ const tables = [
   el('table', {
     span: el('span', { attrs: { 'data-labIdx': '0', sourcecell: '[A]1' } }),
     others: [row('話者・送信者 - Sheet1!D (注释)', 'Alice'),
-             row('字数限制 - Sheet1!C (长度限制)', '8')],
+             row('字数限制 - Sheet1!C (长度限制)', '8'),
+             row('Source (原文)', 'source-secret'),
+             row('Target (翻译 - zho-CN)', 'target-secret'),
+             row('本文3_公式サイト!B (ID)', 'row-id-123')],
   }),
   el('table', {
     span: el('span', { attrs: { 'data-labIdx': '1', sourcecell: '[A]1' } }),
@@ -137,6 +140,12 @@ const api = context.window.__mdPreviewContext.create({
     'raw preview label/value lines are preserved');
   assert.ok(rows[0].previewTextLines.some((line) => line.label && line.value),
     'raw preview line has an explicit label and value');
+  assert.ok(rows[0].previewTextLines.some((line) => /\(ID\)/.test(line.label) && line.value === 'row-id-123'),
+    'ID table line remains available');
+  assert.ok(!rows[0].previewTextLines.some((line) => /source-secret|target-secret/.test(line.value)),
+    'source/translation table values are not passed to the workspace');
+  assert.ok(!rows[0].previewTextLines.some((line) => /原文|翻译|source|target/i.test(line.label)),
+    'source/translation table labels are excluded');
 
   // 换行 tag 写回必须复用原文 tag 的 name/attributes（数字编号不强制）。
   const view = context.window.__mdSegmentView.create({});

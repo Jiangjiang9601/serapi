@@ -20,8 +20,15 @@ assert.ok(app.includes('function openConcordance('), 'concordance overlay wired'
 assert.ok(app.includes('function restoreDraft('), 'local draft restore wired');
 assert.ok(app.includes('function insertNextTag('), 'F9 tag insert wired');
 assert.ok(app.includes('function renderTagPill('), 'tag capsule rendering wired');
-assert.ok(app.includes('function applyPreviewContext('), 'preview speaker/extras wiring');
-assert.ok(app.includes('function renderSegmentInfoExtras('), 'segment info extras wiring');
+assert.ok(app.includes('previewContextReq') && app.includes('function applyPreviewContext')
+  && app.includes('function renderPreviewTextLines'),
+  'preview table metadata is wired into the compact segment info');
+assert.ok(!app.includes('workspace.normalize_context')
+  && app.includes('原文|翻译|source|target'),
+  'source/translation preview cells are excluded from segment info');
+assert.ok(app.includes('function normalizeStatus') && app.includes('function statusLabel')
+  && app.includes('partiallyEdited') && app.includes('statusClassOf'),
+  'raw memoQ statuses including partiallyEdited are normalized before display');
 assert.ok(app.includes('function segTagsHtml('), 'segment list tag values wired');
 assert.ok(app.includes('function buildTargetTokensFromDom('), 'tag-preserving write path wired');
 assert.ok(app.includes('pendingRowStatus'), 'confirm status guard present');
@@ -37,7 +44,9 @@ assert.ok(fs.readFileSync(path.join(root, '..', 'bridge', 'hits_api.js'), 'utf8'
 assert.ok(app.includes('scanFullDocumentForSimilar'), 'similar page can run a full-document scan');
 assert.ok(html.includes('similarScan'), 'similar page has an explicit full-scan control');
 assert.ok(app.includes('function initSimilarOverlay'), 'similar drawer wired');
-assert.ok(app.includes('function renderPreviewTextLines'), 'raw preview lines rendered');
+assert.ok(html.includes('infoPreviewLines')
+  && !html.includes('infoSpeaker') && !html.includes('infoContext'),
+  'preview metadata remains compact and non-role fields stay removed');
 assert.ok(app.includes('_detailLoading'), 'segment info shows loading instead of stale data');
 assert.ok(!app.includes('activate-row-fallback'), 'auto selection does not activate Engine row for detail');
 assert.ok(html.includes('id="similarToggle"') && html.includes('id="similarOverlay"'), 'similar drawer markup present');
@@ -89,7 +98,9 @@ assert.ok(app.includes('moveTargetCaret'), 'arrow keys only navigate editor line
 assert.ok(app.includes('data-setting') || fs.readFileSync(path.join(root, 'workspace', 'index.html'), 'utf8').includes('data-setting'), 'more menu items point at settings rows');
 assert.ok(allow.methods.includes('activateRow'), 'hits activate the memoQ row first');
 assert.ok(allow.methods.includes('refreshRowCacheByRow'), 'status refresh can bypass row cache');
-assert.ok(app.includes('已确认第'), 'Ctrl+Enter confirm jumps to the next unlocked row');
+assert.ok(app.includes('已提交第') && app.includes('auto-advance')
+  && !app.includes('}, 1100);'),
+  'Ctrl+Enter confirm advances immediately without the old 1100ms delay');
 assert.ok(app.includes('hit-filter-count'), 'TM/TB/AR filter counts rendered');
 assert.ok(html.includes('filterInfo'), 'filter bar has a full-document filter status slot');
 
@@ -230,6 +241,11 @@ assert.ok(app.includes('detailFirstEditable') && app.includes('seg._detailLoadin
   'segment metadata and QA no longer block the first editable render');
 assert.ok(allowJson.includes('"windowRows"') && app.includes('function loadVirtualBlock'), 'viewport scroll loads row blocks through windowRows');
 assert.ok(app.includes('function enableVirtualRows') && app.includes('function loadVirtualBlock'), 'server-side row model with block cache exists');
+assert.ok(app.includes('A later listRows may report the document total')
+  && app.indexOf('A later listRows may report the document total') < app.indexOf('const signature = rowsSignature(rows);'),
+  'late document totals install the full virtual scaffold before signature short-circuit');
+assert.ok(app.includes('function ensureVirtualScaffold') && app.includes('ensureVirtualScaffold();'),
+  'a smaller snapshot cannot replace an existing full virtual scaffold');
 assert.ok(app.includes('function renderVirtualEditor') && app.includes('段加载中'), 'unloaded rows render a skeleton editor');
 assert.ok(app.includes('Scrolling only loads data around the viewport') && !app.includes('virtualSelectionLockNo'), 'scrolling never changes the focus row');
 assert.ok(app.includes('focusWasVirtual') && app.includes('Do not re-render a normal editor'), 'background block loads do not steal the editor caret');
@@ -357,8 +373,10 @@ assert.ok(fs.existsSync(path.join(root, 'workspace', 'similar.js'))
 assert.ok(css.includes('.similar-section') && css.includes('.similar-diff-remove'),
   'similar-sentence candidates/diff are styled');
 assert.ok(app.includes('function applyQaFocus') && app.includes('rangesForQaMatch')
-  && app.includes('CSS.highlights.set("qa-focus"'),
-  'QA clicks jump to the row and highlight the matching text without rewriting the editor');
+  && app.includes('CSS.highlights.set("qa-focus"') && app.includes('qa-source-focus'),
+  'QA clicks jump to the row and highlight matching source/target text without rewriting the editor');
+assert.ok(app.includes('function scheduleLiveQaLint') && app.includes('qaIssuesFromLint'),
+  'QA reruns against the live editor after input');
 assert.ok(app.includes('function punctuationRect')
   && app.includes('event.clientX < rect.left - pad'),
   'punctuation tooltip only triggers inside the glyph box');
@@ -383,9 +401,9 @@ assert.ok(app.includes('refreshRowCacheByRow", [current.no]'),
 assert.match(app, /segments\.length > 1200 \? 18000/, 'bulk status reconciliation backs off on long documents');
 assert.ok(app.includes('seg._userEdited = true'),
   'only real user edits allow a confirmed row to be written again');
-assert.ok(app.includes('speakerInherited') && app.includes('继承自')
-  && css.includes('.speaker-chip.inherited'),
-  'inherited speaker is visibly marked and explains where it came from');
+assert.ok(!html.includes('infoSpeaker') && !html.includes('infoContext')
+  && !html.includes('infoLocked') && !html.includes('infoComments'),
+  'segment info no longer renders role/context/comments/lock rows');
 assert.ok(sidecar.includes('"tgtTokens"') && sidecar.includes('"tagDefs"'),
   'TM token/tag definitions survive sidecar normalization');
 assert.ok(app.includes('hitTagBadge') && app.includes('mapHitTokensToSource')

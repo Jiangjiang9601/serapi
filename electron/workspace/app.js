@@ -50,6 +50,11 @@ let welcomeRefreshHistory = null;
 let workspaceSource = "empty";
 let dataSourceAnnounced = false;
 let qaConfig = null;
+let qaLintTimer = 0;
+let qaLintSeq = 0;
+const SEGMENT_DETAIL_CACHE_TTL_MS = 15000;
+const segmentDetailCache = new Map();
+const segmentDetailInFlight = new Map();
 let uiConfig = { outer_theme: "paper", editor_theme: "follow", tag_palette: "follow", editor_font_size: 16, editor_line_style: "zebra", tag_display: "long", hit_order: "tm", line_count_mode: "all", text_tone: "standard" };
 
 const TB_DETAIL_PREFS_KEY = "serapi:tbDetailPrefs";
@@ -402,6 +407,32 @@ const statusLabels = {
 };
 const statusClass = { confirmed: "confirmed", edited: "edited", reviewer1: "r1", reviewer2: "r2", rejected: "rejected", untranslated: "untranslated", draft: "edited" };
 
+// Raw memoQ statuses can reach the workspace through older list/action paths.
+// Normalize them once for display, sorting, filters, pending guards and the
+// confirm watchdog. partiallyEdited is an in-progress state, not confirmed.
+function normalizeStatus(status) {
+  const raw = String(status || "").trim();
+  const low = raw.toLowerCase().replace(/[\s_-]+/g, "");
+  if (!low) return "untranslated";
+  if (low === "partiallyedited" || low === "partial" || low === "inprogress") return "edited";
+  if (low === "manuallyconfirmed" || low === "trconfirmed" || low === "translated"
+      || low === "translatedconfirmed" || low === "confirmed") return "confirmed";
+  if (low === "reviewer2confirmed" || low === "r2confirmed" || low === "proofread"
+      || low === "proofreader2" || low === "reviewer2") return "reviewer2";
+  if (low === "reviewer1confirmed" || low === "r1confirmed" || low === "reviewed"
+      || low === "proofreader1" || low === "reviewer1") return "reviewer1";
+  if (low === "rejected") return "rejected";
+  if (low === "untranslated" || low === "notstarted") return "untranslated";
+  if (low === "edited" || low === "draft") return "edited";
+  return raw;
+}
+function statusLabel(status) {
+  return statusLabels[normalizeStatus(status)] || "—";
+}
+function statusClassOf(status) {
+  return statusClass[normalizeStatus(status)] || "edited";
+}
+
 function updateDataSource() {
   const el = document.querySelector("#dataSource");
   if (!el) return;
@@ -660,6 +691,7 @@ async function loadEngineSnapshot() {
             lastRowsSignature = rowsSignature(rows);
             documentRowTotal = Number(listed.value.total) || rows.length;
             const applied = applySnapshot(normalized.result);
+            ensureVirtualScaffold();
             if (!virtualRowsEnabled && documentRowTotal > segments.length) {
               enableVirtualRows(documentRowTotal, segments);
               renderSegmentList();
@@ -690,6 +722,16 @@ function makeVirtualPlaceholder(no) {
     status: "untranslated", rate: null, tmRate: 0, locked: false, maxLen: 0,
     comments: 0, contextId: "", speaker: "", _virtual: true, _loading: true,
   };
+}
+
+function ensureVirtualScaffold() {
+  if (!virtualRowsEnabled || !virtualTotal || segments.length >= virtualTotal) return false;
+  const loaded = segments.filter((seg) => seg && !seg._virtual);
+  if (!enableVirtualRows(virtualTotal, loaded)) return false;
+  renderSegmentList();
+  const currentNo = segments[state.current] ? segments[state.current].no : 1;
+  loadVirtualBlock(currentNo).catch(() => {});
+  return true;
 }
 
 function enableVirtualRows(total, loadedRows) {
@@ -1221,9 +1263,9 @@ function scheduleSegmentListRender(delay) {
 
 function segmentRowHtml(s, active) {
   if (s._virtual || s._loading) {
-    const known = filterIsActive && s._filterStatusKnown && statusLabels[s.status];
+    const known = filterIsActive && s._filterStatusKnown && statusLabel(s.status) !== "—";
     const badge = known
-      ? `<span class="badge ${statusClass[s.status] || ""}">${esc(statusLabels[s.status])}</span>`
+      ? `<span class="badge ${statusClassOf(s.status)}">${esc(statusLabel(s.status))}</span>`
       : "加载中";
     return `<div class="seg ${active ? "active" : ""} loading" data-no="${s.no}">
       <div class="seg-no">${s.no}</div><div class="seg-indicator"></div>
@@ -1233,10 +1275,10 @@ function segmentRowHtml(s, active) {
   }
   const rate = s.rate === null ? "—" : s.rate + "%";
   const qa = s.qa ? `<span class="seg-qas">● ${s.qa}</span>` : "";
-  return `<div class="seg ${active ? "active" : ""}" data-no="${s.no}" data-status="${s.status}">
+  return `<div class="seg ${active ? "active" : ""}" data-no="${s.no}" data-status="${normalizeStatus(s.status)}">
     <div class="seg-no">${s.no}</div><div class="seg-indicator"></div>
     <div class="seg-txt"><div class="seg-src">${sourceInlineHtml(s)}</div><div class="seg-tgt">${targetInlineHtml(s)}</div>
-      <div class="seg-meta"><span class="badge ${statusClass[s.status]}">${statusLabels[s.status]}</span>${qa}<span class="seg-rate">${rate}</span></div>
+      <div class="seg-meta"><span class="badge ${statusClassOf(s.status)}">${statusLabel(s.status)}</span>${qa}<span class="seg-rate">${rate}</span></div>
     </div></div>`;
 }
 
@@ -1433,8 +1475,7 @@ function formatContextText(text) {
 }
 
 function contextSpeaker(seg) {
-  const preview = previewFor(seg);
-  return String(preview.speaker || seg.speaker || "").trim();
+  return String((seg && seg.speaker) || "").trim();
 }
 
 function speakerTranslations(seg) {
@@ -1493,26 +1534,17 @@ function renderContext() {
   const add = (item, label, rel) => {
     if (!item || seen.has(item.no)) return;
     seen.add(item.no);
-    const preview = previewFor(item);
-    cards.push({ seg: item, label, rel, speaker: String(preview.speaker || item.speaker || "").trim() });
+    cards.push({ seg: item, label, rel, speaker: String(item.speaker || "").trim() });
   };
   before.forEach((item, i) => add(item, "前 " + (before.length - i), "before"));
   add(seg, "当前", "current");
   after.forEach((item, i) => add(item, "后 " + (i + 1), "after"));
-  const preview = previewFor(seg);
-  const inherited = !!(preview.speakerInherited && speaker);
-  const speakerLabel = (speaker || "—") + (inherited ? " ↳" : "");
+  const speakerLabel = speaker || "—";
   const chip = $("#ctxSpeaker");
   chip.textContent = speakerLabel;
-  if (speaker && inherited) {
-    const from = Number(preview.speakerFrom) || 0;
-    chip.title = `角色：${speaker}（继承自${from ? `第 ${from} 段` : "上一条"}；客户文件此处未填写）`;
-    chip.setAttribute("aria-label", `${speaker}，继承角色`);
-  } else {
-    chip.title = speaker ? "同角色语境" : "memoQ 没有返回该段角色";
-    chip.removeAttribute("aria-label");
-  }
-  chip.classList.toggle("inherited", inherited);
+  chip.title = speaker ? "同角色语境" : "memoQ 没有返回该段角色";
+  chip.removeAttribute("aria-label");
+  chip.classList.remove("inherited");
   $("#contextTrack").innerHTML = cards.map((card) => {
     const item = card.seg;
     const src = String(item.src || "");
@@ -1802,6 +1834,20 @@ function buildTargetTokensFromDom() {
   lines.forEach((line, i) => {
     if (i) tokens.push({ t: "newline" });
     tokens.push(...targetLineTokens(line));
+  });
+  return tokens;
+}
+
+function sourceTokensFromRuns(seg) {
+  const tokens = [];
+  const lines = runsFor(seg, "src");
+  lines.forEach((line, i) => {
+    if (i) tokens.push({ t: "newline" });
+    for (const run of line || []) {
+      if (!run) continue;
+      if (run.t === "text") tokens.push({ t: "text", v: String(run.v || "") });
+      else if (run.t === "tag" && run.token) tokens.push(run.token);
+    }
   });
   return tokens;
 }
@@ -2480,14 +2526,10 @@ function renderVirtualEditor(seg) {
   $("#railId").textContent = "#" + seg.no;
   $("#targetState").textContent = "加载中";
   $("#statusNote").textContent = `第 ${seg.no} 段 · 加载中…`;
-  $("#infoSpeaker").textContent = "加载中…";
-  $("#infoContext").textContent = "加载中…";
-  $("#infoComments").textContent = "加载中…";
-  $("#infoLocked").textContent = "加载中…";
   const extras = document.querySelector("#infoExtras");
   if (extras) extras.innerHTML = '<div class="info-loading">段信息加载中…</div>';
-  const raw = document.querySelector("#infoPreviewLines");
-  if (raw) { raw.hidden = true; raw.innerHTML = ""; }
+  const preview = document.querySelector("#infoPreviewLines");
+  if (preview) { preview.hidden = true; preview.innerHTML = ""; }
 }
 
 function renderEditor(seg) {
@@ -2534,6 +2576,7 @@ function renderEditor(seg) {
     applyLimitSnapshot(seg, computeLimitSnapshot(seg));
     schedulePunctuationView();
     saveDraftSoon(seg);
+    scheduleLiveQaLint(seg, 320);
     if (PERF_ON) perfAdd("input", performance.now() - __perfT0,
       { lines: targetRows.length, composing: !!(event && event.isComposing) });
   }));
@@ -2544,31 +2587,7 @@ function renderEditor(seg) {
       row.classList.add("current");
     });
   });
-  $("#targetState").textContent = statusLabels[seg.status];
-  const detailLoading = !!seg._detailLoading;
-  const detailUnavailable = !!seg._detailUnavailable;
-  const infoInherited = !!(seg.speakerInherited && seg.speaker);
-  if (detailLoading) {
-    $("#infoSpeaker").textContent = "加载中…";
-    $("#infoSpeaker").title = "段详情加载中";
-    $("#infoContext").textContent = "加载中…";
-    $("#infoComments").textContent = "加载中…";
-    $("#infoLocked").textContent = "加载中…";
-  } else if (detailUnavailable) {
-    $("#infoSpeaker").textContent = "—";
-    $("#infoSpeaker").title = "该段详情尚未就绪";
-    $("#infoContext").textContent = "—";
-    $("#infoComments").textContent = "—";
-    $("#infoLocked").textContent = seg.locked ? "是" : "—";
-  } else {
-    $("#infoSpeaker").textContent = (seg.speaker || "—") + (infoInherited ? " ↳" : "");
-    $("#infoSpeaker").title = infoInherited
-      ? `客户文件此处未填写，继承${seg.speakerFrom ? `自第 ${seg.speakerFrom} 段` : "上一条"}`
-      : "";
-    $("#infoContext").textContent = seg.contextId || "—";
-    $("#infoComments").textContent = Number.isFinite(seg.comments) ? seg.comments : "—";
-    $("#infoLocked").textContent = seg.locked ? "是" : "—";
-  }
+  $("#targetState").textContent = statusLabel(seg.status);
   renderSegmentInfoExtras();
   const totalRows = Number(documentRowTotal) || (segments.length ? segments[segments.length - 1].no : seg.no);
   document.querySelector("#statusCurrent").textContent = `${seg.no} / ${totalRows}`;
@@ -2577,49 +2596,54 @@ function renderEditor(seg) {
   if (PERF_ON) perfAdd("renderEditor", performance.now() - __perfT0,
     { lines: (seg.tgtLines || []).length, tags: Array.isArray(seg.tgtTags) ? seg.tgtTags.length : 0 });
   schedulePunctuationView();
+  if (seg._focusOnRender && !seg._detailLoading && segments[state.current] === seg) {
+    seg._focusOnRender = false;
+    requestAnimationFrame(() => {
+      const live = segments[state.current];
+      if (live && String(live.key) === String(seg.key)) focusTargetLine(0, true);
+    });
+  }
+}
+
+function previewInfoLines(seg) {
+  const lines = Array.isArray(seg && seg.previewTextLines) ? seg.previewTextLines : [];
+  return lines.filter((line) => {
+    if (!line || (!line.label && !line.value)) return false;
+    return !/原文|翻译|source|target/i.test(String(line.label || ""));
+  }).slice(0, 12);
 }
 
 function renderSegmentInfoExtras() {
   const seg = segments[state.current];
   const host = document.querySelector("#infoExtras");
   if (!host) return;
-  if (!seg) { host.innerHTML = ""; updateInfoSummary(null); return; }
+  if (!seg) { host.innerHTML = ""; renderPreviewTextLines(null); updateInfoSummary(null); return; }
+  const maxLen = Number(seg.maxLen) || 0;
+  const lines = previewInfoLines(seg);
+  const section = document.querySelector("#infoSection");
+  if (section) section.hidden = !maxLen && !lines.length;
+  host.innerHTML = maxLen
+    ? `<div><span>字数上限</span><b>${maxLen}</b></div>`
+    : "";
+  renderPreviewTextLines(seg);
   updateInfoSummary(seg);
-  if (seg._detailLoading) {
-    host.innerHTML = '<div class="info-loading">段信息加载中…</div>';
-    renderPreviewTextLines(seg);
+}
+
+function renderPreviewTextLines(seg) {
+  const host = document.querySelector("#infoPreviewLines");
+  if (!host) return;
+  const useful = previewInfoLines(seg);
+  if (!useful.length) {
+    host.hidden = true;
+    host.innerHTML = "";
     return;
   }
-  const preview = previewFor(seg);
-  const extras = Array.isArray(preview.extras) ? preview.extras : [];
-  const speaker = String(preview.speaker || seg.speaker || "").trim();
-  if (speaker) {
-    const inherited = !!(preview.speakerInherited && speaker);
-    const el = document.querySelector("#infoSpeaker");
-    if (el) {
-      el.textContent = speaker + (inherited ? " ↳" : "");
-      el.title = inherited
-        ? `客户文件此处未填写，继承${preview.speakerFrom ? `自第 ${preview.speakerFrom} 段` : "上一条"}`
-        : "";
-    }
-  }
-  if (Array.isArray(preview.extras)) {
-    const ctx = preview.extras.find((x) => x && x.kind === "context");
-    if (ctx && ctx.value) document.querySelector("#infoContext").textContent = String(ctx.value);
-    const comments = preview.extras.filter((x) => x && x.kind === "comment" && x.value);
-    if (comments.length) {
-      const values = comments.map((x) => String(x.value));
-      const first = values[0].replace(/\s+/g, " ").slice(0, 32);
-      document.querySelector("#infoComments").textContent = values.length > 1 ? `${values.length} 条：${first}…` : first;
-      document.querySelector("#infoComments").title = values.join("\n");
-    }
-  }
-  const labels = { maxLen: "字数上限", speaker: "角色", context: "上下文", comment: "注释" };
-  host.innerHTML = extras.filter((x) => x && x.kind !== "speaker").slice(0, 6).map((x) => {
-    const label = labels[x.kind] || x.label || "信息";
-    return `<div><span>${esc(label)}</span><b>${esc(String(x.value == null ? "" : x.value))}</b></div>`;
+  host.hidden = false;
+  host.innerHTML = useful.map((line) => {
+    const label = String(line.label || "").replace(/\s+/g, " ").trim();
+    const value = String(line.value || "").replace(/\s+/g, " ").trim();
+    return `<div><span>${esc(label || "信息")}</span><b>${esc(value || "—")}</b></div>`;
   }).join("");
-  renderPreviewTextLines(seg);
 }
 
 const INFO_COLLAPSE_KEY = "serapi:infoCollapsed";
@@ -2652,37 +2676,8 @@ function toggleInfoSection() {
 function updateInfoSummary(seg) {
   const el = document.querySelector("#infoSummary");
   if (!el) return;
-  const preview = previewFor(seg || {});
-  const extras = Array.isArray(preview.extras) ? preview.extras.length : 0;
-  const lines = (seg && Array.isArray(seg.previewTextLines) ? seg.previewTextLines : [])
-    .filter((line) => line && (line.label || line.value)).length;
-  const total = extras + lines;
+  const total = (seg && Number(seg.maxLen) > 0 ? 1 : 0) + previewInfoLines(seg).length;
   el.textContent = total ? `${total} 条` : "";
-}
-
-function renderPreviewTextLines(seg) {
-  const host = document.querySelector("#infoPreviewLines");
-  if (!host) return;
-  if (!seg || seg._detailLoading) {
-    host.hidden = true;
-    host.innerHTML = "";
-    return;
-  }
-  const lines = Array.isArray(seg && seg.previewTextLines) ? seg.previewTextLines : [];
-  const useful = lines.filter((line) => {
-    if (!line || (!line.label && !line.value)) return false;
-    const label = String(line.label || "");
-    if (/原文|翻译|source|target/i.test(label)) return false;
-    return true;
-  }).slice(0, 12);
-  if (!useful.length) { host.hidden = true; host.innerHTML = ""; return; }
-  host.hidden = false;
-  host.innerHTML = useful.map((line) => {
-    const label = String(line.label || "").replace(/\s+/g, " ").trim();
-    const value = String(line.value || "").replace(/\s+/g, " ").trim();
-    return `<div><span>${esc(label || "预览")}</span><b>${esc(value || "—")}</b></div>`;
-  }).join("");
-  updateInfoSummary(seg);
 }
 
 function renderQA() {
@@ -4260,7 +4255,10 @@ async function performJumpToSegment() {
 }
 function clearQaFocusHighlight() {
   try {
-    if (window.CSS && CSS.highlights) CSS.highlights.delete("qa-focus");
+    if (window.CSS && CSS.highlights) {
+      CSS.highlights.delete("qa-focus");
+      CSS.highlights.delete("qa-source-focus");
+    }
   } catch (_) {}
   document.querySelectorAll("#codePane .code-row.qa-focus, #codePane .code-row.qa-row").forEach((row) => {
     row.classList.remove("qa-focus", "qa-row");
@@ -4309,9 +4307,14 @@ function applyQaFocus() {
   $$("#codePane .code-row.current").forEach((other) => other.classList.remove("current"));
   row.classList.add("current", "qa-focus");
   const target = row.querySelector(".target-text");
+  const source = row.querySelector(".source-text");
   const ranges = target ? rangesForQaMatch(target, qaFocus.match) : [];
-  if (ranges.length && window.CSS && CSS.highlights && typeof Highlight !== "undefined") {
-    try { CSS.highlights.set("qa-focus", new Highlight(...ranges)); } catch (_) {}
+  const sourceRanges = source ? rangesForQaMatch(source, qaFocus.match) : [];
+  if (window.CSS && CSS.highlights && typeof Highlight !== "undefined") {
+    try {
+      if (ranges.length) CSS.highlights.set("qa-focus", new Highlight(...ranges));
+      if (sourceRanges.length) CSS.highlights.set("qa-source-focus", new Highlight(...sourceRanges));
+    } catch (_) {}
   }
 }
 
@@ -4353,6 +4356,56 @@ async function ensureQaConfig() {
     qaConfig = { rules: {}, options: {} };
   }
   return { ...qaConfig, rules: { ...qaConfig.rules, ...localQaRules() } };
+}
+
+function qaIssuesFromLint(result) {
+  return (result && result.warnings || []).map((w) => ({
+    severity: ["digits", "terms", "tags"].includes(w.rule) ? "error" : "warn",
+    rule: w.label || w.rule || "",
+    ruleKey: w.rule || "",
+    msg: w.message || "",
+    line: Math.max(0, Number(w.line) || 0),
+    match: String(w.match || ""),
+    tagLabel: w.tagLabel || w.tagValue || "",
+    tagNo: w.tagNo || "",
+    tagMissing: !!w.tagMissing,
+  }));
+}
+
+function scheduleLiveQaLint(seg, delay) {
+  if (!seg || !seg.key || workspaceSource !== "engine-listRows") return;
+  clearTimeout(qaLintTimer);
+  const key = String(seg.key);
+  const seq = ++qaLintSeq;
+  qaLintTimer = setTimeout(async () => {
+    const live = segments[state.current];
+    if (!live || String(live.key) !== key || seq !== qaLintSeq) return;
+    const host = window.serapiHost;
+    if (!host || !host.lintEngine) return;
+    try {
+      const config = await ensureQaConfig();
+      const projectQa = tagProfileSettings || {};
+      const lint = await host.lintEngine({
+        rules: config.rules,
+        options: config.options,
+        source: sourceTokensFromRuns(live),
+        target: buildTargetTokensFromDom(),
+        terms: [],
+        lineLimit: Number(projectQa.lineLimit) || 0,
+        rowLimit: Number(projectQa.rowLimit) || 0,
+        maxLines: Number(projectQa.maxLines) || 0,
+        compareSourceLines: !!projectQa.compareSourceLines,
+        compareSourceMaxLine: !!projectQa.compareSourceMaxLine,
+        weighted: projectQa.weighted !== false,
+      });
+      if (seq !== qaLintSeq) return;
+      if (lint && lint.ok && lint.result && lint.result.ok) {
+        qaIssues = qaIssuesFromLint(lint.result);
+        live.qa = qaIssues.length;
+        renderQA();
+      }
+    } catch (_) {}
+  }, Math.max(0, Number(delay) || 320));
 }
 
 const QA_RULE_LABELS = { digits: "数字", tags: "Tag", width: "全半角", terms: "术语", lineLength: "行长度" };
@@ -4595,70 +4648,15 @@ async function loadHitsForSegment(seg, index, options) {
 
 function applyPreviewContext(rows) {
   if (!Array.isArray(rows)) return;
-  const first = rows[0] || null;
-    for (const row of rows) {
+  for (const row of rows) {
     if (!row || !Number.isFinite(Number(row.rowNo))) continue;
     previewRows[Number(row.rowNo)] = row;
     const seg = segments.find((item) => Number(item.no) === Number(row.rowNo));
     if (!seg) continue;
-    // Blank speaker is authoritative for this row: clear any previous value
-    // instead of falling back to the previous row's speaker.
-    if (Object.prototype.hasOwnProperty.call(row, "speaker")) {
-      seg.speaker = String(row.speaker || "");
-      seg.speakerInherited = false;
-      seg.speakerFrom = 0;
-    }
     if (row.maxLen) seg.maxLen = Number(row.maxLen) || 0;
-    if (Array.isArray(row.extras)) seg.previewExtras = row.extras;
     if (Array.isArray(row.previewTextLines)) seg.previewTextLines = row.previewTextLines;
   }
-  renderContext();
   renderSegmentInfoExtras();
-}
-
-function previewFor(seg) {
-  return (seg && previewRows[Number(seg.no)]) || {};
-}
-
-function applySegmentInfo(data) {
-  if (!data || data.ok === false) return;
-  const rowNo = Number(data.rowNo);
-  const seg = segments.find((item) => Number(item.no) === rowNo);
-    if (!seg) return;
-  if (data.contextId !== undefined) seg.contextId = String(data.contextId || "");
-  if (data.originalId !== undefined) seg.originalId = String(data.originalId || "");
-  if (Array.isArray(data.comments)) seg.comments = data.comments.length;
-  if (data.speaker) seg.speaker = String(data.speaker);
-  if (segments[state.current] !== seg) return;
-  const info = document.querySelector("#infoContext");
-  if (info && data.contextId) info.textContent = String(data.contextId);
-  if (Array.isArray(data.comments)) {
-    const comments = data.comments.map((x) => String(x || "").trim()).filter(Boolean);
-    const target = document.querySelector("#infoComments");
-    if (target) {
-      if (!comments.length) target.textContent = "0";
-      else {
-        const first = comments[0].replace(/\s+/g, " ").slice(0, 32);
-        target.textContent = comments.length > 1 ? `${comments.length} 条：${first}…` : first;
-      }
-      target.title = comments.join("\n");
-    }
-  }
-  renderSegmentInfoExtras();
-}
-
-async function applyContextRows(rows, currentNo, currentText) {
-  const host = window.serapiHost;
-  if (!host || !host.sidecar) return;
-  try {
-    const normalized = await host.sidecar.call("workspace.normalize_context", {
-      rows: rows || [], currentNo, currentText: currentText || "",
-    });
-    if (!normalized || !normalized.ok || !normalized.result || !normalized.result.ok) return;
-    contextLines = normalized.result.contextLines || [];
-    renderContext();
-    document.querySelector("#contextPanel").hidden = !contextLines.some((line) => line[1]);
-  } catch (_) {}
 }
 
 async function loadContextForSegment(seg, index) {
@@ -4670,9 +4668,19 @@ async function loadContextForSegment(seg, index) {
     if (segments[index] !== seg) return;
     if (started && started.ok && started.value && Array.isArray(started.value.rows)) {
       applyPreviewContext(started.value.rows);
-      await applyContextRows(started.value.rows, seg.no, seg.src);
     }
   } catch (_) {}
+}
+
+function applySegmentInfo(data) {
+  if (!data || data.ok === false) return;
+  const rowNo = Number(data.rowNo);
+  const seg = segments.find((item) => Number(item.no) === rowNo);
+  if (!seg) return;
+  if (data.speaker) seg.speaker = String(data.speaker);
+  if (segments[state.current] !== seg) return;
+  renderContext();
+  renderSegmentInfoExtras();
 }
 
 const PERSONAL_KEY = "serapi:personal";
@@ -4782,6 +4790,7 @@ async function rejectCurrentSegment() {
   // memoQ emit an "edited" row update and could leave the Engine status stale
   // after the following reject.
   if (seg._dirty) await saveCurrentSegment(false);
+  segmentDetailCache.delete(String(seg.key));
   try {
     const rejected = await host.invokeEngineApi("rejectSegment", [seg.no]);
     if (!rejected || !rejected.ok || !rejected.value || !rejected.value.ok) {
@@ -4838,6 +4847,7 @@ async function saveCurrentSegment(confirm) {
   const host = window.serapiHost;
   const seg = segments[state.current];
   if (!host || !seg || !seg.key) return;
+  segmentDetailCache.delete(String(seg.key));
   const targetEls = Array.from(document.querySelectorAll("#codePane .target-text"));
   const tgtLines = targetEls.map((el) => String(el.textContent || ""));
   const tokens = buildTargetTokensFromDom();
@@ -4976,19 +4986,20 @@ async function saveCurrentSegment(confirm) {
     }
     if (confirm) {
       const confirmedNo = seg.no;
+      // The confirm request is accepted above; do not hold input for the
+      // autosave/status window. Move to the next row on the next task and let
+      // the watchdog/status refresh settle the confirmed row in the background.
       setTimeout(() => {
         const current = segments[state.current];
         if (!current || Number(current.no) !== Number(confirmedNo)) return;
-        // If the translator already started typing (e.g. after a fast
-        // auto-advance or on the newly selected row), don't yank the editor.
         if (current._userEdited) return;
         const start = segments.findIndex((item) => Number(item.no) === Number(confirmedNo));
         const next = nextVisibleSegmentFrom(start);
         if (next) {
           selectSegment(next.no, "auto-advance");
-          toast(`已确认第 ${confirmedNo} 段，跳到第 ${next.no} 段`);
+          toast(`已提交第 ${confirmedNo} 段确认，跳到第 ${next.no} 段`);
         }
-      }, 1100);
+      }, 0);
     }
   } catch (err) {
     toast(i18nText("workspace.toast.write_error", { reason: toastError(err) }, toastError(err)));
@@ -5776,7 +5787,7 @@ const statusVerifyTimers = new Map();
 const statusVerifyInFlight = new Set();
 const confirmWatchdogs = new Map();
 const STATUS_RANK = { untranslated: 0, draft: 0, edited: 1, rejected: 1, confirmed: 2, reviewer1: 3, reviewer2: 4 };
-function statusRank(status) { return STATUS_RANK[String(status || "")] ?? 0; }
+function statusRank(status) { return STATUS_RANK[normalizeStatus(status)] ?? 0; }
 function pendingStatusProtects(pending, incoming) {
   if (!pending || !pending.status || Date.now() >= pending.until) return false;
   const inRank = statusRank(incoming);
@@ -5785,7 +5796,7 @@ function pendingStatusProtects(pending, incoming) {
   // action until its pending window closes instead of letting a stale read
   // flip rejected -> edited or confirmed -> rejected.
   return inRank < pendingRank
-    || (inRank === pendingRank && String(incoming || "") !== String(pending.status));
+    || (inRank === pendingRank && normalizeStatus(incoming) !== normalizeStatus(pending.status));
 }
 
 function normalizeConfirmText(value) {
@@ -5929,6 +5940,8 @@ async function refreshWorkspaceFromEngineInner(force = false) {
       virtualDocumentUrl = "";
       virtualLoadedBlocks.clear();
       virtualLoadingBlocks.clear();
+      segmentDetailCache.clear();
+      segmentDetailInFlight.clear();
       similarDetailOpen = false;
       scheduleSimilarRefresh(180);
       resetDocumentFilterForDocumentChange();
@@ -5981,6 +5994,15 @@ async function refreshWorkspaceFromEngineInner(force = false) {
         renderSegmentList();
         return true;
       }
+      // A later listRows may report the document total before the first
+      // snapshot did. The signature can match while only 100 bridge rows are
+      // materialized, so install the full virtual scaffold before returning.
+      if (!virtualRowsEnabled && documentRowTotal > segments.length) {
+        enableVirtualRows(documentRowTotal, segments);
+        renderSegmentList();
+        const currentNo = segments[state.current] ? segments[state.current].no : 1;
+        loadVirtualBlock(currentNo).catch(() => {});
+      }
       const signature = rowsSignature(rows);
       if (!force && workspaceSource === "engine-listRows" && segments.length && signature === lastRowsSignature) {
         return true;
@@ -6003,6 +6025,7 @@ async function refreshWorkspaceFromEngineInner(force = false) {
         }
         applySnapshot(normalized.result);
         if (docUrl) currentDocumentUrl = docUrl;
+        ensureVirtualScaffold();
         if (!virtualRowsEnabled && documentRowTotal > segments.length) {
           enableVirtualRows(documentRowTotal, segments);
           renderSegmentList();
@@ -6209,8 +6232,8 @@ async function legacySyncRowStatuses(host) {
       renderSegmentList();
       const current = segments[state.current];
       if (current) {
-        $("#targetState").textContent = statusLabels[current.status] || current.status;
-        $("#statusNote").textContent = `第 ${current.no} 段 · ${statusLabels[current.status] || current.status}`;
+        $("#targetState").textContent = statusLabel(current.status);
+        $("#statusNote").textContent = `第 ${current.no} 段 · ${statusLabel(current.status)}`;
       }
     }
     return changed;
@@ -6226,8 +6249,8 @@ function applyVerifiedStatus(seg, status) {
   renderSegmentList();
   const current = segments[state.current];
   if (current && String(current.key) === String(seg.key)) {
-    $("#targetState").textContent = statusLabels[current.status] || current.status;
-    $("#statusNote").textContent = `第 ${current.no} 段 · ${statusLabels[current.status] || current.status}`;
+    $("#targetState").textContent = statusLabel(current.status);
+    $("#statusNote").textContent = `第 ${current.no} 段 · ${statusLabel(current.status)}`;
   }
   return true;
 }
@@ -6407,8 +6430,8 @@ async function refreshStatusesForRowIds(rowIds) {
       renderSegmentList();
       const current = segments[state.current];
       if (current) {
-        $("#targetState").textContent = statusLabels[current.status] || current.status;
-        $("#statusNote").textContent = `第 ${current.no} 段 · ${statusLabels[current.status] || current.status}`;
+        $("#targetState").textContent = statusLabel(current.status);
+        $("#statusNote").textContent = `第 ${current.no} 段 · ${statusLabel(current.status)}`;
       }
     }
     return changed;
@@ -6474,8 +6497,8 @@ async function refreshVisibleStatuses() {
       renderSegmentList();
       const current = segments[state.current];
       if (current) {
-        $("#targetState").textContent = statusLabels[current.status] || current.status;
-        $("#statusNote").textContent = `第 ${current.no} 段 · ${statusLabels[current.status] || current.status}`;
+        $("#targetState").textContent = statusLabel(current.status);
+        $("#statusNote").textContent = `第 ${current.no} 段 · ${statusLabel(current.status)}`;
       }
     }
     return changed;
@@ -6622,8 +6645,8 @@ if (event.type === "row-action-result") {
         clearDraft(seg);
         renderSegmentList();
         if (segments[state.current] === seg) renderEditor(seg);
-        $("#statusNote").textContent = `第 ${seg.no} 段 · ${statusLabels[mapped] || mapped}`;
-        toast(`第 ${seg.no} 段 · ${statusLabels[mapped] || mapped}`);
+        $("#statusNote").textContent = `第 ${seg.no} 段 · ${statusLabel(mapped)}`;
+        toast(`第 ${seg.no} 段 · ${statusLabel(mapped)}`);
         setTimeout(() => { refreshVisibleStatuses().catch(() => {}); }, 500);
       } else {
         pendingRowStatus.delete(String(seg.key));
@@ -6637,11 +6660,11 @@ if (event.type === "row-action-result") {
     }
     if (/^term-/.test(String(event.type || ""))) { handleTermEvent(event); return; }
     if (event.type === "segment-info") { applySegmentInfo(event.data || {}); return; }
-    if (event.type !== "preview-context") return;
-    const data = event.data || {};
-    if (!data.ok || !Array.isArray(data.rows) || !segments[state.current]) return;
-    applyPreviewContext(data.rows);
-    applyContextRows(data.rows, segments[state.current].no, segments[state.current].src);
+    if (event.type === "preview-context") {
+      const data = event.data || {};
+      if (data.ok && Array.isArray(data.rows)) applyPreviewContext(data.rows);
+      return;
+    }
   });
 }
 
@@ -6676,7 +6699,13 @@ async function loadSegmentDetail(index) {
   try {
     let raw = null;
     let detail = null;
+    const detailKey = String(seg.key);
+    const cachedEntry = segmentDetailCache.get(detailKey);
     const readDetail = async () => {
+      if (cachedEntry && Date.now() - cachedEntry.at < SEGMENT_DETAIL_CACHE_TTL_MS) {
+        raw = cachedEntry.raw;
+        return cachedEntry.detail;
+      }
       const reply = await host.invokeEngineApi("readSegment", [seg.key]);
       if (!reply || !reply.ok || !reply.value) return null;
       const normalized = await host.sidecar.call("workspace.normalize_segment", { segment: reply.value });
@@ -6687,6 +6716,7 @@ async function loadSegmentDetail(index) {
       if (Number(candidate.no) !== Number(seg.no)) return null;
       if (candidate.key !== undefined && String(candidate.key) !== String(seg.key)) return null;
       raw = reply;
+      segmentDetailCache.set(detailKey, { at: Date.now(), raw: reply, detail: candidate });
       return candidate;
     };
     // Plain selection/auto-advance must never focus the Engine row: activating
@@ -6739,22 +6769,14 @@ async function loadSegmentDetail(index) {
     // take hundreds of ms to lay out; never put it in front of the editor.
     if (!localEditing) renderEditor(seg);
     else {
-      $("#targetState").textContent = statusLabels[seg.status] || seg.status;
+      $("#targetState").textContent = statusLabel(seg.status);
       applyLimitSnapshot(seg, computeLimitSnapshot(seg));
     }
     if (PERF_ON) perfAdd("detailFirstEditable", performance.now() - __detailT0);
-    // Start the slow TM/TB request alongside segmentInfo/QA instead of after
-    // all detail work finishes. The hits pane owns its own loading state.
+    // Start the slow TM/TB request alongside QA; segment metadata is no longer
+    // part of the visible info panel.
     loadHitsForSegment(seg, index).catch(() => {});
-    try {
-      const info = await host.invokeEngineApi("segmentInfo", [seg.no]);
-      if (info && info.ok && info.value && info.value.ok) {
-        seg.contextId = info.value.contextId || "";
-        seg.originalId = info.value.originalId || "";
-        seg.comments = Array.isArray(info.value.comments) ? info.value.comments.length : 0;
-        if (info.value.speaker) seg.speaker = String(info.value.speaker);
-      }
-    } catch (_) {}
+    loadContextForSegment(seg, index);
     if (!localEditing && host.lintEngine) {
       const config = await ensureQaConfig();
       const projectQa = tagProfileSettings || {};
@@ -6772,17 +6794,7 @@ async function loadSegmentDetail(index) {
         weighted: projectQa.weighted !== false,
       });
       if (lint && lint.ok && lint.result && lint.result.ok) {
-        qaIssues = (lint.result.warnings || []).map((w) => ({
-          severity: ["digits", "terms", "tags"].includes(w.rule) ? "error" : "warn",
-          rule: w.label || w.rule || "",
-          ruleKey: w.rule || "",
-          msg: w.message || "",
-          line: Math.max(0, Number(w.line) || 0),
-          match: "",
-          tagLabel: w.tagLabel || w.tagValue || "",
-          tagNo: w.tagNo || "",
-          tagMissing: !!w.tagMissing,
-        }));
+        qaIssues = qaIssuesFromLint(lint.result);
         seg.qa = qaIssues.length;
       }
     }
@@ -6796,13 +6808,13 @@ async function loadSegmentDetail(index) {
     }, 60);
     if (localEditing) {
       // Keep the caret/content exactly where the translator left it.
-      $("#targetState").textContent = statusLabels[seg.status] || seg.status;
+      $("#targetState").textContent = statusLabel(seg.status);
       applyLimitSnapshot(seg, computeLimitSnapshot(seg));
     }
     if (restoredDraft) toast("已恢复本地草稿");
     else if (seg._draftConflict) toast("本地草稿与服务器版本不一致，未自动覆盖");
     scheduleHitsPrefetch(seg, index);
-    loadContextForSegment(seg, index);
+    prefetchNextSegmentDetail(index);
     $("#statusNote").textContent = localEditing
       ? `第 ${seg.no} 段 · 本地编辑已保留`
       : `第 ${seg.no} 段 · 已载入译文`;
@@ -6812,6 +6824,35 @@ async function loadSegmentDetail(index) {
     seg._detailUnavailable = true;
     if (segments[state.current] === seg) renderEditor(seg);
   }
+}
+
+async function prefetchSegmentDetail(seg) {
+  if (!seg || !seg.key || seg._virtual || seg._detailLoaded) return;
+  const key = String(seg.key);
+  if (segmentDetailCache.has(key) || segmentDetailInFlight.has(key)) return;
+  const host = window.serapiHost;
+  if (!host || !host.invokeEngineApi || !host.sidecar) return;
+  if (workspaceSource !== "engine-listRows") return;
+  const task = (async () => {
+    try {
+      const reply = await host.invokeEngineApi("readSegment", [key]);
+      if (!reply || !reply.ok || !reply.value) return;
+      const normalized = await host.sidecar.call("workspace.normalize_segment", { segment: reply.value });
+      if (!normalized || !normalized.ok || !normalized.result || !normalized.result.ok) return;
+      const detail = normalized.result.segment || {};
+      if (Number(detail.no) !== Number(seg.no)) return;
+      if (detail.key !== undefined && String(detail.key) !== key) return;
+      segmentDetailCache.set(key, { at: Date.now(), raw: reply, detail });
+    } catch (_) {}
+  })().finally(() => segmentDetailInFlight.delete(key));
+  segmentDetailInFlight.set(key, task);
+}
+
+function prefetchNextSegmentDetail(index) {
+  const start = Number(index);
+  if (!Number.isFinite(start) || start < 0) return;
+  const next = nextVisibleSegmentFrom(start);
+  if (next) prefetchSegmentDetail(next);
 }
 
 function selectSegment(no, source) {
@@ -6829,7 +6870,7 @@ function selectSegment(no, source) {
   state.selectedHit = 0;
   const chosen = segments[idx];
   if (chosen) {
-    if (!chosen.previewTextLines) chosen.previewTextLines = [];
+    if (source === "auto-advance") chosen._focusOnRender = true;
     if (!chosen._detailLoaded) {
       chosen._detailLoading = true;
       chosen._detailUnavailable = false;
@@ -6841,7 +6882,7 @@ function selectSegment(no, source) {
   // the difference between "click then wait" and an immediately editable row.
   renderEditor(chosen);
   scheduleSegmentListRender(60);
-  $("#statusNote").textContent = `第 ${segments[idx].no} 段 · ${statusLabels[segments[idx].status]}`;
+  $("#statusNote").textContent = `第 ${segments[idx].no} 段 · ${statusLabel(segments[idx].status)}`;
   scrollSegmentListTo(no, "nearest");
   loadSegmentDetail(idx);
   similarDetailOpen = false;

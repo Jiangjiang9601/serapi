@@ -39,8 +39,20 @@
       var rightEl = tr.querySelector('td.right');
       var label = textOf(leftEl);
       var value = textOf(rightEl);
+      if ((!leftEl || !rightEl)) {
+        // Some client tables (notably the ID row) do not carry the old
+        // left/right cell classes. Use the first/last cells as a fallback.
+        var cells = tr.querySelectorAll('th,td');
+        if (cells && cells.length >= 2) {
+          if (!label) label = textOf(cells[0]);
+          if (!value) value = textOf(cells[cells.length - 1]);
+        }
+      }
       if (!label && !value) continue;
       var kind = classify(label);
+      // Source/translation table cells are intentionally not parsed into the
+      // workspace. Other columns such as ID remain available as compact info.
+      if (/原文|翻译|source|target/i.test(label)) continue;
       var entry = { label: label, value: value, kind: kind,
                     maxLen: kind === 'maxLen' ? firstNumber(value) : 0 };
       extras.push(entry);

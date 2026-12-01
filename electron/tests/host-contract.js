@@ -107,7 +107,9 @@ assert.match(workspaceJs, /qa\.config/, 'workspace reads QA rules from the sidec
 assert.match(workspaceJs, /loadHitsForSegment/, 'workspace loads TM/TB hits');
 assert.match(workspaceJs, /workspace\.normalize_hits/, 'workspace normalizes hits in the sidecar');
 assert.match(workspaceJs, /initEngineEvents/, 'workspace listens to forwarded Engine events');
-assert.match(workspaceJs, /workspace\.normalize_context/, 'workspace normalizes context in the sidecar');
+assert.match(workspaceJs, /previewContextReq/, 'workspace reads preview table metadata');
+assert.ok(!/workspace\.normalize_context/.test(workspaceJs),
+  'workspace does not pass preview source text through context normalization');
 assert.match(workspaceJs, /dictionary\.query/, 'workspace queries the local dictionary');
 assert.match(workspaceJs, /initDictionarySelection/, 'workspace looks up only the selected word');
 assert.match(workspaceJs, /lookupSelectedWord/, 'dictionary lookup is selection-driven');

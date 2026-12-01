@@ -200,11 +200,11 @@
       tgtNums.forEach(function (x) { tgtCount[x] = (tgtCount[x] || 0) + 1; });
       Object.keys(srcCount).forEach(function (num) {
         var need = srcCount[num] - (tgtCount[num] || 0);
-        if (need > 0) add('digits', 0, '原文数字 “' + num + '” 在译文中缺少 ' + need + ' 处', { number: num });
+        if (need > 0) add('digits', 0, '原文数字 “' + num + '” 在译文中缺少 ' + need + ' 处', { number: num, match: num });
       });
       Object.keys(tgtCount).forEach(function (num) {
         var extra = tgtCount[num] - (srcCount[num] || 0);
-        if (extra > 0) add('digits', 0, '译文多出数字 “' + num + '” ' + extra + ' 处', { number: num });
+        if (extra > 0) add('digits', 0, '译文多出数字 “' + num + '” ' + extra + ' 处', { number: num, match: num });
       });
     }
 

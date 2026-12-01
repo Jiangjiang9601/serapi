@@ -16,6 +16,11 @@
 | 确认 watchdog / row cache | 确认后服务端被 autosave 改回 edited 时，短周期复核并用同一 rowId 重确认；`refreshRowCacheByRow` 用 1 基 rowNo；`rowStatuses` 标量 rowId 必须归一为单元素数组 | `tests/test_row_status.js`（标量 `"2099"` 不拆字符）；workspace-contract；只读 `__statusProbe` | E111（深层段 2100 trace） |
 | 项目术语库记忆 | Ctrl+E/Ctrl+Q 按项目保存默认术语库；旧全局键迁移回退；项目 key 脱敏 | workspace-contract（`QUICK_TERM_MAP_KEY`/`quickTermProjectKey`） | E112（待双项目真机） |
 | 首次可编辑性能 | segmentInfo/QA 不挡编辑器；列表重绘延后；`detailFirstEditable` 可观测 | workspace-contract（`detailFirstEditable`/顺序）；`SERAPI_PERF` | E113（初步 172ms） |
+| Ctrl+Enter 自动前进 | 写回/确认成功后立即切段，不再固定 1100ms；下一段自动聚焦；详情预取 | workspace-contract（`已提交第`/`auto-advance`/无 `1100`）；SMOKE E116 | E116（dev 285ms） |
+| 原始状态归一化 | `partiallyEdited`/`proofread`/`translated` 等映射到内部状态，显示、排序、pending、watchdog 共用 | workspace-contract（`normalizeStatus`/`statusLabel`）；`tests/test_row_status.js` | E114 |
+| 段信息精简 | 移除角色/上下文/注释/锁定；预览表格排除原文/翻译，保留 ID 及其他信息；紧凑信息区 | workspace-contract + host-contract + `tests/test_preview_context.js` | E114 |
+| 长文档虚拟骨架 | 首次快照只带 100 行、后续 total 晚到时，signature 前补 `enableVirtualRows`；较小快照不得覆盖已建骨架，统一 `ensureVirtualScaffold` | workspace-contract（`enableVirtualRows`/`ensureVirtualScaffold`）；`test_filter_runtime`；SMOKE E115 | E115 |
+| QA 数字/跳转 | 数字 warning 带 match；输入后重跑 QA；点击问题定位行并高亮原文/译文 | `tests/test_lint.js`；workspace-contract（`qa-source-focus`/`scheduleLiveQaLint`） | E114 |
 
 ## 2.0.5 新增/变更
 

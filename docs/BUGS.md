@@ -9,6 +9,10 @@
 | 长文档新打开后跳到第 1500 段，随后滚动触发选区/块加载时，视图突然跳回文档开头约 20 多段；当前选区/焦点丢失 | 焦点/虚拟滚动竞态 | `renderSegmentList` 以前每次 `innerHTML` 都重置 `scrollTop`；现在保留顶部段号和偏移，状态/块刷新不再回跳；`electron/tests/workspace-contract.js` + SMOKE E111（待真机复测） |
 | 确认后网页服务端仍是已编辑，疑似发生在选区交界处的行 | 状态映射/异步切行 | 补 `translated`/`translatedConfirmed` 到确认映射和批量确认轮询；写回/拒绝异步返回时只有当前行仍是目标行才重渲染编辑器；确认 watchdog 短周期复核并按同一 rowId 重确认；`refreshRowCacheByRow` 改用 rowNo；`tests/test_row_status.js` + workspace-contract + SMOKE E111（真机 edited→reviewer2 约 8s 收敛，继续测） |
 | 深层行确认 watchdog 读错行状态 | `rowStatuses` 参数形状 | `rowStatuses` 收到 `"2099"` 时按字符串逐字符迭代，实际读成 rowId 2/0/9，深层行永远读不到自己；bridge 统一把标量规范成单元素数组，watchdog/验证调用改为显式数组；真机 2100 段 trace 已见 meta/window 一致 reviewer2；`tests/test_row_status.js` |
+| `partiallyEdited` 段列表显示 `undefined` | 原始状态未进入显示映射 | `normalizeStatus` 统一把 `partiallyEdited` 归为 `edited`，并供显示、排序、pending/watchdog 共用；未知状态显示 `—`；workspace-contract + `tests/test_row_status.js` |
+| 段信息占用过大：角色/上下文/注释/锁定、预览表格 | 旧 preview 表格解析 | 撤掉四个信息字段；预览表格只排除原文/翻译单元格，ID 及其他表格信息保留为紧凑信息区；不把原文/翻译传给工作区；`tests/test_preview_context.js` + workspace-contract/host-contract |
+| QA 年份数字不一致未提示/无法高亮 | 数字 warning 无 match；QA 只按详情快照跑 | 输入后按当前编辑器重跑 QA；数字 warning 补 `match`；QA focus 同时高亮原文/译文；`tests/test_lint.js` + workspace-contract |
+| 长文档启动只显示前 100 行 | 首次快照 total=100，后续 listRows 才报 2150；`rowsSignature` 提前返回，且较小的快照可覆盖已建骨架 | signature 前补 `enableVirtualRows`，`applySnapshot` 后再 `ensureVirtualScaffold`；真机 2,527 段重载后 `segments/virtualTotal` 均为 2,527，`test_filter_runtime` 恢复通过 |
 | Ctrl+Q 只读当前浏览器 selection，未复用 Ctrl+E 的双侧选区记忆，用户被迫重新选两侧 | 交互逻辑 | Ctrl+Q 与 Ctrl+E 共用 `paneSelectionMemory` 回退；只有一侧时打开术语窗口预填；workspace-contract + SMOKE E108 |
 | 相似句抽屉固定右侧且打开时 `list.focus()` 抢焦点，列表/详情挤在窄窗口 | 交互布局 | 右下角可拖动/缩放浮窗，打开不 focus，位置/尺寸持久化，宽屏双栏；workspace-contract + SMOKE E109 |
 | 写回、术语新增/编辑、切行后 TM/TB 命中缓存未及时失效，最长等 60s/20s | 缓存失效 | 写回/确认/拒绝、术语 mutation、切行统一失效并按 rowId 后台刷新；`hitsEpoch`/force + stale-while-revalidate；workspace-contract + SMOKE E110 |

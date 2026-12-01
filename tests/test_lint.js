@@ -30,6 +30,12 @@ assert.strictEqual(ret.warnings.length, 2, ret.warnings);
 assert.ok(ret.warnings.some((w) => w.rule === 'digits' && /缺少/.test(w.message)));
 assert.ok(ret.warnings.some((w) => w.rule === 'digits' && /多出/.test(w.message)));
 
+// 2b) 年份差异必须进入数字一致性规则，并带可高亮的 match。
+ret = L.analyze({ source: [txt('1950年6月3日、誕生')], target: [txt('1953年6月3日，出生')],
+  rules: { digits: true } });
+assert.ok(ret.warnings.some((w) => w.rule === 'digits' && w.number === '1950' && w.match === '1950'));
+assert.ok(ret.warnings.some((w) => w.rule === 'digits' && w.number === '1953' && w.match === '1953'));
+
 // 3) Tag 差额
 ret = L.analyze({ source: [tag('2', 'open', 'i'), txt('x'), tag('2', 'close', 'i')],
   target: [txt('x')], rules: { tags: true } });
