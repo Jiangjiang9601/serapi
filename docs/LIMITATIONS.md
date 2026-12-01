@@ -1,4 +1,4 @@
-# 已知限制与能力边界（2.0.4 主线）
+# 已知限制与能力边界（2.0.5 主线）
 
 > 本文只描述当前 Electron 主线。1.x/PyQt 历史边界已归档到 [archive/1.x-pyqt/LIMITATIONS_1.x.md](archive/1.x-pyqt/LIMITATIONS_1.x.md)。
 > 发布前仍以 `docs/SMOKE.md`、`docs/SMOKE_RESULTS.md` 和 Release notes 为最终验收依据。
@@ -6,7 +6,7 @@
 ## 平台
 
 - **Windows 10/11 x64** 是当前主要验收平台；安装版提供 portable 与 NSIS 两种产物。
-- **macOS**：本轮 2.0.4 不打 macOS 包，也不跑仓库 macOS workflow；历史 arm64/x64 dmg/zip 未开发者签名、未公证，带 quarantine 首次打开需用户手动放行。后续需要 macOS 时由贡献者按 `docs/RELEASE_MACOS.md` 构建补包。
+- **macOS**：本轮 2.0.5 不打 macOS 包，也不跑仓库 macOS workflow；历史 arm64/x64 dmg/zip 未开发者签名、未公证，带 quarantine 首次打开需用户手动放行。后续需要 macOS 时由贡献者按 `docs/RELEASE_MACOS.md` 构建补包。
 - **Linux** 未作为发布平台验证。
 - PyQt6 / 1.x 源码已归档到 `archive/1.x-pyqt` 分支和 `archive-1.x-pyqt-2026-12-01` tag，不属于当前 Electron 发布链。
 - 本机源码运行如果遇到 Chromium profile 权限问题，可用 `SERAPI_DISABLE_SINGLE_INSTANCE=1` 等诊断开关；这是环境问题，不代表发布包行为。
