@@ -258,6 +258,9 @@ assert.ok(app.includes('hitsCache'), 'TM/TB hits are reused briefly instead of r
 assert.ok(app.includes('hitsLoading') && app.includes('正在读取记忆与术语'), 'TM/TB pane shows a loading state instead of the empty message');
 assert.ok(app.includes('hitsLoadingKey'), 'an in-flight TM/TB request is not restarted by the 3s workspace refresh');
 assert.ok(app.includes('Start the slow TM/TB request alongside'), 'TM/TB starts in parallel with segment detail work');
+assert.ok(app.includes('const previousTop = listEl ? listEl.scrollTop')
+  && app.includes('previousTop + nextTop - anchorOffset'),
+  'list re-renders preserve the viewport anchor across status/block refreshes');
 assert.ok(app.includes('function rowsSignature'), 'unchanged poll snapshots skip the full DOM rebuild');
 assert.ok(app.includes('HITS_CACHE_LIMIT'), 'TM/TB cache memory is bounded');
 assert.ok(app.includes('HITS_REVALIDATE_AFTER_MS'), 'cached TM/TB results are revalidated in the background');

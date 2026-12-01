@@ -16,6 +16,8 @@ assert.strictEqual(f({ status: 'notStarted' }, true), 'untranslated');
 assert.strictEqual(f({ status: 'edited' }, false), 'untranslated');
 assert.strictEqual(f({ status: 'edited' }, true), 'edited');
 assert.strictEqual(f({ status: 'trConfirmed' }, true), 'confirmed');
+assert.strictEqual(f({ status: 'translated' }, true), 'confirmed');
+assert.strictEqual(f({ status: 'translatedConfirmed' }, true), 'confirmed');
 assert.strictEqual(f({ status: 'manuallyConfirmed' }, true), 'confirmed');
 assert.strictEqual(f({ status: 'reviewer1Confirmed' }, true), 'reviewer1');
 assert.strictEqual(f({ status: 'reviewer2Confirmed' }, true), 'reviewer2');

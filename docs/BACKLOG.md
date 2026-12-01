@@ -42,6 +42,22 @@
 - 可能方向：增量列表、轻量状态接口、窗口化、状态轮询进一步降频。
 - 验收：滚动/选段不卡死，选段/保存延迟有基线对比；不牺牲 P0 写回正确性。
 
+### 11. Ctrl+E 默认术语库按项目记忆
+
+- 状态：`待方案`
+- 现状：`QuickTermMemory` 是全局单值（`serapi:quickTermMemory`），Ctrl+E 打开术语浮层时默认术语库不会随项目切换。
+- 目标：Ctrl+E（以及 Ctrl+Q 快捷添加）记住**每个项目最后一次选择的术语库**；切回该项目自动选中；没有项目记忆时回退全局/当前默认。
+- 约束：项目 key 使用现有 `tagProfileProjectKey` 或工程 URL 的脱敏 hash，不把真实项目名/GUID 写进日志；记忆只存术语库标识和显示名；设置里可清除当前项目默认。
+- 守卫：离线配置/项目 key 测试 + 真机两个项目来回切换；SMOKE 新增 E112。
+
+### 12. 首次可编辑延迟与 TMTB 加载关系
+
+- 状态：`待测量`
+- 现状：`loadSegmentDetail` 在 `readSegment` 后还会串行等待 `segmentInfo` 和 `lintEngine`，最后才 `renderEditor`；TM/TB 其实已异步启动。
+- 目标：先量化 `readSegment` / normalize / segmentInfo / lint / hits 各自耗时，确认用户体感；再决定是否把 QA/段信息改成后台补全，编辑器先可编辑。
+- 不先猜优化；用 `SERAPI_PERF` 计时和真机长文档对比。
+- 守卫：性能基线记录到 `docs/PERFORMANCE.md`；SMOKE E113。
+
 ### 6. 相似句/模板范围与质量
 
 - 状态：`待确认`

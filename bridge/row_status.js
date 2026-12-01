@@ -8,7 +8,7 @@
     if (/proofread|proofreader|r2[-_\s]*confirmed|reviewer[-_\s]*2|proofreader[-_\s]*2/.test(low)) return 'reviewer2';
     if (/reviewed|r1[-_\s]*confirmed|reviewer[-_\s]*1|proofreader[-_\s]*1/.test(low)) return 'reviewer1';
     if (/rejected/.test(low)) return 'rejected';
-    if (/manuallyconfirmed|tr[-_\s]*confirmed|(^|[^a-z])confirmed([^a-z]|$)/.test(low)) return 'confirmed';
+    if (/manuallyconfirmed|tr[-_\s]*confirmed|(^|[^a-z])translated(confirmed)?([^a-z]|$)|(^|[^a-z])confirmed([^a-z]|$)/.test(low)) return 'confirmed';
     if (/pre[-_\s]*translated|assembled|machine[-_\s]*translated|xtranslated/.test(low)) {
       return hasTarget ? 'edited' : 'untranslated';
     }

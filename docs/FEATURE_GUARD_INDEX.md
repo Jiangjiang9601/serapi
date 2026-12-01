@@ -11,6 +11,8 @@
 | 双选区与 Ctrl+Q | 原文/译文共用同一高亮色；选区条 `2/2`；Ctrl+Q 复用 Ctrl+E 记忆；点击其他位置/切段/术语添加后自动清除，无显式取消按钮 | `electron/tests/workspace-contract.js`（选区条、memory 回退、清除逻辑） | SMOKE E108 |
 | 相似句浮窗 | 右下角可拖动/缩放，打开不抢焦点；位置/尺寸持久化；折叠/复位；宽屏双栏；Esc 仅在浮窗内焦点时关闭 | workspace-contract（drag/resize/persist/no list.focus） | SMOKE E109 |
 | TM/TB 动作后刷新 | 切行缓存后强制后台重读；写回/确认/拒绝失效当前行；术语 mutation bump revision 并刷新当前行；旧结果保留、按 rowId 去重、旧行不覆盖当前行 | workspace-contract（refresh helpers/force/epoch/调用点）+ 运行时触发探针 | SMOKE E110 |
+| 长文档列表视口锚点 | 状态/块/过滤重渲染不得把跳转后的列表拉回顶部；保留顶部段号与偏移 | workspace-contract（`previousTop`/anchorOffset） | SMOKE E111（待真机复测） |
+| 确认状态映射与切行保护 | `translated`/`translatedConfirmed` 归入确认；批量确认轮询认可；写回/拒绝异步返回不得覆盖已切换的编辑器 | `tests/test_row_status.js`；workspace-contract；SMOKE E111 | E111（待真机复测） |
 
 ## 2.0.5 新增/变更
 

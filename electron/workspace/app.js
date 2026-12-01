@@ -1195,6 +1195,25 @@ function initSegmentScrollLoader() {
 function renderSegmentList() {
   const __perfT0 = PERF_ON ? performance.now() : 0;
   const rows = visibleSegments();
+  const listEl = document.querySelector("#segList");
+  // Status refreshes and block loads re-render the whole list. Replacing
+  // innerHTML resets scrollTop to 0, which made a jumped/selected deep row
+  // appear to jump back to the first viewport. Preserve the top anchor across
+  // re-renders; explicit select/jump code still scrolls to its target after.
+  const previousTop = listEl ? listEl.scrollTop : 0;
+  let anchorNo = 0;
+  let anchorOffset = 0;
+  if (listEl) {
+    const boxTop = listEl.getBoundingClientRect().top;
+    for (const node of listEl.querySelectorAll(".seg")) {
+      const rect = node.getBoundingClientRect();
+      if (rect.bottom > boxTop + 2) {
+        anchorNo = Number(node.dataset.no) || 0;
+        anchorOffset = rect.top - boxTop;
+        break;
+      }
+    }
+  }
   $("#segList").innerHTML = rows.map((s) => {
     const active = segments[state.current] && Number(segments[state.current].no) === Number(s.no);
     if (s._virtual || s._loading) {
@@ -1220,6 +1239,19 @@ function renderSegmentList() {
   }).join("");
   if (!rows.length && filterIsActive && !filterBusy) {
     $("#segList").innerHTML = '<div class="seg-empty" role="status">没有符合条件的段</div>';
+  }
+  if (listEl) {
+    if (anchorNo) {
+      const anchor = listEl.querySelector(`.seg[data-no="${anchorNo}"]`);
+      if (anchor) {
+        const nextTop = anchor.getBoundingClientRect().top - listEl.getBoundingClientRect().top;
+        listEl.scrollTop = Math.max(0, previousTop + nextTop - anchorOffset);
+      } else {
+        listEl.scrollTop = previousTop;
+      }
+    } else {
+      listEl.scrollTop = previousTop;
+    }
   }
   $("#segCount").textContent = filterIsActive
     ? `${rows.length} / ${Number(filterMeta && filterMeta.total) || Number(documentRowTotal) || rows.length}`
@@ -4607,7 +4639,8 @@ async function rejectCurrentSegment() {
     seg._dirty = false;
     seg._userEdited = false;
     renderSegmentList();
-    renderEditor(seg);
+    const live = segments[state.current];
+    if (live && String(live.key) === String(seg.key)) renderEditor(seg);
     $("#statusNote").textContent = `第 ${seg.no} 段 · 已拒绝`;
     toast("已拒绝当前段");
     refreshNativeProgress(true).catch(() => {});
@@ -4758,7 +4791,11 @@ async function saveCurrentSegment(confirm) {
     clearDraft(seg);
     if (autosaveNote()) autosaveNote().textContent = "草稿已保存";
     renderSegmentList();
-    renderEditor(seg);
+    // The user may have changed the active row while write/confirm was in
+    // flight. Never push the completed row's content back into a different
+    // editor; only update the editor if it still belongs to this row.
+    const live = segments[state.current];
+    if (live && String(live.key) === String(seg.key)) renderEditor(seg);
     $("#statusNote").textContent = confirm
       ? `第 ${seg.no} 段 · 已保存并确认`
       : `第 ${seg.no} 段 · 已保存`;
