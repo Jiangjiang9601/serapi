@@ -43,7 +43,7 @@ Windows x64 Prerelease。仅构建 Windows；macOS 包不包含在本轮。
 
 ## 安装包
 
-- Windows portable：`Serapi.2.0.6.exe`
-- Windows installer：`Serapi-Setup-2.0.6.exe`
+- Windows portable：`Serapi.2.0.6.exe`（150,416,744 bytes，SHA256 `121D2AB769CE24E4703A85B20635D6B95113EC7BD42DA6F8A7699A22E25946FB`）
+- Windows installer：`Serapi-Setup-2.0.6.exe`（194,868,818 bytes，SHA256 `41D3397C91DC4A83932B3991CD2BA99A83B6D37EEEEE92C5E4951DF356FA3AD1`）
 
-CI 会在 Release body 追加最终产物大小和 SHA256。
+以上为 tag `v2.0.6` 触发的 Windows workflow 最终产物。
