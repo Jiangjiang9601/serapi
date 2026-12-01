@@ -4458,7 +4458,7 @@ async function rejectCurrentSegment() {
     }
     pendingRowStatus.set(String(seg.key), { status: "rejected", until: Date.now() + 8000 });
     seg.status = "rejected";
-    noteFilterStatusChange(seg.no, "rejected");
+    noteFilterStatusChange(seg.no, "rejected", true);
     seg._dirty = false;
     seg._userEdited = false;
     renderSegmentList();
@@ -4597,7 +4597,7 @@ async function saveCurrentSegment(confirm) {
     if (confirm) seg.status = "confirmed";
     // 全文过滤缓存同步：正文写回后补语料，状态补索引并在缓存上重算命中。
     patchFilterCorpusRow(seg);
-    noteFilterStatusChange(seg.no, seg.status);
+    noteFilterStatusChange(seg.no, seg.status, true);
     seg._dirty = false;
     seg._userEdited = false;
     seg._localEditSeq = (seg._localEditSeq || 0) + 1;
@@ -5509,7 +5509,7 @@ async function runConfirmWatchdog(state) {
     pendingRowStatus.set(key, { status: "confirmed", until: Date.now() + 12000 });
     statusDowngradeAllowed.delete(key);
     seg.status = "confirmed";
-    noteFilterStatusChange(seg.no, "confirmed");
+    noteFilterStatusChange(seg.no, "confirmed", true);
     renderSegmentList();
     if (segments[state.current] === seg) renderEditor(seg);
     $("#statusNote").textContent = `第 ${seg.no} 段 · 已重新确认`;
@@ -6206,7 +6206,7 @@ if (event.type === "row-action-result") {
             : /confirm/.test(raw) ? "confirmed" : "edited");
         seg.status = mapped;
         seg._hasUnsaved = false;
-        noteFilterStatusChange(seg.no, mapped);
+        noteFilterStatusChange(seg.no, mapped, true);
         // 只保护很短一段时间，让随后到达的只读状态刷新收敛；不再永久钉住，
         // 否则服务端真的回退时左栏会一直显示“已确认”。
         pendingRowStatus.set(String(seg.key), { status: mapped, until: Date.now() + 5000 });
@@ -6849,15 +6849,17 @@ async function loadFullTextCorpus() {
 
 // 本地已确认的状态变化（写回/确认/拒绝/只读刷新）先补进原生命中集合与全文状态
 // 索引/语料，再在缓存上重算命中，避免每次确认都重新请求原生过滤或扫全文。
-function noteFilterStatusChange(no, status) {
+function noteFilterStatusChange(no, status, authoritative) {
   const rowNo = Number(no);
   const value = String(status || "");
   if (!Number.isFinite(rowNo) || rowNo < 1 || !value) return;
   const mod = window.SerapiFullFilter;
-  // 原生状态过滤激活时：只改本地的原生命中集合，不重发原生 filter（一次点击一次
-  // 请求）；引擎视图里该行要到下次点分类才会重排，工作区命中立即收敛。
+  // 原生状态过滤激活时：只有本机明确的确认/拒绝动作才能改原生命中集合，避免
+  // metaOnly/listRows 的批量状态刷新把完整原生结果逐行剪掉（E104 真机：
+  // TR 2105 被状态刷新剪到 123）。普通刷新只更新状态索引/语料，不猜原生结果。
   // 分类正在切换时（state 已变、新的原生结果未到）先不补，等新一轮结果落定。
-  if (filterIsActive && filterMeta && filterMeta.statusSource === "native" && mod
+  if (authoritative === true && filterIsActive && filterMeta
+      && filterMeta.statusSource === "native" && mod
       && String(state.statusFilter || "all") === String(filterMeta.category || "all")) {
     const accepted = mod.statusMatches(filterMeta.category, value);
     const current = Array.isArray(filterNativeStatusHits) ? filterNativeStatusHits : [];

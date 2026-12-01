@@ -6,6 +6,7 @@
 
 | bug | 根因类别 | 守卫 |
 |---|---|---|
+| 原生状态过滤的完整命中集合被 metaOnly/listRows 批量刷新逐行剪掉：真机 TR 2,105 在几百毫秒内掉到 123，R2 24 恰好完整所以没暴露 | 状态模型 | 原生命中只允许本机明确确认/拒绝修改；普通状态刷新只更新索引/语料，不剪完整原生结果；`tests/test_filter_runtime.js`（非 authoritative 刷新不改变命中）+ workspace-contract；SMOKE E104 真机 2,150 段 |
 | 段列表状态筛选（旧 全部/关注/审校/完成）只在已加载 `segments` 上本地过滤：长文档未加载块里的段永远不命中，却看起来像“全文筛选” | 逻辑错误 | 2.0.5 改为分类（全部/确认/R1/R2/拒绝）+ memoQ 原生 `filterSet.status` 全文过滤（`rangesByRowIds` rowId → 段号）；`tests/test_status_filter.js` + `tests/test_new_editor_filter.js` + `tests/test_filter_runtime.js` + `electron/tests/workspace-contract.js` + `tests/test_full_document_ops.py`；SMOKE E104（待真机验证） |
 | 状态分类早期版本没有原生状态字段证据，用整篇 `rowStatuses` metaOnly 分块扫描 + 本地判状态；5 分钟 TTL 过期后每次切分类都要重扫全文 | API 语义 | 确认 memoQ 前端 `getFilterSetFromUiState` 支持 `status` 数组后改为原生 `POST /filter`（一次请求 + 只读 `filterState` 轮询）；`rowStatuses` 扫描只保留为原生不可用/失败时的显式回退；`tests/test_status_filter.js` + `tests/test_new_editor_filter.js` + `tests/test_filter_runtime.js` + workspace-contract；SMOKE E104（待真机验证） |
 | 原生状态过滤激活时 memoQ 视图已过滤，`listRows.total` 变成命中数；若继续周期性整文档刷新，会把骨架总数覆盖成命中数、把文档总数截断 | 状态模型 | 过滤期间暂停基于 `listRows` 的整文档刷新；`listRows.filtered` 时先清残留原生过滤再刷新，绝不用命中数覆盖文档总段数；`tests/test_filter_runtime.js`（原生过滤期间 refresh 不调 listRows、总数保持 250）+ workspace-contract；SMOKE E104（待真机验证） |

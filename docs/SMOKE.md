@@ -724,7 +724,7 @@ M4 的前置状态（贡献者 2026-11-29 实测）：bundle 未封装签名，�
 3. 低置信度不展示，不抢右栏；全文扫描时显示进度；
 4. 守卫：`tests/test_similar_patterns.js`；真机记录到 `docs/SMOKE_RESULTS.md`。
 
-## E105 原文/译文全文过滤与性能（2026-12-01，待真机验证）
+## E105 原文/译文全文过滤与性能（2026-12-01，2,150 段真机基本验证）
 
 1. 打开长文档（2000 段以上），先滚动到中段使部分块已加载；
 2. 在过滤栏输入只在**未加载段**出现的原文/译文关键词：结果必须包含该段，段号是真实文档段号，
@@ -738,8 +738,10 @@ M4 的前置状态（贡献者 2026-11-29 实测）：bundle 未封装签名，�
 7. 记录首次全文过滤耗时与第二次（缓存命中）耗时；10,000 段未验证前不得写“通过”；
 8. 守卫：`tests/test_status_filter.js`、`tests/test_filter_runtime.js`、`electron/tests/workspace-contract.js`、`tests/test_full_document_ops.py`；
    策略见 `docs/FULL_DOCUMENT_OPS.md`，真机结果记录到 `docs/SMOKE_RESULTS.md`。
+9. 2,150 段真机：未加载第 2000 段命中 1 段，点击后 current=2000、rowId=1999，清除恢复完整骨架；
+   冷启动耗时、叠加条件、连续输入 debounce、过滤中写回/确认仍未验；`全部` 只清状态分类，不清关键词。
 
-## E104 状态分类过滤（原生 filterSet.status，2026-12-01，待真机验证）
+## E104 状态分类过滤（原生 filterSet.status，2026-12-01，2,150 段真机验证）
 
 1. 段列表筛选只剩五个分类：`全部 / 确认 / R1 / R2 / 拒绝`；旧的“关注/审校/完成”不再出现；
 2. 打开长文档（2000 段以上），让部分块未加载；点击“确认”：过滤栏先显示
@@ -757,13 +759,13 @@ M4 的前置状态（贡献者 2026-11-29 实测）：bundle 未封装签名，�
    （清空后可正常整篇刷新，文档总段数不变）；
 6. 若出现原生失败/不可用：过滤栏必须显示“回退全文扫描”或“扫描兜底”，不得把扫描结果
    伪装成原生结果；记录当时的错误文本与是否频繁出现；
-7. 待真机验证（不得写“已通过”）：
-   - `rangesByRowIds` 是否对**每个命中行**都返回 `key`（而不只是有文本 range 的行）、
-     空命中如何表示；
-   - 五分类映射 `trConfirmed / r1Confirmed / r2Confirmed / rejected` 是否与网页版完全一致，
-     `manuallyConfirmed` 等变体是否也归入“确认”；
-   - 原生过滤失败/回退是否出现；
-   - 10,000 段下 `POST /filter` + 轮询的耗时；
+7. 2,150 段真机验证结果：
+   - ✗ `rangesByRowIds` **不保证**对每个命中行返回 `key`；TR 2,105 只返回 123，
+     完整命中必须取 `filterState.rowNos`，且不能被批量状态刷新剪掉；
+   - ✓ `trConfirmed / r1Confirmed / r2Confirmed / rejected` 计数与网页状态栏一致
+     （TR 2,105 / R1 0 / R2 24 / 拒绝 0）；`manuallyConfirmed` 变体仍未验证；
+   - ✓ 本次未出现原生失败/回退；回退路径仍需故障注入；
+   - ☐ 10,000 段 `POST /filter` + 轮询耗时未验证；
 8. 守卫：`tests/test_status_filter.js`、`tests/test_new_editor_filter.js`、
    `tests/test_filter_runtime.js`、`electron/tests/workspace-contract.js`、
    `tests/test_full_document_ops.py`；策略见 `docs/FULL_DOCUMENT_OPS.md`，

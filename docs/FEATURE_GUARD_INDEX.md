@@ -9,7 +9,8 @@
 | 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
 |---|---|---|---|
 | 状态分类过滤 | 段列表恰好五个分类：`全部 / 确认 / R1 / R2 / 拒绝`；旧“关注/审校/完成”不出现 | `tests/test_status_filter.js`；`tests/test_new_editor_filter.js`；`tests/test_filter_runtime.js`；`electron/tests/workspace-contract.js`；`tests/test_full_document_ops.py` | SMOKE E104（待真机验证） |
-| 状态分类原生过滤 | 点击分类只发 `POST /filter` `filterSet.status`（`trConfirmed/r1Confirmed/r2Confirmed/rejected`），结果从只读 `filterState` 的 `rowNos`（0 基 rowId +1）取，不做整篇 `rowStatuses` 扫描 | `tests/test_new_editor_filter.js`；`tests/test_filter_runtime.js`（`filterReq`/`filterState` 调用与计数）；`tests/fixtures/api/filter_status.json`；workspace-contract | SMOKE E104（待真机验证返回行/枚举） |
+| 状态分类原生过滤 | 点击分类只发 `POST /filter` `filterSet.status`（`trConfirmed/r1Confirmed/r2Confirmed/rejected`），结果从只读 `filterState` 的 `rowNos`（0 基 rowId +1）取，不做整篇 `rowStatuses` 扫描 | `tests/test_new_editor_filter.js`；`tests/test_filter_runtime.js`（`filterReq`/`filterState` 调用与计数）；`tests/fixtures/api/filter_status.json`；workspace-contract | SMOKE E104 2,150 段真机通过（TR 2,105 / R1 0 / R2 24 / 拒绝 0）；10k 未验 |
+| 原生状态命中完整性 | 完整命中集合只能由原生结果维护；批量 metaOnly/listRows 刷新不得逐行剪掉，只有本机明确确认/拒绝可改 | `tests/test_filter_runtime.js`（非 authoritative 刷新不改变命中）；workspace-contract（`noteFilterStatusChange(..., authoritative)`） | SMOKE E104 2,150 段（修复前 TR 2,105→123） |
 | 状态分类扫描回退 | 原生不可用/失败才回退 `rowStatuses` 全文扫描，且过滤栏/toast 明确标注“回退全文扫描/扫描兜底”，不冒充原生 | `tests/test_status_filter.js`；`tests/test_filter_runtime.js`（nativeFail、capabilities.filter=false）；workspace-contract | SMOKE E104（待真机验证回退是否出现） |
 | 过滤期间文档总数 | 原生过滤激活时 `listRows.total` 是命中数，不得覆盖文档总段数/骨架；`listRows.filtered` 时先清残留过滤 | `tests/test_filter_runtime.js`（refresh 不调 listRows、总数保持 250）；workspace-contract | SMOKE E104（待真机验证） |
 | 全文过滤请求合并 | 停止输入后只触发一次全文过滤；快速切分类/连续输入时旧结果（含旧 `POST /filter` 响应）不覆盖新结果 | `tests/test_status_filter.js`（superseded/取消）；`tests/test_new_editor_filter.js`（迟到响应）；`tests/test_filter_runtime.js`；workspace-contract（sequence guard） | SMOKE E104/E105（待真机验证） |

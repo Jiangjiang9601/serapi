@@ -1,17 +1,31 @@
 # 真机冒烟结果
 
-## 2026-12-01 · Electron 2.0.5 · 状态分类过滤与全文过滤（仅离线，真机未跑）
+## 2026-12-01 · Electron 2.0.5 · 状态分类过滤与全文过滤（离线 + 2,150 段真机 E104）
 
-- 环境：无真实 memoQ 页面/服务器；本记录只包含离线结果，不代表真机通过。
+- 环境：维护者自有测试实例；长文档 2,150 段；未记录真实 URL、账号、项目名、正文或注释。
 - 离线：`tests/run_all.py --full` 59/59；Electron contracts 10/10；`check_i18n.py` 0 errors / 0 warnings。
 - 新增守卫：`tests/test_status_filter.js`、`tests/test_filter_runtime.js`、`tests/test_full_document_ops.py`、`electron/tests/workspace-contract.js` 静态断言。
 
 | 项 | 结果 |
 |---|---|
-| E104 状态分类过滤（五分类、原生 filterSet.status、旧请求丢弃、回退标注、清除恢复） | ☐ 未验证（无真实 memoQ 文档；离线模型/运行时测试通过） |
-| E105 原文/译文全文过滤（未加载段命中、debounce/缓存、写回 rowId、跳行边界） | ☐ 未验证（无真实 memoQ 文档；离线模型测试通过） |
-| memoQ 原生 filterSet.status 的真实返回行 / 状态枚举完整性 | ☐ 未验证（有当前前端 bundle 字段证据；无真实响应样本；合成 fixture 已标 synthetic） |
-| 真实长文档全文扫描耗时 / 10,000 段 | ☐ 未验证（需真机记录 E105） |
+| E104 状态分类过滤（五分类、原生 filterSet.status、旧请求丢弃、回退标注、清除恢复） | ☑ 核心通过（2,150 段；修复 TR 命中被状态刷新剪掉；10,000 段/回退未验） |
+| E105 原文/译文全文过滤（未加载段命中、debounce/缓存、写回 rowId、跳行边界） | ◐ 基本链路通过（未加载段命中、清除/rowId 已验；冷启动耗时、叠加条件、debounce/写回未完整） |
+| memoQ 原生 filterSet.status 的真实返回行 / 状态枚举完整性 | ☑ 2,150 段计数与网页状态栏一致：TR 2,105 / R1 0 / R2 24 / 拒绝 0；`rangesByRowIds` 不保证每命中行 |
+| 真实长文档全文扫描耗时 / 10,000 段 | ☐ 未验证（需真机记录 E105 冷启动与 10,000 段） |
+
+### E104 真机结果（2,150 段）
+
+- 修复前：“确认”命中 83 / 123 / 269 不稳定，网页状态栏 TR=2,105；`filterState.rowNos` 为 2,105，但批量状态刷新把原生命中逐行剪到 123。
+- 根因：`noteFilterStatusChange` 被 metaOnly/listRows 批量刷新调用，非本机确认/拒绝也修改了完整原生命中集合。
+- 修复后：确认 2,105、R1 0、R2 24、拒绝 0，均与网页状态栏一致；“全部”恢复 2,150 段骨架，原生过滤 `active=false`。
+- 快速 R1 → R2 → 拒绝：最后一次分类胜出，无旧结果回跳。
+- 未验：过滤状态下本地确认/拒绝后列表增删（步骤 4）；10,000 段 `POST /filter` + 轮询耗时；原生失败/回退是否出现；`manuallyConfirmed` 变体是否归入确认。
+
+### E105 真机结果（2,150 段）
+
+- 未加载段命中：第 2000 段关键词过滤后显示 `全文 2,150 段 · 命中 1 段`，命中段加载正文；点击后 current=2000、rowId=1999。
+- 清除：`#filterClear` 恢复完整 2,150 段骨架；“全部”只清状态分类，不清关键词（需确认这是期望交互）。
+- 未验：冷启动首次全文扫描耗时、缓存第二次耗时、叠加条件、debounce 连续输入、过滤中写回/确认后的命中更新。
 
 守卫：`tests/test_status_filter.js`、`tests/test_filter_runtime.js`、`tests/test_full_document_ops.py`、`electron/tests/workspace-contract.js`；策略见 `docs/FULL_DOCUMENT_OPS.md`。
 

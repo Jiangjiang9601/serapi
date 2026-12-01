@@ -128,6 +128,11 @@ assert.ok(app.includes('requestNativeStatusFilter') && app.includes('loadStatusF
   'status categories call the native filter and map rangesByRowIds to segment numbers');
 assert.ok(app.includes('"filterState"') && app.includes('filterNativeStatusHits'),
   'native filter results are polled through filterState and kept for local status patches');
+assert.ok(app.includes('function noteFilterStatusChange(no, status, authoritative)')
+  && app.includes('authoritative === true')
+  && app.includes('noteFilterStatusChange(seg.no, "rejected", true)')
+  && app.includes('noteFilterStatusChange(seg.no, mapped, true)'),
+  'only authoritative local confirm/reject may prune the complete native filter hit set');
 assert.ok(app.includes('clearNativeStatusFilter') && app.includes('filterNativeStatusActive'),
   'workspace tracks and clears the engine native filter state');
 assert.ok(app.includes('statusFallback') && app.includes('回退全文扫描'),

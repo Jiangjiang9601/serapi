@@ -442,11 +442,18 @@ const TEST_CODE = `
   // 6) 过滤中确认/拒绝：只补单行原生命中并本地重算，不重发原生过滤、不扫全文。
   const filterReqBeforePatch = stats().filterReq;
   const rowStatusesBeforePatch = stats().rowStatuses;
+  // E104 regression: a background metaOnly/listRows refresh must not prune the
+  // complete native filter hit set. Only authoritative local confirm/reject may.
+  noteFilterStatusChange(3, "reviewer2");
+  await sleep(180);
+  if (filterHits.join(',') !== '3,150,240') {
+    fail("non-authoritative status refresh pruned native filter hits: " + filterHits.join(','));
+  }
   segments[149].status = "rejected";
-  noteFilterStatusChange(150, "rejected");
+  noteFilterStatusChange(150, "rejected", true);
   await waitFor("local reject leaves the list", () => filterHits.join(',') === '3,240');
   segments[6].status = "confirmed";
-  noteFilterStatusChange(7, "confirmed");
+  noteFilterStatusChange(7, "confirmed", true);
   await waitFor("local confirm enters the list", () => filterHits.join(',') === '3,7,240');
   if (stats().filterReq !== filterReqBeforePatch) {
     fail("local status changes must not refire the native status filter");
