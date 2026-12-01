@@ -5832,9 +5832,9 @@ async function runConfirmWatchdog(state) {
     if (statusRank(status) >= statusRank("confirmed")) {
       // Native autosave can arrive after the confirm response. Observe a few
       // short windows; if a later read regresses, confirm again.
-      if ((state.stableChecks || 0) < 2) {
+      if ((state.stableChecks || 0) < 4) {
         state.stableChecks = (state.stableChecks || 0) + 1;
-        state.timer = setTimeout(() => runConfirmWatchdog(state), 1500);
+        state.timer = setTimeout(() => runConfirmWatchdog(state), 1000);
         return;
       }
       clearConfirmWatchdog(key);
@@ -5860,7 +5860,7 @@ async function runConfirmWatchdog(state) {
     if (segments[state.current] === seg) renderEditor(seg);
     $("#statusNote").textContent = `第 ${seg.no} 段 · 已重新确认`;
     state.stableChecks = 0;
-    state.timer = setTimeout(() => runConfirmWatchdog(state), 1200);
+    state.timer = setTimeout(() => runConfirmWatchdog(state), 500);
   } catch (_) {
     clearConfirmWatchdog(key);
   }
@@ -5879,7 +5879,7 @@ function armConfirmWatchdog(seg, expectedText, localSeq) {
   // through the whole autosave window; a transient edited must be re-confirmed
   // before the user checks the web editor. A second pass still covers the
   // late Engine autosave.
-  state.timer = setTimeout(() => runConfirmWatchdog(state), 1500);
+  state.timer = setTimeout(() => runConfirmWatchdog(state), 600);
   }
 
 function rowsSignature(rows) {
