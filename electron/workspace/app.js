@@ -15,6 +15,7 @@ const virtualLoadingBlocks = new Set();
 const virtualBlockPromises = new Map();
 let virtualScrollTimer = 0;
 let virtualHoverTimer = 0;
+let segListUserScrollAt = 0;
 let virtualPriorityUntil = 0;
 const similarSeen = new Map();
 let similarCandidates = [];
@@ -81,6 +82,7 @@ function scheduleAmbientWork(seg, index, delay) {
     renderContext();
     renderQA();
     renderSegmentInfoExtras();
+    applyTermHighlights();
     schedulePunctuationView();
     scheduleTermHighlights();
     if (PERF_ON) perfAdd("ambientWork", performance.now() - t0, { rows: segments.length });
@@ -100,6 +102,182 @@ const SEGMENT_DETAIL_CACHE_TTL_MS = 15000;
 const segmentDetailCache = new Map();
 const segmentDetailInFlight = new Map();
 let uiConfig = { outer_theme: "paper", editor_theme: "follow", tag_palette: "follow", editor_font_size: 16, editor_line_style: "zebra", tag_display: "long", hit_order: "tm", line_count_mode: "all", text_tone: "standard" };
+
+const FONT_SETTINGS_KEY = "serapi:fontSettings";
+const FONT_FALLBACK = {
+  ja: '"Meiryo", "Yu Gothic", "Yu Mincho", "Noto Sans JP", "Hiragino Sans", sans-serif',
+  zh: '"Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", "PingFang SC", "SimSun", sans-serif',
+  en: '"Segoe UI", "Noto Sans", Arial, sans-serif',
+  ui: '"Microsoft YaHei UI", "Segoe UI", "Yu Gothic UI", system-ui, sans-serif',
+};
+let fontSettings = { ui: "", byLang: {} };
+let fontSettingsBound = false;
+const FONT_CHOICES = [
+  ["", "跟随项目语言"],
+  ["Microsoft YaHei UI", "微软雅黑 UI"],
+  ["Microsoft YaHei", "微软雅黑"],
+  ["Yu Gothic UI", "Yu Gothic UI"],
+  ["Yu Gothic", "Yu Gothic"],
+  ["Meiryo", "Meiryo"],
+  ["Yu Mincho", "游明朝"],
+  ["Noto Sans JP", "Noto Sans JP"],
+  ["Noto Serif JP", "Noto Serif JP"],
+  ["Noto Sans SC", "Noto Sans SC"],
+  ["Noto Serif SC", "Noto Serif SC"],
+  ["Hiragino Sans", "Hiragino Sans"],
+  ["PingFang SC", "PingFang SC"],
+  ["SimSun", "宋体"],
+  ["BIZ UDGothic", "BIZ UDGothic"],
+  ["MS Gothic", "MS Gothic"],
+  ["Segoe UI", "Segoe UI"],
+  ["Cascadia Mono", "Cascadia Mono"],
+  ["Consolas", "Consolas"],
+  ["Georgia", "Georgia"],
+  ["__custom__", "自定义字体…"],
+];
+
+function normalizeFontLang(value) {
+  const low = String(value || "").trim().toLowerCase();
+  if (/^(ja|jpn|jp)(-|$)/.test(low) || /日本語/.test(low)) return "ja";
+  if (/^(zh|zho|chi|chs|cht|cn)(-|$)/.test(low) || /中文|汉语|漢語/.test(low)) return "zh";
+  if (/^(en|eng)(-|$)/.test(low)) return "en";
+  return low || "other";
+}
+
+function readFontSettings() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(FONT_SETTINGS_KEY) || "null");
+    if (raw && typeof raw === "object") {
+      const merged = raw.byLang && typeof raw.byLang === "object" ? { ...raw.byLang } : {};
+      // Migrate the short-lived role-keyed shape into the shared language map.
+      for (const key of ["sourceByLang", "targetByLang"]) {
+        const old = raw[key];
+        if (old && typeof old === "object") {
+          for (const [lang, family] of Object.entries(old)) {
+            if (family && !merged[lang]) merged[lang] = String(family);
+          }
+        }
+      }
+      fontSettings = { ui: String(raw.ui || ""), byLang: merged };
+    }
+  } catch (_) {}
+}
+
+function saveFontSettings() {
+  try { localStorage.setItem(FONT_SETTINGS_KEY, JSON.stringify(fontSettings)); } catch (_) {}
+}
+
+function cssFontFamily(value, fallback) {
+  const raw = String(value || "").trim();
+  if (!raw) return fallback;
+  return raw.includes(",") ? raw : `"${raw.replace(/"/g, "")}", ${fallback}`;
+}
+
+function currentFontLang(role) {
+  return normalizeFontLang(role === "source" ? projectInfo.sourceLang : projectInfo.targetLang);
+}
+
+function fontValueFor(role) {
+  const key = currentFontLang(role);
+  return String(fontSettings.byLang[key] || fontSettings.byLang.other || "");
+}
+
+function applyFontSettings() {
+  const root = document.documentElement;
+  const defaultFallback = FONT_FALLBACK.ui;
+  root.style.setProperty("--font-ui", cssFontFamily(fontSettings.ui, defaultFallback));
+  const sourceLang = currentFontLang("source");
+  const targetLang = currentFontLang("target");
+  const sourceFallback = FONT_FALLBACK[sourceLang] || FONT_FALLBACK.ui;
+  const targetFallback = FONT_FALLBACK[targetLang] || FONT_FALLBACK.ui;
+  root.style.setProperty("--font-src", cssFontFamily(fontValueFor("source"), sourceFallback));
+  root.style.setProperty("--font-tgt", cssFontFamily(fontValueFor("target"), targetFallback));
+  syncFontInputs();
+}
+
+function fontLanguageTitle(role) {
+  const lang = currentFontLang(role);
+  if (lang === "ja") return "日本語字体";
+  if (lang === "zh") return "中文（简体）字体";
+  if (lang === "en") return "English 字体";
+  return role === "source" ? "原文字体" : "译文字体";
+}
+
+function fillFontSelect(select) {
+  if (!select || select.dataset.ready) return;
+  select.dataset.ready = "1";
+  select.innerHTML = FONT_CHOICES.map(([value, label]) =>
+    `<option value="${esc(value)}">${esc(value === "" && select.id === "uiFont" ? "系统默认" : label)}</option>`).join("");
+}
+
+function setFontControl(selectId, customId, value) {
+  const select = document.querySelector(selectId);
+  const custom = document.querySelector(customId);
+  if (!select || !custom) return;
+  fillFontSelect(select);
+  const known = FONT_CHOICES.some(([v]) => v && v !== "__custom__" && v === value);
+  select.value = value && !known ? "__custom__" : (value || "");
+  custom.hidden = select.value !== "__custom__";
+  custom.value = select.value === "__custom__" ? value : "";
+}
+
+function syncFontInputs() {
+  setFontControl("#uiFont", "#uiFontCustom", fontSettings.ui || "");
+  setFontControl("#sourceFont", "#sourceFontCustom", fontValueFor("source"));
+  setFontControl("#targetFont", "#targetFontCustom", fontValueFor("target"));
+  const sourceTitle = document.querySelector("#sourceFontTitle");
+  const targetTitle = document.querySelector("#targetFontTitle");
+  if (sourceTitle) sourceTitle.textContent = fontLanguageTitle("source");
+  if (targetTitle) targetTitle.textContent = fontLanguageTitle("target");
+  const sourceNote = document.querySelector("#sourceFontNote");
+  const targetNote = document.querySelector("#targetFontNote");
+  if (sourceNote) sourceNote.textContent = projectInfo.sourceLang
+    ? `当前原文语言：${projectInfo.sourceLang}；按语言共享字体` : "留空跟随项目原文语言";
+  if (targetNote) targetNote.textContent = projectInfo.targetLang
+    ? `当前译文语言：${projectInfo.targetLang}；按语言共享字体` : "留空跟随项目译文语言";
+}
+
+function initFontSettings() {
+  readFontSettings();
+  applyFontSettings();
+  if (fontSettingsBound) return;
+  fontSettingsBound = true;
+  const bind = (selectId, customId, apply) => {
+    const select = document.querySelector(selectId);
+    const custom = document.querySelector(customId);
+    if (!select || !custom) return;
+    fillFontSelect(select);
+    select.addEventListener("change", () => {
+      if (select.value === "__custom__") {
+        custom.hidden = false;
+        custom.focus();
+        apply(String(custom.value || "").trim());
+        return;
+      }
+      custom.hidden = true;
+      custom.value = "";
+      apply(String(select.value || "").trim());
+      saveFontSettings();
+      applyFontSettings();
+    });
+    custom.addEventListener("change", () => {
+      apply(String(custom.value || "").trim());
+      saveFontSettings();
+      applyFontSettings();
+    });
+  };
+  bind("#uiFont", "#uiFontCustom", (value) => { fontSettings.ui = value; });
+  bind("#sourceFont", "#sourceFontCustom", (value) => {
+    const key = currentFontLang("source");
+    if (value) fontSettings.byLang[key] = value;
+    else delete fontSettings.byLang[key];
+  });
+  bind("#targetFont", "#targetFontCustom", (value) => {
+    const key = currentFontLang("target");
+    if (value) fontSettings.byLang[key] = value;
+    else delete fontSettings.byLang[key];
+  });
+}
 
 const TB_DETAIL_PREFS_KEY = "serapi:tbDetailPrefs";
 function readTbDetailPrefs() {
@@ -644,6 +822,7 @@ async function refreshPageMeta() {
       sourceLang: srcLang || projectInfo.sourceLang || "",
       targetLang: tgtLang || projectInfo.targetLang || "",
     });
+    applyFontSettings();
     renderNativeProgress();
     refreshNativeProgress().catch(() => {});
   } catch (_) {}
@@ -1272,14 +1451,16 @@ function initSegmentScrollLoader() {
   if (!list || list.dataset.loadMoreBound) return;
   list.dataset.loadMoreBound = "1";
   list.addEventListener("pointerdown", (event) => {
-    if (!virtualRowsEnabled) return;
     const row = event.target && event.target.closest ? event.target.closest(".seg") : null;
+    if (!row) segListUserScrollAt = Date.now();
+    if (!virtualRowsEnabled) return;
     const no = row ? Number(row.dataset.no) : 0;
     if (no) {
       virtualPriorityUntil = Date.now() + 1200;
       loadVirtualBlock(no);
     }
   }, { passive: true });
+  list.addEventListener("wheel", () => { segListUserScrollAt = Date.now(); }, { passive: true });
   list.addEventListener("pointerover", (event) => {
     if (!virtualRowsEnabled) return;
     const row = event.target && event.target.closest ? event.target.closest(".seg") : null;
@@ -1411,6 +1592,28 @@ function measureSegmentWindow() {
     renderSegmentWindow(rows);
     listEl.scrollTop = scrollTop;
   }
+}
+
+function revealSegmentInList(no, block) {
+  scrollSegmentListTo(no, block || "center");
+  // Virtual rows can be replaced after the first paint; re-assert after the
+  // window settles so a jump never leaves the selected row off-screen.
+  for (const delay of [0, 90, 260]) {
+    setTimeout(() => ensureSegmentVisible(no), delay);
+  }
+}
+
+function ensureSegmentVisible(no) {
+  const list = document.querySelector("#segList");
+  if (!list || Number(segments[state.current] && segments[state.current].no) !== Number(no)) return;
+  // Never fight an intentional wheel/scrollbar gesture after selecting a row.
+  if (Date.now() - segListUserScrollAt < 280) return;
+  const row = list.querySelector(`.seg[data-no="${no}"]`);
+  if (!row) return;
+  const box = list.getBoundingClientRect();
+  const rect = row.getBoundingClientRect();
+  if (rect.top < box.top + 4) list.scrollTop -= (box.top + 4 - rect.top);
+  else if (rect.bottom > box.bottom - 4) list.scrollTop += (rect.bottom - box.bottom + 4);
 }
 
 function scrollSegmentListTo(no, block) {
@@ -2235,6 +2438,7 @@ const PUNCT_NAMES = {
 };
 let punctMode = "weak";
 let showSpaces = true;
+let punctTipEnabled = true;
 let perfLite = false;
 let punctRaf = 0;
 let punctComposing = false;
@@ -2247,6 +2451,7 @@ function loadPunctuationPrefs() {
     if (["weak", "strong", "off"].includes(mode)) punctMode = mode;
     const spaces = localStorage.getItem("serapi:showSpaces");
     if (spaces === "0" || spaces === "false") showSpaces = false;
+    punctTipEnabled = localStorage.getItem("serapi:punctTip") !== "0";
   } catch (_) {}
 }
 
@@ -2254,6 +2459,7 @@ function savePunctuationPrefs() {
   try {
     localStorage.setItem("serapi:punctMode", punctMode);
     localStorage.setItem("serapi:showSpaces", showSpaces ? "1" : "0");
+    localStorage.setItem("serapi:punctTip", punctTipEnabled ? "1" : "0");
   } catch (_) {}
 }
 
@@ -2279,6 +2485,8 @@ function applyPunctuationMode() {
   });
   const check = document.querySelector("#showSpacesToggle");
   if (check) check.checked = showSpaces;
+  const tipCheck = document.querySelector("#punctTipToggle");
+  if (tipCheck) tipCheck.checked = punctTipEnabled;
 }
 
 function punctKind(ch) {
@@ -2328,6 +2536,9 @@ function renderPunctuationView() {
       const range = document.createRange();
       range.setStart(node, i);
       range.setEnd(node, i + 1);
+      // A term that contains punctuation keeps the term's dotted underline;
+      // never stack a second punctuation style on the same glyph.
+      if (rangeOverlapsTerm(range)) continue;
       if (kind === "full") full.add(range);
       else half.add(range);
       count += 1;
@@ -2373,7 +2584,10 @@ function renderPunctuationView() {
       const dot = document.createElement("span");
       dot.className = "space-dot " + (ch === "　" ? "full" : "half");
       dot.style.left = `${rect.left - paneRect.left + pane.scrollLeft + rect.width / 2}px`;
-      dot.style.top = `${rect.top - paneRect.top + pane.scrollTop + rect.height * 0.64}px`;
+      // Sit the marker below the text baseline, not in the middle of the
+      // glyph box. Mixed Latin/CJK line boxes are tall enough that 0.64h
+      // visually collides with letters and digits.
+      dot.style.top = `${rect.top - paneRect.top + pane.scrollTop + rect.height - 3}px`;
       frag.appendChild(dot);
       dots += 1;
     }
@@ -2416,7 +2630,7 @@ function punctuationRect(node, offset) {
 
 function showPunctTip(node, offset, ch, anchorRect) {
   const tip = document.querySelector("#punctTip");
-  if (!tip) return;
+  if (!tip || !punctTipEnabled) return;
   const sameTarget = punctTipTarget && punctTipTarget.node === node
     && punctTipTarget.offset === offset && punctTipTarget.ch === ch;
   const kind = punctKind(ch);
@@ -2502,10 +2716,19 @@ function initPunctuationUI() {
       renderPunctuationView();
     });
   }
+  const tipToggle = document.querySelector("#punctTipToggle");
+  if (tipToggle) {
+    tipToggle.addEventListener("click", (event) => event.stopPropagation());
+    tipToggle.addEventListener("change", () => {
+      punctTipEnabled = !!tipToggle.checked;
+      savePunctuationPrefs();
+      if (!punctTipEnabled) hidePunctTip();
+    });
+  }
   const pane = document.querySelector("#codePane");
   if (pane) {
     pane.addEventListener("mousemove", (event) => {
-      if (punctComposing) return;
+      if (punctComposing || !punctTipEnabled) return;
       const doc = document;
       const pos = doc.caretPositionFromPoint
         ? doc.caretPositionFromPoint(event.clientX, event.clientY)
@@ -2771,6 +2994,18 @@ function termHighlightTerms() {
   return terms.sort((a, b) => b.length - a.length).slice(0, 80);
 }
 
+let termHighlightRanges = [];
+
+function rangeOverlapsTerm(range) {
+  for (const term of termHighlightRanges) {
+    try {
+      if (range.compareBoundaryPoints(Range.START_TO_END, term) < 0
+          && range.compareBoundaryPoints(Range.END_TO_START, term) > 0) return true;
+    } catch (_) {}
+  }
+  return false;
+}
+
 function termRangesIn(root, terms, out) {
   if (!root) return;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
@@ -2809,10 +3044,12 @@ function applyTermHighlights() {
     for (const root of document.querySelectorAll("#codePane .source-text, #segList .seg-src")) termRangesIn(root, terms, sourceRanges);
     for (const root of document.querySelectorAll("#codePane .target-text, #segList .seg-tgt")) termRangesIn(root, terms, targetRanges);
   }
+  termHighlightRanges = sourceRanges.concat(targetRanges);
   if (sourceRanges.length) CSS.highlights.set("serapi-term-src", new Highlight(...sourceRanges));
   else CSS.highlights.delete("serapi-term-src");
   if (targetRanges.length) CSS.highlights.set("serapi-term-tgt", new Highlight(...targetRanges));
   else CSS.highlights.delete("serapi-term-tgt");
+  if (termHighlightRanges.length) schedulePunctuationView();
 }
 
 function scheduleTermHighlights() {
@@ -2898,6 +3135,10 @@ function renderSimilar() {
   const countEl = document.querySelector("#similarCount");
   const scopeEl = document.querySelector("#similarScope");
   if (!listEl || !detailEl) return;
+  // The drawer is closed by default. Building pattern candidates over a long
+  // corpus costs seconds; do it only when the user can actually see the list.
+  const drawer = document.querySelector("#similarOverlay");
+  if (drawer && drawer.hidden) return;
   rememberSimilarSegments();
   if (!current || !window.SerapiSimilar) {
     similarCandidates = [];
@@ -4199,18 +4440,20 @@ async function performJumpToSegment() {
     }
     if (virtualRowsEnabled) {
       await loadVirtualBlock(target).catch(() => {});
-      const index = Math.max(0, Math.min(segments.length - 1, target - 1));
-      state.current = index;
-      renderSegmentList();
-      renderContext();
-      renderEditor(segments[index]);
-      renderQA();
-      renderHits();
-      loadSegmentDetail(index);
+      const idx = segments.findIndex((item) => Number(item.no) === target);
+      if (idx >= 0) {
+        selectSegment(target);
+        jumpLockTarget = target;
+        jumpLockUntil = Infinity;
+        revealSegmentInList(target, "center");
+        toast(`已定位到第 ${target} 段`);
+        return;
+      }
+      // The block request may still be settling. Keep the target stable and
+      // let the next snapshot unblock it instead of leaving the old row active.
       jumpLockTarget = target;
-      jumpLockUntil = Infinity;
-      scrollSegmentListTo(target, "center");
-      toast(`已定位到第 ${target} 段`);
+      jumpLockUntil = Date.now() + 10000;
+      toast(`正在定位第 ${target} 段…`);
       return;
     }
     // Primary path: Engine loads the target window and returns the rows in the
@@ -4238,6 +4481,7 @@ async function performJumpToSegment() {
           selectSegment(target);
           jumpLockTarget = target;
           jumpLockUntil = Infinity;
+          revealSegmentInList(target, "center");
           toast(`已定位到第 ${target} 段`);
           return;
         }
@@ -4261,6 +4505,7 @@ async function performJumpToSegment() {
         selectSegment(target);
         jumpLockTarget = target;
         jumpLockUntil = Infinity;
+        revealSegmentInList(target, "center");
         toast(`已定位到第 ${target} 段`);
         return;
       }
@@ -6919,6 +7164,11 @@ function selectSegment(no, source) {
   scheduleSegmentListRender(60);
   $("#statusNote").textContent = `第 ${segments[idx].no} 段 · ${statusLabel(segments[idx].status)}`;
   scrollSegmentListTo(no, "nearest");
+  // Delayed window/height measurements can move the active row outside the
+  // viewport after the initial scroll. Re-assert only for an explicit
+  // selection, never while the user is freely scrolling.
+  setTimeout(() => ensureSegmentVisible(no), 120);
+  setTimeout(() => ensureSegmentVisible(no), 320);
   loadSegmentDetail(idx);
   // Detail may already be cached; the preview table still needs its own
   // document-scoped request on every explicit selection.
@@ -8276,6 +8526,48 @@ function placeCaretInTarget(el, offset) {
   savedTargetRange = range.cloneRange();
 }
 
+function caretVisualLineInfo(target) {
+  const selection = window.getSelection && window.getSelection();
+  if (!target || !selection || !selection.rangeCount) return null;
+  const range = selection.getRangeAt(0).cloneRange();
+  range.collapse(true);
+  let rect = range.getBoundingClientRect();
+  if (!rect || (!rect.height && !rect.width)) {
+    const rects = range.getClientRects();
+    rect = rects && rects.length ? rects[0] : null;
+  }
+  if (!rect) {
+    // A caret placed before the first text node can have an empty rect. Probe
+    // the nearest character so the visual-line test still has geometry.
+    try {
+      const probe = range.cloneRange();
+      const node = probe.startContainer;
+      if (node && node.nodeType === 3) {
+        const at = probe.startOffset;
+        if (at < node.nodeValue.length) probe.setEnd(node, at + 1);
+        else if (at > 0) probe.setStart(node, at - 1);
+      } else if (node && node.nodeType === 1) {
+        const child = node.childNodes[Math.min(probe.startOffset, node.childNodes.length - 1)];
+        if (child) probe.selectNodeContents(child);
+      }
+      rect = probe.getBoundingClientRect();
+      if (!rect || (!rect.height && !rect.width)) {
+        const rects = probe.getClientRects();
+        rect = rects && rects.length ? rects[0] : null;
+      }
+    } catch (_) {}
+  }
+  if (!rect) return null;
+  const box = target.getBoundingClientRect();
+  const style = getComputedStyle(target);
+  const lineHeight = parseFloat(style.lineHeight) || (parseFloat(style.fontSize) || 16) * 1.3;
+  const padTop = parseFloat(style.paddingTop) || 0;
+  const padBottom = parseFloat(style.paddingBottom) || 0;
+  const line = Math.max(0, Math.round((rect.top - box.top - padTop) / lineHeight));
+  const total = Math.max(1, Math.round((target.clientHeight - padTop - padBottom) / lineHeight));
+  return { line: Math.min(line, total - 1), total };
+}
+
 function moveTargetCaret(delta) {
   const active = targetElementOf(document.activeElement) || targetElementOf((window.getSelection() && window.getSelection().anchorNode));
   if (!active) return false;
@@ -8344,8 +8636,16 @@ document.addEventListener("keydown", (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
   const target = targetElementOf(event.target);
   if (!target) return;
+  const delta = event.key === "ArrowDown" ? 1 : -1;
+  const visual = caretVisualLineInfo(target);
+  // A wrapped editor line has several visual lines. Let the browser move the
+  // caret inside this line until it reaches the first/last visual line.
+  if (visual) {
+    if (delta > 0 && visual.line < visual.total - 1) return;
+    if (delta < 0 && visual.line > 0) return;
+  }
   event.preventDefault();
-  moveTargetCaret(event.key === "ArrowDown" ? 1 : -1);
+  moveTargetCaret(delta);
 }, true);
 
 const ENGINE_AUTO_CLOSE_KEY = "serapi:engineAutoClose";
@@ -8952,6 +9252,7 @@ async function saveUiConfig(patch) {
 function initSettings() {
   const overlay = document.querySelector("#settings");
   if (!overlay) return;
+  initFontSettings();
   applyInfoCollapsed(infoSectionCollapsed());
   document.querySelector("#infoToggleRail")?.addEventListener("click", toggleInfoSection);
   document.querySelector("#infoToggleIcon")?.addEventListener("click", toggleInfoSection);

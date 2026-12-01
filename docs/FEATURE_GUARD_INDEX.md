@@ -4,6 +4,19 @@
 > 每次新增功能、修 P0/P1 bug、改长文档/写回/焦点逻辑，都要在对应行补证据。
 > P0 红线本身见 `docs/MUST_DO.md` 和 `docs/P0_GUARD_INDEX.md`。
 
+## 2.0.8 新增/变更
+
+| 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
+|---|---|---|---|
+| 语种字体与 UI 字体 | 字体按语言共享，不按原文/译文角色各存一份；日语在原文或译文都用同一个日语字体；UI/原文/译文选择器使用项目样式，支持自定义字体 | workspace-contract（`byLang`、`fontLanguageTitle`、`uiFontCustom`/`sourceFontCustom`/`targetFontCustom`） | E118 |
+| 字体不写死 | UI 里不得再引用未定义的 `--sans`/`--serif`/`--mono`；正文/UI 字体分别走 token | workspace-contract + 全量离线 | E118 |
+| 标点/术语/选区层级 | 术语极淡底 + 点线；全角标点上实线；半角标点浅琥珀底；术语内标点被抑制；选区冷蓝覆盖最高 | workspace-contract（`rangeOverlapsTerm`、`overline solid`、半角底色） | E118 |
+| 标点转换提示开关 | 关闭后悬停标点不再弹出转换框，状态持久化 | workspace-contract（`punctTipToggle`/`punctTipEnabled`） | E118 |
+| 换行内视觉行方向键 | 光标在段内第一视觉行按 ↓ 先进入第二视觉行，到末行才走下一行；↑ 同理 | workspace-contract（`caretVisualLineInfo`/`visual.line`） | E118 |
+| 长文档选中/跳转行可见 | 显式选中或跳转后延迟校正选中行到可视范围；用户滚轮/滚动条优先，不被拉回 | workspace-contract（`ensureSegmentVisible`/`revealSegmentInList`/`segListUserScrollAt`） | E118 |
+| 空格标记不压字 | 半角/全角空格标记落在文字基线下方，不覆盖字母、数字或 CJK 字形 | workspace-contract（`rect.height - 3`） | E118 |
+| 跳转不冻结左栏 | 相似句抽屉关闭时不构建全语料候选；打开时才 `renderSimilar` | workspace-contract（`drawer.hidden` 守卫） | E118 |
+
 ## 2.0.7 新增/变更
 
 | 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |

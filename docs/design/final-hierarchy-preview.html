@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Serapi 最终高亮层级与语种字体</title>
+<style>
+  :root{
+    --paper:#f4f0e8; --panel:#fbf8f1; --ink:#24332d; --body:#42534b; --muted:#7f8e85; --faint:#a7b1aa;
+    --line:#d8ded6; --jade:#2f7f69; --jade-soft:rgba(47,127,105,.085); --amber:#b86d3f;
+    --blue:#2563eb; --blue-soft:rgba(37,99,235,.18);
+    --ui:"Segoe UI Variable Text","Microsoft YaHei UI","Yu Gothic UI","Noto Sans SC",sans-serif;
+    --ja:"Meiryo","Yu Gothic","Noto Sans JP","Hiragino Sans",sans-serif;
+    --zh:"Microsoft YaHei UI","Microsoft YaHei","Noto Sans SC","PingFang SC",sans-serif;
+    --serif:"Source Serif 4",Georgia,"Yu Mincho",serif;
+    --mono:"Cascadia Mono",Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;min-height:100vh;color:var(--ink);font-family:var(--ui);font-size:14px;line-height:1.55;
+    background:
+      radial-gradient(1100px 520px at 7% -8%,rgba(255,255,255,.95),transparent 62%),
+      radial-gradient(900px 460px at 100% 4%,rgba(47,127,105,.10),transparent 58%),
+      var(--paper);
+    -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:32px 34px 38px}
+  .top{display:flex;align-items:flex-end;justify-content:space-between;gap:22px;margin-bottom:20px}
+  .eyebrow{color:var(--jade);font:700 10px/1.2 var(--mono);letter-spacing:.14em;text-transform:uppercase}
+  h1{margin:7px 0 5px;font:400 34px/1.08 var(--serif);letter-spacing:-.6px}
+  .sub{margin:0;color:var(--muted);font-size:12px}
+  .stamp{color:var(--faint);font:9px/1.6 var(--mono);text-align:right}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .card{border:1px solid rgba(120,135,125,.22);border-radius:16px;background:rgba(251,248,241,.9);box-shadow:0 12px 34px rgba(50,70,58,.065)}
+  .card-pad{padding:17px 18px}
+  .card-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:11px}
+  .card-head h2{margin:0;font-size:14px}
+  .card-head span{color:var(--faint);font:9px var(--mono)}
+  .font-row{display:grid;grid-template-columns:56px 1fr auto;gap:9px;align-items:center;padding:9px 10px;border-radius:10px;background:rgba(255,255,255,.46);border:1px solid rgba(120,135,125,.13);margin-top:7px}
+  .font-row .code{color:var(--jade);font:700 9px var(--mono)}
+  .font-row .sample{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .font-row .name{color:var(--faint);font:8px var(--mono)}
+  .ja{font-family:var(--ja)} .zh{font-family:var(--zh)} .latin{font-family:"Segoe UI",Arial,sans-serif}
+  .rules{display:grid;grid-template-columns:1fr auto 1fr;gap:7px;align-items:center;margin-top:12px;padding:10px 11px;border-radius:10px;background:rgba(47,127,105,.055);border:1px solid rgba(47,127,105,.13)}
+  .rule-box{font:10px/1.45 var(--mono);color:var(--body);text-align:center}
+  .rule-arrow{color:var(--jade);font:13px var(--mono);text-align:center}
+  .rule-note{margin-top:8px;color:var(--muted);font-size:9px}
+  .editor{margin-top:16px;overflow:hidden}
+  .editor-bar{display:flex;align-items:center;gap:8px;padding:11px 15px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.34)}
+  .editor-bar b{font-size:11px}.editor-bar span{color:var(--faint);font:9px var(--mono)}
+  .dot{width:5px;height:5px;border-radius:50%;background:var(--jade)}
+  .pane{display:grid;grid-template-columns:1fr 1fr}
+  .pane>div{padding:14px 16px;min-height:140px}
+  .pane>div+div{border-left:1px solid var(--line)}
+  .pane-label{color:var(--faint);font:8px var(--mono);letter-spacing:.1em;text-transform:uppercase;margin-bottom:8px}
+  .src{font-family:var(--ja);font-size:15px;line-height:1.85;color:var(--body)}
+  .tgt{font-family:var(--zh);font-size:15px;line-height:1.85;color:var(--ink)}
+  .term{background:var(--jade-soft);text-decoration:underline dotted var(--jade);text-underline-offset:3px;border-radius:2px}
+  .selected{background:var(--blue-soft);box-shadow:inset 0 0 0 1px rgba(37,99,235,.24);border-radius:2px}
+  .qa{text-decoration:underline wavy #b86d3f;text-underline-offset:4px}
+  .punct-full{color:var(--jade);text-decoration:overline solid rgba(47,127,105,.72);text-decoration-thickness:1.4px}
+  .punct-half{color:rgba(184,109,63,.95);background:rgba(196,124,74,.10)}
+  .legend{display:flex;flex-wrap:wrap;gap:13px;padding:9px 15px 12px;border-top:1px solid var(--line);color:var(--muted);font-size:9px}
+  .legend i{display:inline-block;width:16px;height:0;vertical-align:middle;margin-right:4px;border-top:1px dotted var(--jade)}
+  .legend .blue{width:14px;height:8px;border:0;border-radius:2px;background:var(--blue-soft);box-shadow:inset 0 0 0 1px rgba(37,99,235,.24)}
+  .legend .full i{border-top:1.4px solid rgba(47,127,105,.72)}
+  .legend .half i{width:14px;height:8px;border:0;border-radius:2px;background:rgba(196,124,74,.14)}
+  .legend .qa i{border-top:2px wavy #b86d3f}
+  .section-title{display:flex;align-items:baseline;gap:9px;margin:22px 0 9px}
+  .section-title h2{margin:0;font:400 21px/1.2 var(--serif)}
+  .section-title span{color:var(--faint);font:9px var(--mono)}
+  .compare{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .compare-card{padding:12px 14px;border-radius:12px;border:1px solid rgba(120,135,125,.18);background:rgba(255,255,255,.38)}
+  .compare-card.good{border-color:rgba(47,127,105,.25);background:rgba(47,127,105,.045)}
+  .compare-label{display:flex;align-items:center;gap:7px;margin-bottom:7px;color:var(--faint);font:700 9px var(--mono);letter-spacing:.06em;text-transform:uppercase}
+  .compare-label b{color:var(--body)}
+  .compare-sample{font-family:var(--ja);font-size:14px;line-height:2.05}
+  .stacked{text-decoration:underline dotted var(--amber);text-underline-offset:5px}
+  .stacked .t{text-decoration:underline dotted var(--jade);text-underline-offset:2px}
+  .mini{display:grid;grid-template-columns:1fr 1fr;gap:0;border-top:1px solid var(--line);margin-top:5px}
+  .mini>div{padding:11px 15px}
+  .mini>div+div{border-left:1px solid var(--line)}
+  .mini p{margin:0;font-size:13px;line-height:1.9;color:var(--body)}
+  .mini .tag{color:var(--faint);font:8px var(--mono);margin-bottom:5px}
+  .footer{display:flex;justify-content:space-between;gap:18px;margin-top:20px;color:var(--faint);font:9px var(--mono)}
+  @media(max-width:900px){.grid,.compare{grid-template-columns:1fr}.pane{grid-template-columns:1fr}.pane>div+div{border-left:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <div class="eyebrow">Serapi · final hierarchy</div>
+      <h1>最终高亮层级与语种字体</h1>
+      <p class="sub">字体跟语言走，不跟原文/译文位置走；高亮按层级叠加，不抢同一个视觉通道。</p>
+    </div>
+    <div class="stamp">preview v3 · 2026-12-01</div>
+  </div>
+
+  <div class="grid">
+    <section class="card card-pad">
+      <div class="card-head"><h2>语种字体</h2><span>language → font, not pane role</span></div>
+      <div class="font-row"><span class="code">日本語</span><div class="sample ja">日本語の組版サンプル：游教科書体 / Meiryo</div><span class="name">Meiryo</span></div>
+      <div class="font-row"><span class="code">中文简体</span><div class="sample zh">中文排版示例：微软雅黑 / Noto Sans SC</div><span class="name">YaHei UI</span></div>
+      <div class="font-row"><span class="code">English</span><div class="sample latin">Latin sample — Segoe UI / Noto Sans</div><span class="name">Segoe UI</span></div>
+      <div class="rules">
+        <div class="rule-box">原文识别为 日本語<br><b>→ Meiryo</b></div>
+        <div class="rule-arrow">⇄</div>
+        <div class="rule-box">译文识别为 日本語<br><b>→ Meiryo</b></div>
+      </div>
+      <div class="rule-note">同一套字体按语言复用；日语无论出现在原文还是译文，都使用同一个日语字体。</div>
+    </section>
+
+    <section class="card card-pad">
+      <div class="card-head"><h2>最终层级</h2><span>one channel per meaning</span></div>
+      <div class="font-row" style="grid-template-columns:1fr; background:rgba(255,255,255,.42)">
+        <div style="display:flex;flex-direction:column;gap:7px;font-size:10px;color:var(--muted)">
+          <div><span class="term" style="padding:1px 2px">术语</span> 极淡青底 + 点状下划线</div>
+          <div><span class="selected" style="padding:1px 2px">选区</span> 冷蓝半透明底，最高优先级</div>
+          <div><span class="punct-full">、</span> 全角标点：上方实线；<span class="punct-half">,</span> 半角标点：上方点线</div>
+          <div><span class="qa">QA 当前项</span> 琥珀色波浪线</div>
+        </div>
+      </div>
+      <div class="rule-note">术语和标点不共用下划线：术语在下方，全角/半角在文字上方。</div>
+    </section>
+  </div>
+
+  <section class="card editor">
+    <div class="editor-bar"><b>第 1511 段</b><span>/ 1510</span><span class="dot"></span><span>日本語 → 中文</span><span style="margin-left:auto">Ctrl+Enter</span></div>
+    <div class="pane">
+      <div>
+        <div class="pane-label">原文 · 日本語 · Meiryo</div>
+        <div class="src">本文は <span class="term">公式サイト</span> の案内です<span class="punct-full">。</span>詳細は<span class="punct-half">,</span>こちらをご覧ください。</div>
+      </div>
+      <div>
+        <div class="pane-label">译文 · 中文简体 · Microsoft YaHei UI</div>
+        <div class="tgt">本文是<span class="selected term">官方网站</span>的指南<span class="punct-full">。</span>请查看<span class="qa">详情</span>。</div>
+      </div>
+    </div>
+    <div class="legend">
+      <span><i></i>术语：淡青底 + 点线</span>
+      <span class="blue"></span><span>选区：冷蓝覆盖</span>
+      <span class="full"><i></i>全角标点：上方实线</span>
+      <span class="half"><i></i>半角标点：上方点线</span>
+      <span class="qa"><i></i>QA：波浪线</span>
+    </div>
+  </section>
+
+  <div class="section-title"><h2>日语在译文，也一样用日语字体</h2><span>language detection is pane-based</span></div>
+  <section class="card">
+    <div class="mini">
+      <div><div class="tag">原文 · 中文简体 · YaHei UI</div><p class="zh">本文是官方网站的指南。</p></div>
+      <div><div class="tag">译文 · 日本語 · Meiryo</div><p class="ja">本文は公式サイトの案内です。</p></div>
+    </div>
+  </section>
+
+  <div class="section-title"><h2>标点 × 术语重叠</h2><span>term wins on overlap</span></div>
+  <div class="compare">
+    <div class="compare-card">
+      <div class="compare-label"><b>现在</b><span>两层下划线叠在一起</span></div>
+      <div class="compare-sample"><span class="stacked"><span class="t">公式サイト</span></span>、案内</div>
+    </div>
+    <div class="compare-card good">
+      <div class="compare-label"><b>最终</b><span>术语内标点交给术语</span></div>
+      <div class="compare-sample"><span class="term">公式サイト、</span>案内<span class="punct-half">,</span> 詳細</div>
+    </div>
+  </div>
+
+  <div class="footer"><span>SERAPI · FINAL HIERARCHY PREVIEW</span><span>system fonts only · no external assets</span></div>
+</div>
+</body>
+</html>

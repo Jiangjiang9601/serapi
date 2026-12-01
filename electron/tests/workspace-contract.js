@@ -212,6 +212,22 @@ assert.ok(app.includes('Number(candidate.no) !== Number(seg.no)'), 'detail reads
 assert.ok(app.includes('documentRowTotal = Number(listed.value.total)'), 'workspace tracks the real document row total');
 assert.ok(!app.includes('if (info && info.engineVisible) await refreshWorkspaceFromEngine()'), 'hidden Engine still polls for real rows');
 assert.ok(html.includes('data-settings-section') && html.includes('settingsLineLimit') && html.includes('settingsCompareMode'), 'settings uses grouped sections and word-limit controls');
+assert.ok(app.includes('FONT_SETTINGS_KEY') && app.includes('byLang')
+  && app.includes('function applyFontSettings') && app.includes('fontLanguageTitle')
+  && html.includes('uiFontCustom') && html.includes('sourceFontCustom') && html.includes('targetFontCustom'),
+  'fonts are stored by language and reused in either pane via custom-friendly selects');
+assert.ok(html.includes('punctTipToggle') && app.includes('punctTipEnabled'),
+  'punctuation conversion popup has a visibility switch');
+assert.ok(app.includes('function caretVisualLineInfo') && app.includes('visual.line < visual.total - 1'),
+  'ArrowUp/Down stays inside wrapped visual lines before moving to another row');
+assert.ok(app.includes('function ensureSegmentVisible') && app.includes('segListUserScrollAt')
+  && app.includes('revealSegmentInList') && app.includes('rect.height - 3'),
+  'selection/jump keeps the active row visible and space markers sit below the glyph box');
+assert.ok(app.includes('if (drawer && drawer.hidden) return;'),
+  'closed similar drawer does not build pattern candidates during a jump');
+assert.ok(app.includes('rangeOverlapsTerm') && css.includes('text-decoration: overline solid')
+  && css.includes('background-color: rgba(196, 124, 74, .10)'),
+  'full/half punctuation use distinct shape channels and are suppressed inside term ranges');
 assert.ok(html.includes('hitOrder') && app.includes('hit_order'), 'TM/TB order is configurable');
 assert.ok(app.includes('updateEditorLimitHint') && app.includes('over-limit'), 'over-limit lines get inline feedback');
 assert.ok(app.includes('paneSelectionMemory') && app.includes('selectionchange')

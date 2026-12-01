@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Serapi 字体与高亮预览</title>
+<style>
+  :root {
+    --paper: #f4f0e8;
+    --panel: #fbf8f1;
+    --ink: #24332d;
+    --body: #42534b;
+    --muted: #7f8e85;
+    --faint: #a7b1aa;
+    --line: #d8ded6;
+    --jade: #2f7f69;
+    --jade-soft: rgba(47,127,105,.11);
+    --amber: #b86d3f;
+    --amber-soft: rgba(184,109,63,.13);
+    --ui: "Segoe UI Variable Text", "Microsoft YaHei UI", "Yu Gothic UI", "Noto Sans SC", sans-serif;
+    --ui-ja: "Yu Gothic UI", "Meiryo", "Noto Sans JP", "Segoe UI", sans-serif;
+    --ui-zh: "Microsoft YaHei UI", "Noto Sans SC", "PingFang SC", "Segoe UI", sans-serif;
+    --serif: "Source Serif 4", Georgia, "Yu Mincho", serif;
+    --mono: "Cascadia Mono", Consolas, monospace;
+    --ja: "Meiryo", "Yu Gothic", "Noto Sans JP", "Hiragino Sans", sans-serif;
+    --zh: "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", "PingFang SC", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--ink);
+    font-family: var(--ui); font-size: 14px; line-height: 1.55;
+    background:
+      radial-gradient(1100px 500px at 10% -10%, rgba(255,255,255,.9), transparent 60%),
+      radial-gradient(900px 420px at 100% 0%, rgba(47,127,105,.09), transparent 55%),
+      var(--paper);
+    -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 34px 34px 40px; }
+  .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 22px; }
+  .eyebrow { color: var(--jade); font: 700 10px/1.2 var(--mono); letter-spacing: .14em; text-transform: uppercase; }
+  h1 { margin: 7px 0 6px; font: 400 34px/1.1 var(--serif); letter-spacing: -.6px; }
+  .sub { margin: 0; color: var(--muted); font-size: 12px; }
+  .stamp { color: var(--faint); font: 10px var(--mono); text-align: right; }
+  .grid { display: grid; grid-template-columns: 1.05fr .95fr; gap: 18px; }
+  .card {
+    border: 1px solid rgba(120,135,125,.22); border-radius: 16px;
+    background: rgba(251,248,241,.88); box-shadow: 0 12px 34px rgba(50,70,58,.07);
+  }
+  .card-pad { padding: 18px 19px; }
+  .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .card-head h2 { margin: 0; font-size: 14px; letter-spacing: -.1px; }
+  .card-head span { color: var(--faint); font: 9px var(--mono); }
+  .ui-sample { padding: 16px 17px; border-radius: 12px; background: rgba(255,255,255,.50); border: 1px solid rgba(120,135,125,.16); }
+  .ui-brand { display: flex; align-items: center; gap: 10px; }
+  .mark { width: 30px; height: 30px; border-radius: 9px; background: linear-gradient(145deg,#327d67,#1f5c4b); box-shadow: inset 0 1px 0 rgba(255,255,255,.3); }
+  .ui-brand b { font: 400 24px/1 var(--serif); letter-spacing: -.4px; }
+  .ui-brand small { margin-left: auto; color: var(--faint); font: 8px var(--mono); }
+  .crumb { margin-top: 12px; color: var(--muted); font-size: 11px; display: flex; gap: 7px; align-items: center; }
+  .pill { padding: 2px 7px; border-radius: 99px; background: var(--jade-soft); color: var(--jade); font-weight: 700; font-size: 9px; }
+  .ui-body { margin-top: 13px; display: grid; gap: 7px; }
+  .ui-body .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: 8px; background: rgba(255,255,255,.44); }
+  .ui-body .row b { font-size: 11px; font-weight: 600; }
+  .ui-body .row span { color: var(--muted); font-size: 10px; }
+  .ui-body .row em { font-style: normal; color: var(--faint); font: 8px var(--mono); }
+  .btn { border: 1px solid rgba(47,127,105,.28); background: var(--jade-soft); color: var(--jade); border-radius: 8px; padding: 6px 10px; font: 600 10px var(--ui); }
+  .fonts { display: grid; gap: 9px; }
+  .font-row { display: grid; grid-template-columns: 38px 1fr auto; gap: 10px; align-items: center; padding: 10px 11px; border-radius: 10px; background: rgba(255,255,255,.44); border: 1px solid rgba(120,135,125,.13); }
+  .code { color: var(--jade); font: 700 10px var(--mono); }
+  .font-row .sample { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .font-row .name { color: var(--faint); font: 9px var(--mono); }
+  .ja { font-family: var(--ja); }
+  .zh { font-family: var(--zh); }
+  .serif-ja { font-family: "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif JP", serif; }
+  .font-row:nth-child(1) .sample { font-size: 17px; }
+  .font-row:nth-child(2) .sample { font-size: 16px; }
+  .font-row:nth-child(3) .sample { font-size: 16px; }
+  .editor { margin-top: 18px; overflow: hidden; }
+  .editor-bar { display: flex; align-items: center; gap: 8px; padding: 11px 15px; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.34); }
+  .editor-bar b { font-size: 11px; }
+  .editor-bar span { color: var(--faint); font: 9px var(--mono); }
+  .editor-bar .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--jade); }
+  .pane { display: grid; grid-template-columns: 1fr 1fr; }
+  .pane > div { padding: 14px 16px; min-height: 150px; }
+  .pane > div + div { border-left: 1px solid var(--line); }
+  .pane-label { color: var(--faint); font: 8px var(--mono); letter-spacing: .1em; text-transform: uppercase; margin-bottom: 8px; }
+  .src { font-family: var(--ja); font-size: 15px; line-height: 1.85; color: var(--body); }
+  .tgt { font-family: var(--zh); font-size: 15px; line-height: 1.85; color: var(--ink); }
+  .term { text-decoration: underline dotted var(--jade); text-underline-offset: 3px; }
+  .term-tgt { text-decoration: underline dotted rgba(47,127,105,.86); text-underline-offset: 3px; }
+  .punct { color: var(--amber); text-decoration: underline dotted var(--amber); text-underline-offset: 4px; text-decoration-thickness: 1px; }
+  .overlap { position: relative; padding-top: 5px; border-radius: 3px; background: rgba(184,109,63,.06); }
+  .overlap::before { content: ""; position: absolute; left: 50%; top: -1px; width: 3px; height: 3px; border-radius: 50%; background: var(--amber); transform: translateX(-50%); }
+  .qa { text-decoration: underline wavy #b86d3f; text-underline-offset: 4px; }
+  .layer-note { padding: 9px 15px 12px; color: var(--muted); font-size: 9px; display: flex; gap: 14px; flex-wrap: wrap; border-top: 1px solid var(--line); }
+  .layer-note i { display: inline-block; width: 22px; height: 0; vertical-align: middle; margin-right: 4px; border-top: 1px solid var(--jade); }
+  .layer-note .p i { border-top: 1px dotted var(--amber); }
+  .layer-note .q i { border-top: 2px wavy #b86d3f; }
+  .section-title { display: flex; align-items: baseline; gap: 9px; margin: 24px 0 10px; }
+  .section-title h2 { margin: 0; font: 400 21px/1.2 var(--serif); }
+  .section-title span { color: var(--faint); font: 9px var(--mono); }
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .compare-card { padding: 13px 15px; border-radius: 12px; border: 1px solid rgba(120,135,125,.18); background: rgba(255,255,255,.38); }
+  .compare-card.bad { border-color: rgba(184,109,63,.28); background: rgba(184,109,63,.055); }
+  .compare-card.good { border-color: rgba(47,127,105,.25); background: rgba(47,127,105,.045); }
+  .compare-label { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font: 700 9px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+  .compare-label b { color: var(--body); }
+  .compare-sample { font-family: var(--ja); font-size: 14px; line-height: 2.0; }
+  .stacked { text-decoration: underline dotted var(--amber); text-underline-offset: 5px; }
+  .stacked .t { text-decoration: underline dotted var(--jade); text-underline-offset: 2px; }
+  .footer { margin-top: 22px; display: flex; justify-content: space-between; gap: 20px; color: var(--faint); font: 9px var(--mono); }
+  .chip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid rgba(120,135,125,.2); border-radius: 99px; padding: 3px 8px; color: var(--muted); font: 9px var(--mono); }
+  @media (max-width: 900px) { .grid, .compare { grid-template-columns: 1fr; } .pane { grid-template-columns: 1fr; } .pane > div + div { border-left: 0; border-top: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <div class="eyebrow">Serapi · typography study</div>
+      <h1>字体与高亮预览</h1>
+      <p class="sub">按项目语言给原文/译文分配字体；界面字体只在 UI 层，不污染正文。</p>
+    </div>
+    <div class="stamp">2.0.8 proposal<br>system font stacks</div>
+  </div>
+
+  <div class="grid">
+    <section class="card card-pad">
+      <div class="card-head"><h2>界面字体</h2><span>UI · segmented by locale</span></div>
+      <div class="ui-sample">
+        <div class="ui-brand"><div class="mark"></div><b>Serapi</b><small>memoQ connected</small></div>
+        <div class="crumb">SNACK <span>›</span> CFO思考.xls <span class="pill">jpn → zho-CN</span></div>
+        <div class="ui-body">
+          <div class="row"><b>段列表</b><span>保持稳定；只换 UI 字体，不改变行高</span><em>11px</em></div>
+          <div class="row"><b>右侧记忆</b><span>正文与元信息使用不同字体层级</span><button class="btn">应用</button></div>
+          <div class="row"><b>状态与计数</b><span class="mono">2,105 / 2,150 · 98%</span><em>mono</em></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card card-pad">
+      <div class="card-head"><h2>语种字体</h2><span>auto by project language</span></div>
+      <div class="fonts">
+        <div class="font-row"><span class="code">JA</span><div class="sample ja">日本語の組版：游教科書体 / Meiryo / Noto Sans JP</div><span class="name">Meiryo</span></div>
+        <div class="font-row"><span class="code">SC</span><div class="sample zh">中文排版：微软雅黑 Light / Noto Sans SC / 思源黑体</div><span class="name">YaHei UI</span></div>
+        <div class="font-row"><span class="code">JP</span><div class="sample serif-ja">本文見出し：游明朝 / Noto Serif JP</div><span class="name">Yu Mincho</span></div>
+      </div>
+      <div style="margin-top:12px; display:flex; gap:6px; flex-wrap:wrap">
+        <span class="chip">源语言：日本語</span><span class="chip">目标语言：中文（简体）</span><span class="chip">fallback 自动降级</span>
+      </div>
+    </section>
+  </div>
+
+  <section class="card editor">
+    <div class="editor-bar"><b>第 1511 段</b><span>/ 1510</span><span class="dot"></span><span>日本語 → 中文</span><span style="margin-left:auto">Ctrl+Enter</span></div>
+    <div class="pane">
+      <div>
+        <div class="pane-label">原文 · JA · Meiryo</div>
+        <div class="src">本文は <span class="term">公式サイト</span> の <span class="term">案内</span> です。<span class="punct">、</span>詳細は <span class="overlap">こちら</span> をご覧ください。</div>
+      </div>
+      <div>
+        <div class="pane-label">译文 · ZH · Microsoft YaHei UI</div>
+        <div class="tgt">本文是<span class="term-tgt">官方网站</span>的<span class="term-tgt">指南</span>。<span class="qa">请查看详情</span>。</div>
+      </div>
+    </div>
+    <div class="layer-note">
+      <span><i></i>术语：点状下划线</span>
+      <span class="p"><i></i>标点：仅在无术语处显示</span>
+      <span class="q"><i></i>QA：当前项波浪线</span>
+      <span>选区：半透明填充，最高优先级</span>
+    </div>
+  </section>
+
+  <div class="section-title"><h2>标点 × 术语重叠</h2><span>one visual channel per idea</span></div>
+  <div class="compare">
+    <div class="compare-card bad">
+      <div class="compare-label"><b>现在</b><span>下划线 + 点点点</span></div>
+      <div class="compare-sample"><span class="stacked"><span class="t">公式サイト</span></span>、案内</div>
+      <div style="color:var(--muted); font-size:9px; margin-top:6px">两种下划线叠在同一个字上，难以分辨。</div>
+    </div>
+    <div class="compare-card good">
+      <div class="compare-label"><b>建议</b><span>术语优先 + 标点抑制</span></div>
+      <div class="compare-sample"><span class="term">公式サイト</span>、案内</div>
+      <div style="color:var(--muted); font-size:9px; margin-top:6px">术语区不叠标点；其他标点保留很弱的标记。</div>
+    </div>
+  </div>
+
+  <div class="footer"><span>SERAPI · TYPOGRAPHY PREVIEW</span><span>source: system fonts · no external font download</span></div>
+</div>
+</body>
+</html>

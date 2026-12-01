@@ -2,6 +2,18 @@
 
 记录已修复或待修复的 bug、根因类别和守卫位置。守卫必须能在同一类问题再次出现时失败。
 
+## 2026-12-01（2.0.8 开发中）
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| UI 部分区域不跟随自定义界面字体 | CSS token 缺失 | 多处仍引用未定义的 `--sans`/`--serif`/`--mono`；已统一改为 `--font-ui`/`--font-brand`/`--font-mono`；workspace-contract + SMOKE E118 |
+| 半角标点顶线太细，长时间不可辨 | 视觉层级 | 全角改为上方实线，半角改为浅琥珀底 + 字符色，不再使用半角点线；术语内标点继续抑制；workspace-contract + SMOKE E118 |
+| 段内折行时按 ↓ 直接跳到下一段 | 键盘导航 | 先按 `caretVisualLineInfo` 判断视觉行，首/中视觉行交给浏览器移动，末行才走下一行；workspace-contract + SMOKE E118 |
+| 长文档选中 1600+ 行滚动被选中行拉回，点其他行后选中行不可见 | 滚动/选中竞争 | 显式选中后延迟 `ensureSegmentVisible`，滚轮/滚动条设置 `segListUserScrollAt`，用户滚动优先；workspace-contract + SMOKE E118 |
+| 长文档“跳转”后左栏选中行不跟随 | 跳转绕过 selectSegment | 虚拟块加载后走 `selectSegment(target)`，再 `revealSegmentInList(target,"center")` 延迟校正；workspace-contract + SMOKE E118 |
+| 跳转后左栏整个卡住数秒 | 相似句抽屉隐藏仍在算全语料 | `renderSimilar` 在 `#similarOverlay.hidden` 时直接返回；打开抽屉时才构建候选；profile 验证 jump 后 long task 从 5.3s 降为 0；workspace-contract + SMOKE E118 |
+| 半角空格蓝点压在字母/数字上 | overlay 定位 | 空格标记从 `rect.height * 0.64` 改到 `rect.height - 3`，并缩小半角点；workspace-contract + SMOKE E118 |
+
 ## 2026-12-01
 
 | bug | 根因类别 | 守卫 |

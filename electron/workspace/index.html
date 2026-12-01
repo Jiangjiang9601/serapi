@@ -60,6 +60,7 @@
           <button type="button" data-punct-mode="weak">弱</button><button type="button" data-punct-mode="strong">强</button><button type="button" data-punct-mode="off">关</button>
         </div>
         <label class="more-punct-check"><input id="showSpacesToggle" type="checkbox" checked> 空格显示蓝点</label>
+        <label class="more-punct-check"><input id="punctTipToggle" type="checkbox" checked> 标点转换提示</label>
         <label class="more-punct-check"><input id="perfLiteToggle" type="checkbox"> 性能模式（关模糊/背景）</label>
       </div>
       <button role="menuitem" data-action="查找替换">查找替换 <kbd>Ctrl H</kbd></button>
@@ -556,6 +557,18 @@
           <div class="setting-row" id="settingFontSize">
             <div><div class="setting-title">编辑器字号</div><div class="setting-note">只影响原文/译文</div></div>
             <div class="stepper"><button id="fontMinus">−</button><span id="fontValue">16</span><button id="fontPlus">＋</button></div>
+          </div>
+          <div class="setting-row">
+            <div><div class="setting-title">界面字体</div><div class="setting-note">留空使用系统默认；可选择常用字体或自定义</div></div>
+            <div class="font-control"><select class="settings-select" id="uiFont"></select><input class="settings-text font-custom" id="uiFontCustom" placeholder="输入本机字体名" autocomplete="off" spellcheck="false" hidden></div>
+          </div>
+          <div class="setting-row">
+            <div><div class="setting-title" id="sourceFontTitle">原文字体</div><div class="setting-note" id="sourceFontNote">留空跟随项目原文语言</div></div>
+            <div class="font-control"><select class="settings-select" id="sourceFont"></select><input class="settings-text font-custom" id="sourceFontCustom" placeholder="输入本机字体名" autocomplete="off" spellcheck="false" hidden></div>
+          </div>
+          <div class="setting-row">
+            <div><div class="setting-title" id="targetFontTitle">译文字体</div><div class="setting-note" id="targetFontNote">留空跟随项目译文语言</div></div>
+            <div class="font-control"><select class="settings-select" id="targetFont"></select><input class="settings-text font-custom" id="targetFontCustom" placeholder="输入本机字体名" autocomplete="off" spellcheck="false" hidden></div>
           </div>
           <div class="setting-row">
             <div><div class="setting-title">编辑器配色</div><div class="setting-note">原文/译文区域</div></div>
