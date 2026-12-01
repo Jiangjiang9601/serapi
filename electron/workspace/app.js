@@ -825,6 +825,9 @@ function scheduleVirtualScroll() {
       }
     }
     if (!anchor) anchor = 1;
+    // Windowed DOM only covers the last rendered viewport; move the window
+    // with the scroll position even when the target block is already cached.
+    if (segWindowState) renderSegmentList({ followScroll: true });
     // Scrolling only loads data around the viewport. It must never change the
     // current/focus row: memoQ keeps the selected row until the user selects
     // another one, and TM/TB belong to that focus row.
@@ -1267,12 +1270,12 @@ function segWindowRange(layout, scrollTop, clientHeight) {
   return { start, end: Math.min(layout.rows.length, Math.max(start, end)) };
 }
 
-function renderSegmentWindow(rows) {
+function renderSegmentWindow(rows, followScroll) {
   const listEl = document.querySelector("#segList");
   if (!listEl) return;
   const layout = segLayoutMetrics(rows);
   const scrollTop = listEl.scrollTop;
-  const anchorNo = segWindowState
+  const anchorNo = !followScroll && segWindowState
     ? (() => {
       const old = segWindowState;
       let idx = 0;
@@ -1358,11 +1361,11 @@ function bindSegmentListDelegation() {
   });
 }
 
-function renderSegmentList() {
+function renderSegmentList(options) {
   const __perfT0 = PERF_ON ? performance.now() : 0;
   const rows = visibleSegments();
   if (virtualRowsEnabled && rows.length > SEG_WINDOW_THRESHOLD) {
-    renderSegmentWindow(rows);
+    renderSegmentWindow(rows, !!(options && options.followScroll));
     $("#segCount").textContent = filterIsActive
       ? `${rows.length} / ${Number(filterMeta && filterMeta.total) || Number(documentRowTotal) || rows.length}`
       : virtualTotal;
