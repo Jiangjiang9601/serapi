@@ -1,4 +1,4 @@
-# macOS 验证与 Prerelease 发布流程
+# macOS 验证（暂停）
 
 > **2026-12-02 起暂停**：Windows 直接发正式 release，不再等待 macOS 回执；macOS 贡献者暂停，恢复前不要按本文件构建/上传。
 

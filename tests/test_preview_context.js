@@ -19,6 +19,7 @@ function el(tag, options) {
     attrs: o.attrs || {},
     left: o.left || null,
     right: o.right || null,
+    header: o.header || null,
     span: o.span || null,
     others: o.others || [],
     getAttribute(name) { return this.attrs[name] === undefined ? null : this.attrs[name]; },
@@ -26,6 +27,7 @@ function el(tag, options) {
       if (sel === 'span[data-labIdx]') return this.span;
       if (sel === 'td.left') return this.left;
       if (sel === 'td.right') return this.right;
+      if (sel === 'td.cellheader') return this.header;
       return null;
     },
     querySelectorAll(sel) { return (sel === 'tr.other' || sel === 'tr') ? this.others : []; },
@@ -39,10 +41,15 @@ function row(label, value) {
   });
 }
 
+function headerRow(text) {
+  return el('tr', { header: el('td', { text: text, className: 'cellheader' }) });
+}
+
 const tables = [
   el('table', {
     span: el('span', { attrs: { 'data-labIdx': '0', sourcecell: '[A]1' } }),
-    others: [row('話者・送信者 - Sheet1!D (注释)', 'Alice'),
+    others: [headerRow('Sheet1!B1577'),
+             row('話者・送信者 - Sheet1!D (注释)', 'Alice'),
              row('字数限制 - Sheet1!C (长度限制)', '8'),
              row('Source (原文)', 'source-secret'),
              row('Target (翻译 - zho-CN)', 'target-secret'),
@@ -127,6 +134,8 @@ const api = context.window.__mdPreviewContext.create({
   assert.strictEqual(rows[0].speaker, 'Alice');
   assert.strictEqual(rows[0].maxLen, 8);
   assert.ok(rows[0].extras.some((e) => e.kind === 'speaker' && e.value === 'Alice'));
+  assert.ok(rows[0].extras.some((e) => e.label === '表格位置' && e.value === 'Sheet1!B1577'),
+    'single-cell cellheader is retained as table metadata');
   assert.strictEqual(rows[1].speaker, 'Bob');
   assert.strictEqual(rows[1].maxLen, 3);
   assert.strictEqual(rows[2].speaker, '', 'blank speaker cell means no speaker, not inherited');

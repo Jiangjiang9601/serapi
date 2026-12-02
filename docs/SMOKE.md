@@ -733,6 +733,29 @@ M4 的前置状态（贡献者 2026-11-29 实测）：bundle 未封装签名，�
 5. 检查 `partiallyEdited` 原始状态不显示 `undefined`，按“编辑”处理；过滤/排序/确认 watchdog 仍按内部 `edited`；
 6. 守卫：`tests/test_lint.js`、`tests/test_row_status.js`、workspace-contract；结果记录 `docs/SMOKE_RESULTS.md`。
 
+## E129 术语例句保存（待真机）
+
+1. Ctrl+E 新增术语时填写原文例句、译文例句；
+2. 保存后重新打开该条目，例句应保留；
+3. 修改例句后再次保存，也应更新；
+4. 守卫：workspace-contract（`Terms][0][Example]`）；结果记录 E129。
+
+## E128 段信息表格元数据（待真机）
+
+1. 打开只含 source/translation + 单单元格 header 的预览文档；
+2. 段信息应显示“表格位置”而非空白；
+3. 同一段跨多个 preview html 文件时，ID/其他 metadata 应合并保留，不被首个 source/target 表覆盖；
+4. 不显示原文/翻译正文；
+5. 守卫：`tests/test_preview_context.js`；结果记录 E128。
+
+## E127 刚打开长文档的滚动/跳转（待真机）
+
+1. 新打开 2000+ 段文档，等待首屏和后台 total 更新；
+2. 首屏即使只有 100 行，左栏也应很快扩展为完整骨架；
+3. 滚轮向下应能持续滚动，不会停在 100 行；
+4. 跳转 1,600 段应能选中并居中；
+5. 守卫：workspace-contract；结果记录 E127。
+
 ## E126 单行译文的方向键（待真机）
 
 1. 找一段原文折成多视觉行、译文只有一视觉行的段；

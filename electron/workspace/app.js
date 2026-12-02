@@ -957,9 +957,16 @@ function makeVirtualPlaceholder(no) {
 }
 
 function ensureVirtualScaffold() {
-  if (!virtualRowsEnabled || !virtualTotal || segments.length >= virtualTotal) return false;
+  // A first listRows can report total=100 before the bridge sees the real
+  // document total. virtualTotal then stays 100 while documentRowTotal grows
+  // to 2150; use the larger value so the scaffold is expanded instead of
+  // leaving a 100-row window that cannot scroll or jump.
+  const total = Math.max(Number(virtualTotal) || 0, Number(documentRowTotal) || 0);
+  if (!virtualRowsEnabled || !total || segments.length >= total) return false;
   const loaded = segments.filter((seg) => seg && !seg._virtual);
-  if (!enableVirtualRows(virtualTotal, loaded)) return false;
+  if (!enableVirtualRows(total, loaded)) return false;
+  virtualTotal = total;
+  documentRowTotal = total;
   renderSegmentList();
   const currentNo = segments[state.current] ? segments[state.current].no : 1;
   loadVirtualBlock(currentNo).catch(() => {});
@@ -6358,6 +6365,7 @@ async function refreshWorkspaceFromEngineInner(force = false) {
         && Array.isArray(listed.value.rows) && listed.value.rows.length) {
       const rows = listed.value.rows;
       documentRowTotal = Number(listed.value.total) || rows.length;
+      if (documentRowTotal > segments.length) ensureVirtualScaffold();
       // A page reload can race the first periodic refresh: the full scaffold is
       // already in memory, but the document URL has not been seeded yet and the
       // reset above flipped the virtual flag. Re-activate the existing scaffold
@@ -9013,8 +9021,8 @@ function openUpdateOverlay(update, manual) {
 }
 
 function closeSettingsOnUpdateOpen() {
-  // Keep settings usable: the overlay sits above it, and closing the overlay
-  // returns to the same panel.
+  const settings = document.querySelector("#settings");
+  if (settings) settings.hidden = true;
 }
 
 async function runUpdateCheck(manual) {
@@ -9602,6 +9610,12 @@ function initTour() {
     tourIndex += 1;
     if (tourIndex >= TOUR_STEPS.length) finishTour();
     else renderTourStep();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !layer.hidden) {
+      event.preventDefault();
+      finishTour();
+    }
   });
   window.addEventListener("resize", () => { if (!layer.hidden) positionTour(); });
   document.querySelector("#replayTour")?.addEventListener("click", () => {

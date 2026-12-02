@@ -2,6 +2,22 @@
 
 记录已修复或待修复的 bug、根因类别和守卫位置。守卫必须能在同一类问题再次出现时失败。
 
+## 2026-12-02（2.1.3 本地，未提交）
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 段信息在部分文档一直为空 | 预览解析跳过 `td.cellheader`，且同一行第一个 source/target 表会阻止后续 metadata 表合并 | parser 将单单元格 header 记为“表格位置”；按 rowNo 合并多个 preview 文件的 extras；`test_preview_context.js` + SMOKE E128 |
+| 新版术语新增/编辑丢例句 | REST create/edit 的 FormData 没有 `Terms[0][Example]` | 创建/编辑表单增加 Example 字段；workspace-contract + SMOKE E129 |
+| 15 分钟更新缓存会延迟新版本弹窗 | 缓存被当作启动检查的成功短路 | 缓存仅在 feed/API 都失败时兜底，手动 force 不使用缓存；workspace-contract（`cacheFresh && !force`） |
+| 新手引导文档说 Esc 关闭，实际未绑定 | 键盘处理缺失 | `initTour` 绑定 Esc → finishTour；workspace-contract |
+| 设置内重看引导仍可被设置页盖住 | 入口未先回工作区 | 重看前隐藏 `#settings`；workspace-contract |
+
+## 2026-12-02（2.1.2 本地，未提交）
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 刚打开长文档时滚轮滚不动、跳转不可用 | 首次 listRows total=100 先把 virtualTotal 锁成 100；后续 documentRowTotal=2150 时 `ensureVirtualScaffold` 认为 100/100 已完成，不再扩展 | `ensureVirtualScaffold` 取 `max(virtualTotal, documentRowTotal)`；刷新拿到新 total 后立即扩展；workspace-contract + SMOKE E127 |
+
 ## 2026-12-02（2.1.2 本地，未提交）
 
 | bug | 根因类别 | 守卫 |

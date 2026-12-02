@@ -28,6 +28,7 @@
     var previewLines = [];
     var speaker = [];
     var maxLen = 0;
+    var seenEntries = {};
     // Every row is independent. Do not inherit a label or speaker from the
     // previous row: an empty speaker cell may mean "no speaker", and guessing
     // would be worse than showing “—”. Only explicit label/value rows are
@@ -39,6 +40,20 @@
       var rightEl = tr.querySelector('td.right');
       var label = textOf(leftEl);
       var value = textOf(rightEl);
+      // Mulidelimited previews put the sheet/cell location in a single
+      // cellheader row. It is metadata, not source text, and is the only
+      // segment info available in some client documents.
+      var headerEl = !leftEl && !rightEl ? tr.querySelector('td.cellheader') : null;
+      if (headerEl) {
+        var header = textOf(headerEl);
+        if (header && !seenEntries['表格位置|' + header]) {
+          seenEntries['表格位置|' + header] = true;
+          var headerEntry = { label: '表格位置', value: header, kind: 'other', maxLen: 0 };
+          extras.push(headerEntry);
+          previewLines.push(headerEntry);
+        }
+        continue;
+      }
       if ((!leftEl || !rightEl)) {
         // Some client tables (notably the ID row) do not carry the old
         // left/right cell classes. Use the first/last cells as a fallback.
@@ -123,8 +138,7 @@ function load(force) {
             });
         }));
       }).then(function (docs) {
-        var rows = [];
-        var seen = {};
+        var byNo = {};
         var htmlTables = 0;
         var mapCount = 0;
         var firstFile = null;
@@ -153,20 +167,43 @@ function load(force) {
             var parsed = parseExtras(t);
             for (var k = 0; k < rowIds.length; k++) {
               var rowNo = Number(rowIds[k]) + 1;
-              if (!isFinite(rowNo) || rowNo <= 0 || seen[rowNo]) continue;
-              seen[rowNo] = true;
-              rows.push({
-                rowNo: rowNo,
-                labIdx: labIdx,
-                sourcecell: span ? String(span.getAttribute('sourcecell') || '') : '',
-                extras: parsed.extras,
-                previewTextLines: parsed.previewLines,
-                speaker: parsed.speaker,
-                maxLen: parsed.maxLen,
-              });
+              if (!isFinite(rowNo) || rowNo <= 0) continue;
+              var row = byNo[rowNo];
+              if (!row) {
+                row = byNo[rowNo] = {
+                  rowNo: rowNo,
+                  labIdx: labIdx,
+                  sourcecell: span ? String(span.getAttribute('sourcecell') || '') : '',
+                  extras: [],
+                  previewTextLines: [],
+                  speaker: '',
+                  maxLen: 0,
+                };
+              }
+              // A row can occur in more than one preview document. Merge all
+              // metadata tables instead of letting the first source/target-only
+              // table suppress a later ID/extra table.
+              for (var ei = 0; ei < parsed.extras.length; ei += 1) {
+                var entry = parsed.extras[ei];
+                var entryKey = String(entry.label || '') + '\u0000' + String(entry.value || '');
+                var duplicate = false;
+                for (var ri = 0; ri < row.extras.length; ri += 1) {
+                  if (String(row.extras[ri].label || '') + '\u0000' + String(row.extras[ri].value || '') === entryKey) {
+                    duplicate = true;
+                    break;
+                  }
+                }
+                if (!duplicate) {
+                  row.extras.push(entry);
+                  if (entry.label) row.previewTextLines.push(entry);
+                }
+              }
+              if (parsed.speaker) row.speaker = row.speaker ? row.speaker + ' / ' + parsed.speaker : parsed.speaker;
+              if (parsed.maxLen > row.maxLen) row.maxLen = parsed.maxLen;
             }
           }
         }
+        var rows = Object.keys(byNo).map(function (key) { return byNo[key]; });
         rows.sort(function (a, b) { return a.rowNo - b.rowNo; });
         // Do not carry a speaker across rows. A blank speaker cell is a real
         // “no speaker” value in many client files; forwarding the previous name

@@ -319,6 +319,8 @@
                                          context: '' };
         src.terms[0].term = source;
         tgt.terms[0].term = target;
+        src.terms[0].example = String(params.sourceExample || '');
+        tgt.terms[0].example = String(params.targetExample || '');
         src.definition = String(params.sourceDefinition || '');
         tgt.definition = String(params.targetDefinition || '');
         var fd = new FormData();
@@ -327,7 +329,7 @@
           var lang = langs[code] || {};
           fd.append('Languages[' + code + '][Definition]', String(lang.definition || ''));
           (lang.terms || []).forEach(function (term, i) {
-            ['Id', 'Term', 'IsForbidden', 'Matching', 'CaseSensitivity', 'Context']
+            ['Id', 'Term', 'IsForbidden', 'Matching', 'CaseSensitivity', 'Context', 'Example']
               .forEach(function (key) {
                 var srcKey = key.charAt(0).toLowerCase() + key.slice(1);
                 var val = key === 'Id' ? term.id : term[srcKey];

@@ -46,12 +46,14 @@
          ["Languages[" + src + "][Terms][0][Matching]", "half"],
          ["Languages[" + src + "][Terms][0][CaseSensitivity]", "permissive"],
          ["Languages[" + src + "][Terms][0][Context]", ""],
+         ["Languages[" + src + "][Terms][0][Example]", String(params.sourceExample || "")],
          ["Languages[" + tgt + "][Terms][0][Id]", "1"],
          ["Languages[" + tgt + "][Terms][0][Term]", target],
          ["Languages[" + tgt + "][Terms][0][IsForbidden]", "false"],
          ["Languages[" + tgt + "][Terms][0][Matching]", "half"],
          ["Languages[" + tgt + "][Terms][0][CaseSensitivity]", "permissive"],
-         ["Languages[" + tgt + "][Terms][0][Context]", ""]].forEach(function (pair) {
+         ["Languages[" + tgt + "][Terms][0][Context]", ""],
+         ["Languages[" + tgt + "][Terms][0][Example]", String(params.targetExample || "")]].forEach(function (pair) {
           fd.append(pair[0], pair[1]);
         });
         return deps.fetch(doc + '/resources/termbases/' + encodeURIComponent(tbGuid)

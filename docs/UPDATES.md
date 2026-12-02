@@ -6,7 +6,7 @@
 
 用户点击“下载并安装”后：
 
-1. 优先读取 15 分钟内的本地 Release 缓存；否则读取 GitHub Releases Atom feed（无限流）；
+1. 每次检查优先读取 GitHub Releases Atom feed（无限流）；15 分钟缓存仅在 feed/API 都失败时兜底；
 2. API 仅作为 feed 失败时的兜底；API 403 限流时记录 `retryAt`；
 3. 选择 `Serapi-Setup-<version>.exe`；
 3. 下载并显示进度；

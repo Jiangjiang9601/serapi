@@ -1898,10 +1898,8 @@ function writeUpdateCache(release) {
 
 async function fetchLatestRelease(force) {
   const cached = readUpdateCache();
-  if (!force && cached && Date.now() - Number(cached.at || 0) < UPDATE_CACHE_TTL_MS
-      && cached.release && cached.release.tag_name) {
-    return { release: cached.release, source: 'cache' };
-  }
+  const cacheFresh = cached && Date.now() - Number(cached.at || 0) < UPDATE_CACHE_TTL_MS
+    && cached.release && cached.release.tag_name;
   let feedError = null;
   try {
     const release = await fetchReleaseFeed();
@@ -1913,6 +1911,9 @@ async function fetchLatestRelease(force) {
     writeUpdateCache(release);
     return { release, source: 'api' };
   } catch (apiError) {
+    // The cache is a network-failure fallback only. Do not let it suppress a
+    // newly published release during the TTL window.
+    if (cacheFresh && !force) return { release: cached.release, source: 'cache' };
     const both = apiError && apiError.code === 'rate-limited'
       ? { message: 'rate-limited', code: 'rate-limited', retryAt: apiError.retryAt }
       : { message: `${feedError.message || feedError}; ${apiError.message || apiError}`.slice(0, 200) };

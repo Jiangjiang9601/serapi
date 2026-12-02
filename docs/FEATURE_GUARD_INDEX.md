@@ -4,12 +4,16 @@
 > 每次新增功能、修 P0/P1 bug、改长文档/写回/焦点逻辑，都要在对应行补证据。
 > P0 红线本身见 `docs/MUST_DO.md` 和 `docs/P0_GUARD_INDEX.md`。
 
-## 2.1.2 新增/变更（本地）
+## 2.1.2 新增/变更（强制重发）
 
 | 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
 |---|---|---|---|
 | 单行译文方向键 | target 被 grid 拉高时仍按实际文本视觉行判断，末行切相邻段 | workspace-contract（`content.getClientRects`/`lineTops`） | E126 |
-| 更新限流与缓存 | Atom feed 优先；15 分钟缓存；API 403 记录 reset；失败提示具体原因 | workspace-contract（`fetchLatestRelease`/`UPDATE_CACHE_PATH`/`retryAt`） | E125 |
+| 更新限流与缓存 | Atom feed 优先；缓存仅 feed/API 失败兜底，不延迟新版本；API 403 记录 reset | workspace-contract（`fetchLatestRelease`/`cacheFresh && !force`/`retryAt`） | E125 |
+| 首开骨架 | 首次 100 行快照不能把 virtualTotal 锁死；真实 total 到达后扩展 | workspace-contract（`max(virtualTotal, documentRowTotal)`） | E127 |
+| 段信息表格元数据 | `cellheader` 显示“表格位置”；跨 preview 文件合并 extras | `tests/test_preview_context.js`（cellheader/merge） | E128 |
+| 术语例句 | 新版 REST 创建/编辑术语保存 sourceExample/targetExample | workspace-contract（`[Terms][0][Example]`） | E129 |
+| 新手引导 | Esc 可关闭；设置重看前先回工作区；看过不因更新重置 | workspace-contract（Escape/`settings.hidden`） | E120 |
 
 ## 2.1.1 新增/变更（本地）
 

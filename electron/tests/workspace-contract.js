@@ -240,6 +240,8 @@ assert.ok(app.includes('首次使用 Ctrl+Q') && app.includes('if (!memory || !m
 assert.ok(termsApi.includes('/entries/create') && termsAdd.includes('/entries/create')
   && termsApi.includes('__legacyTermQuickAdd'),
   'new-editor term add targets the selected TB through the REST create endpoint');
+assert.ok(termsAdd.includes('[Terms][0][Example]') && termsApi.includes("'Example'"),
+  'new-editor term add/edit sends the example fields too');
 assert.ok(app.includes('function adjacentVisibleSegment') && app.includes('moveTargetCaret(delta)'),
   'single-visual-line target arrows fall through to the adjacent segment');
 assert.ok(app.includes('term-quick-result') && app.includes('afterTermMutation();')
@@ -255,6 +257,9 @@ assert.ok(app.includes('function jumpSelectTarget') && app.includes('jumpSelectT
   'jump uses one selection path and does not rely on stale virtual-row state');
 assert.ok(app.includes('revealSegmentInList(current.no, "center")'),
   'clearing a filter recenters the list on the still-focused row');
+assert.ok(app.includes('const total = Math.max(Number(virtualTotal) || 0, Number(documentRowTotal) || 0)')
+  && app.includes('if (documentRowTotal > segments.length) ensureVirtualScaffold()'),
+  'a first 100-row window expands to the real document total before scrolling/jumping');
 assert.ok(app.includes('singleLine') && app.includes('sourceInlineHtml(s, "seg-tag", true)')
   && app.includes('targetInlineHtml(s, "seg-tag", true)') && css.includes('height: 64px'),
   'left segment list never renders source line breaks and keeps a fixed row height');
@@ -266,6 +271,8 @@ assert.ok(html.includes('tourLayer') && app.includes('const TOUR_KEY') && html.i
 assert.ok(app.includes('settings.hidden = true') && app.includes('positionTour();')
   && !css.includes('transition: left .18s ease'),
   'replay returns to the workspace and the spotlight positions without a slide transition');
+assert.ok(app.includes('if (event.key === "Escape" && !layer.hidden)'),
+  'the onboarding tour closes with Escape as documented');
 assert.ok(preload.includes('downloadUpdate') && preload.includes('onUpdateProgress')
   && main.includes('host:download-update') && main.includes('sha256') && html.includes('updateProgress'),
   'updates download, verify SHA256 and install silently with visible progress');
@@ -276,6 +283,8 @@ assert.ok(main.includes('fetchReleaseFeed') && main.includes('releases.atom')
   && main.includes('fetchLatestRelease') && main.includes('UPDATE_CACHE_PATH')
   && main.includes('retryAt') && preload.includes('checkUpdate: (options)'),
   'updates use feed-first cache and expose rate-limit reset details');
+assert.ok(main.includes('cacheFresh && !force') && main.includes('Do not let it suppress'),
+  'the update cache is a network-failure fallback, not a release-delay cache');
 assert.ok(app.includes('if (drawer && drawer.hidden) return;'),
   'closed similar drawer does not build pattern candidates during a jump');
 assert.ok(app.includes('rangeOverlapsTerm') && css.includes('text-decoration: overline solid')
