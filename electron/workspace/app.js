@@ -3,7 +3,7 @@ let segments = [];
 // Server-side row model: full row-number scaffold + blocks loaded near viewport.
 const VIRTUAL_BLOCK_SIZE = 100;
 const SEG_WINDOW_THRESHOLD = 500;
-const SEG_ROW_ESTIMATE = 64;
+let SEG_ROW_ESTIMATE = 64;
 const SEG_WINDOW_OVERSCAN = 320;
 let virtualRowsEnabled = false;
 const segRowHeights = new Map();
@@ -31,7 +31,10 @@ let previewRows = {};
 let previewContextDoc = "";
 let qaIssues = [];
 let hits = [];
-let hitDetailExpanded = false;
+const HIT_DETAIL_EXPANDED_KEY = "serapi:hitDetailExpanded";
+let hitDetailExpanded = (() => {
+  try { return localStorage.getItem(HIT_DETAIL_EXPANDED_KEY) !== "0"; } catch (_) { return true; }
+})();
 let hitsLoadSeq = 0;
 let hitsLoading = false;
 let hitsLoadingKey = '';
@@ -107,7 +110,7 @@ function scheduleAmbientWork(seg, index, delay) {
 const SEGMENT_DETAIL_CACHE_TTL_MS = 15000;
 const segmentDetailCache = new Map();
 const segmentDetailInFlight = new Map();
-let uiConfig = { outer_theme: "paper", editor_theme: "follow", tag_palette: "follow", editor_font_size: 16, editor_line_style: "zebra", tag_display: "long", hit_order: "tm", line_count_mode: "all", text_tone: "standard", show_context_card: true, show_dict_card: false };
+let uiConfig = { outer_theme: "paper", editor_theme: "follow", tag_palette: "follow", editor_font_size: 16, editor_line_style: "zebra", tag_display: "long", hit_order: "tm", line_count_mode: "all", text_tone: "standard", ui_font_size: "comfortable", show_context_card: true, show_dict_card: false };
 
 const FONT_SETTINGS_KEY = "serapi:fontSettings";
 const FONT_FALLBACK = {
@@ -1071,6 +1074,14 @@ async function loadVirtualBlockNow(rowNo, background) {
     if (focusSeg && !focusSeg._virtual && (focusWasVirtual || editorLoading)) {
       renderEditor(focusSeg);
       loadSegmentDetail(focusIndex);
+    }
+    // The first boot can finish the virtual-block load before the initial
+    // detail request; hydrate the live current row so its segment info and
+    // preview context do not require switching away and back.
+    const activeIndex = state.current;
+    const activeSeg = segments[activeIndex];
+    if (activeSeg && !activeSeg._virtual && !activeSeg._detailLoaded) {
+      loadSegmentDetail(activeIndex);
     }
     return true;
   } catch (_) {
@@ -3140,11 +3151,15 @@ function renderHits() {
     const typeClass = `hit-type-${String(h.type || "").toLowerCase()}`;
     const rateText = h.type === "TM" ? String(h.rate || "TM") : h.type;
     const tbLabel = h.type === "TB" ? termBaseDisplayName(h) : "";
-    const tbLine = tbLabel ? `<div class="hit-tb">${esc(tbLabel)}</div>` : "";
+    const tags = hitTagStats(h);
+    const inlineTag = tags.tags ? `<span class="hit-tag-inline" title="该命中带 Tag">Tag ×${tags.tags}</span>` : "";
     return `<div class="hit ${typeClass} ${idx === state.selectedHit ? "selected" : ""}" data-index="${idx}" tabindex="0" title="Ctrl+${i + 1} 插入">
       <div class="hit-no">${i + 1}</div>
       <div class="hit-rate ${h.type === "TB" ? "tb" : (h.type === "AR" ? "ar" : "")}">${rateText}</div>
-      <div class="hit-text"><div class="hit-src">${esc(h.src)}</div><div class="hit-tgt">${esc(h.tgt)}</div>${tbLine}${hitTagBadge(h)}</div></div>`;
+      <div class="hit-text">
+        <div class="hit-line"><div class="hit-src">${esc(h.src)}</div>${tbLabel ? `<span class="hit-tb-inline">· ${esc(tbLabel)}</span>` : ""}</div>
+        <div class="hit-line"><div class="hit-tgt">${esc(h.tgt)}</div>${inlineTag}</div>
+      </div></div>`;
   }).join("") : '<div class="rail-empty">当前段没有记忆或术语命中</div>';
   $$("#hitList .hit").forEach((el) => {
     const choose = () => selectHit(Number(el.dataset.index));
@@ -3547,6 +3562,10 @@ function tmDiffHtml(hit) {
   </div>`;
 }
 
+function detailBodyHtml(value) {
+  return esc(String(value == null ? "" : value)).replace(/\r?\n/g, '<span class="tm-newline" title="换行">↵</span>');
+}
+
 function renderHitDetail() {
   const h = hits[state.selectedHit];
   const host = $("#hitDetail");
@@ -3557,7 +3576,7 @@ function renderHitDetail() {
   host.innerHTML = `<div class="detail-head"><div class="detail-title"><span class="detail-rate">${h.type === "TB" ? "TB" : (h.type === "AR" ? "AR" : h.rate)}</span><span>${typeLabel}</span>${hitTagBadge(h)}</div><button class="detail-toggle" id="hitDetailToggle" type="button">${hitDetailExpanded ? "收起" : "展开"}</button></div>
     ${h.type === "TB" && termBaseDisplayName(h) ? `<div class="detail-tb"><span>术语库</span><b>${esc(termBaseDisplayName(h))}</b></div>` : ""}
     <div class="detail-meta">${esc(h.meta)}</div>
-    <div class="detail-segments"><div><span>原文</span><p>${esc(h.src)}</p></div><div><span>译文</span><p>${hitTargetPreview(h)}</p></div></div>
+    <div class="detail-segments"><div><span>原文</span><p>${detailBodyHtml(h.src)}</p></div><div><span>译文</span><p>${hitTargetPreview(h)}</p></div></div>
     ${h.type === "TM" ? tmDiffHtml(h) : ""}
     ${detail}
     <div class="detail-actions"><b>双击插入</b><span>·</span><span>Ctrl+数字快捷插入</span>${h.type === "TB" && h.tbGuid && h.entryId ? `<span class="spacer"></span><span>右键编辑/删除</span>` : ""}</div>`;
@@ -3565,6 +3584,7 @@ function renderHitDetail() {
   if (toggle) toggle.addEventListener("click", (event) => {
     event.stopPropagation();
     hitDetailExpanded = !hitDetailExpanded;
+    try { localStorage.setItem(HIT_DETAIL_EXPANDED_KEY, hitDetailExpanded ? "1" : "0"); } catch (_) {}
     renderHitDetail();
   });
   if (h.type === "TB" && h.tbGuid && h.entryId) requestTbDetail(h);
@@ -3770,7 +3790,7 @@ function hitTokenLabel(token) {
 
 function hitTargetPreview(hit) {
   const tokens = hit && Array.isArray(hit.tgtTokens) ? hit.tgtTokens : [];
-  if (!tokens.length) return esc(hit && hit.tgt || "");
+  if (!tokens.length) return detailBodyHtml(hit && hit.tgt || "");
   return tokens.map((token) => {
     if (!token) return "";
     if (token.t === "text") return esc(token.v || "");
@@ -4139,14 +4159,11 @@ document.addEventListener("selectionchange", () => {
 // dragging a selection, ends the remembered pair/highlight.
 document.addEventListener("pointerdown", (event) => {
   const target = event.target;
-  if (target && target.closest && target.closest(".source-text, .target-text")) return;
+  if (!target || !target.closest) return;
+  // Toolbar actions must not erase the source/target pair the user just
+  // selected. Only a click outside both panes and the action bar clears it.
+  if (target.closest(".source-text, .target-text, #editorActions")) return;
   clearPaneSelections();
-}, true);
-document.addEventListener("pointerup", (event) => {
-  const target = event.target;
-  if (!target || !target.closest || !target.closest(".source-text, .target-text")) return;
-  const selection = window.getSelection && window.getSelection();
-  if (!selection || selection.isCollapsed) clearPaneSelections();
 }, true);
 
 function setTermStatus(text, error) {
@@ -5250,6 +5267,73 @@ async function rejectCurrentSegment() {
   } catch (err) {
     toast("拒绝失败：" + String(err && err.message || err));
   }
+}
+
+function initEditorActions() {
+  const group = document.querySelector("#editorActions");
+  if (!group || group.dataset.bound) return;
+  group.dataset.bound = "1";
+  const tip = document.createElement("div");
+  tip.className = "action-tooltip";
+  tip.id = "editorActionTooltip";
+  tip.hidden = true;
+  document.body.appendChild(tip);
+  let tipTimer = 0;
+  let tipButton = null;
+  const hideTip = () => {
+    clearTimeout(tipTimer);
+    tip.hidden = true;
+    tipButton = null;
+  };
+  const placeTip = (button) => {
+    const rect = button.getBoundingClientRect();
+    tip.hidden = false;
+    const box = tip.getBoundingClientRect();
+    let left = rect.right - box.width;
+    left = Math.max(8, Math.min(window.innerWidth - box.width - 8, left));
+    let top = rect.bottom + 8;
+    if (top + box.height > window.innerHeight - 8) top = rect.top - box.height - 8;
+    tip.style.left = `${Math.round(left)}px`;
+    tip.style.top = `${Math.round(Math.max(8, top))}px`;
+  };
+  const showTip = (button) => {
+    if (!button || !button.dataset.label) return;
+    const keys = String(button.dataset.keys || "").split("|").filter(Boolean);
+    tip.innerHTML = `<b>${esc(button.dataset.label)}</b>`
+      + (keys.length ? `<span class="tip-keys">按 ${keys.map((key) => `<kbd>${esc(key)}</kbd>`).join("")}</span>` : "");
+    tipButton = button;
+    placeTip(button);
+  };
+  const scheduleTip = (button) => {
+    clearTimeout(tipTimer);
+    if (tipButton === button && !tip.hidden) return;
+    tipTimer = setTimeout(() => showTip(button), 350);
+  };
+  group.querySelectorAll(".editor-action").forEach((button) => {
+    button.addEventListener("pointerenter", () => scheduleTip(button));
+    button.addEventListener("pointerleave", hideTip);
+    button.addEventListener("focus", () => scheduleTip(button));
+    button.addEventListener("blur", hideTip);
+  });
+  group.addEventListener("mousedown", (event) => {
+    // Keep the editor selection/caret in place while clicking a toolbar action.
+    if (event.target.closest(".editor-action")) event.preventDefault();
+  });
+  group.addEventListener("click", (event) => {
+    const button = event.target.closest(".editor-action");
+    if (!button) return;
+    hideTip();
+    const action = button.dataset.act;
+    if (action === "confirm") saveCurrentSegment(true);
+    else if (action === "save") saveCurrentSegment(false);
+    else if (action === "copy-source") copySourceToTarget();
+    else if (action === "term") openTermEditor();
+    else if (action === "quick-term") quickAddTerm();
+    else if (action === "next-tag") insertNextTag();
+  });
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") hideTip(); });
+  window.addEventListener("scroll", hideTip, true);
+  window.addEventListener("resize", hideTip);
 }
 
 function copySourceToTarget() {
@@ -7122,7 +7206,11 @@ async function loadSegmentDetail(index) {
   if (!host || !host.invokeEngineApi || !host.sidecar || !seg) return;
   if (seg._virtual || !seg.key) {
     virtualPriorityUntil = Date.now() + 1200;
-    loadVirtualBlock(seg.no).catch(() => {});
+    loadVirtualBlock(seg.no).then(() => {
+      const live = segments[index];
+      if (segments[state.current] !== live || !live || live._virtual || live._detailLoaded) return;
+      loadSegmentDetail(index);
+    }).catch(() => {});
     return;
   }
   if (seg._detailLoaded) {
@@ -7185,6 +7273,11 @@ async function loadSegmentDetail(index) {
         // them even when the virtual row is not rendered/activated.
         loadHitsForSegment(seg, index).catch(() => {});
         scheduleHitsPrefetch(seg, index);
+        // Segment detail can be unavailable until memoQ materializes the row,
+        // but the preview-context table is a separate document API. Load it
+        // here so the first row's segment info does not require a round-trip
+        // through another segment.
+        loadContextForSegment(seg, index);
       }
       return;
     }
@@ -8172,13 +8265,13 @@ function resetDocumentFilterForDocumentChange() {
 $$("#filters .filter").forEach((btn) => btn.addEventListener("click", () => {
   setStatusCategory(String(btn.dataset.filter || "all"));
 }));
-function toggleFilterBar(show) {
+function toggleFilterBar() {
   if (!filterBar) return;
-  const next = show === undefined ? filterBar.hidden : !!show;
-  filterBar.hidden = !next;
-  if (next && filterText) { filterText.focus(); filterText.select(); }
+  // The full-text bar is part of the always-on filter surface; the shortcut
+  // now focuses it instead of toggling a redundant header button.
+  filterBar.hidden = false;
+  if (filterText) { filterText.focus(); filterText.select(); }
 }
-document.querySelector("#filterBtn")?.addEventListener("click", () => toggleFilterBar());
 
 function filterFieldOptions(selected) {
   const labels = window.SerapiFilter ? window.SerapiFilter.FIELD_LABELS : {};
@@ -8508,6 +8601,8 @@ function applyUiConfig(config) {
     line_count_mode: config.line_count_mode === "over" ? "over" : "all",
     text_tone: ["standard", "strong", "high"].includes(config.text_tone)
       ? config.text_tone : (uiConfig.text_tone || "standard"),
+    ui_font_size: ["standard", "comfortable"].includes(config.ui_font_size)
+      ? config.ui_font_size : (uiConfig.ui_font_size || "comfortable"),
     show_context_card: config.show_context_card === undefined
       ? (uiConfig.show_context_card !== false) : config.show_context_card !== false,
     show_dict_card: config.show_dict_card === undefined
@@ -8522,6 +8617,13 @@ function applyUiConfig(config) {
   );
   document.body.classList.add("theme-" + uiConfig.outer_theme);
   document.body.classList.add("text-tone-" + uiConfig.text_tone);
+  document.body.classList.toggle("ui-font-comfortable", uiConfig.ui_font_size === "comfortable");
+  const nextRowEstimate = uiConfig.ui_font_size === "comfortable" ? 74 : 64;
+  if (SEG_ROW_ESTIMATE !== nextRowEstimate) {
+    SEG_ROW_ESTIMATE = nextRowEstimate;
+    segRowHeights.clear();
+    if (segments.length && document.querySelector("#segList")) renderSegmentList();
+  }
   document.body.classList.toggle("dark", uiConfig.outer_theme === "graphite");
   if (uiConfig.tag_palette !== "follow") document.body.classList.add("tag-palette-" + uiConfig.tag_palette);
   document.documentElement.style.setProperty("--editor-fs", uiConfig.editor_font_size + "px");
@@ -8896,12 +8998,21 @@ function readQuickTermMemory() {
   const project = quickTermProjectKey();
   const scoped = map[project];
   if (scoped && scoped.guid) return scoped;
-  // Migration fallback: the old global selection remains the default until
-  // this project gets its own memory.
-  try {
-    const data = JSON.parse(localStorage.getItem(QUICK_TERM_KEY) || "null");
-    return data && data.guid ? data : null;
-  } catch (_) { return null; }
+  // One-time migration from the old global selection. Only migrate after the
+  // project key is known, and only when the per-project map is empty; never
+  // let the legacy entry leak into every other project.
+  if (project !== "default" && Object.keys(map).length === 0) {
+    try {
+      const data = JSON.parse(localStorage.getItem(QUICK_TERM_KEY) || "null");
+      if (data && data.guid) {
+        map[project] = data;
+        localStorage.setItem(QUICK_TERM_MAP_KEY, JSON.stringify(map));
+        localStorage.removeItem(QUICK_TERM_KEY);
+        return data;
+      }
+    } catch (_) {}
+  }
+  return null;
 }
 
 function rememberQuickTerm(tbGuid, tbName) {
@@ -8911,7 +9022,7 @@ function rememberQuickTerm(tbGuid, tbName) {
   map[quickTermProjectKey()] = entry;
   try {
     localStorage.setItem(QUICK_TERM_MAP_KEY, JSON.stringify(map));
-    localStorage.setItem(QUICK_TERM_KEY, JSON.stringify(entry));
+    localStorage.removeItem(QUICK_TERM_KEY);
   } catch (_) {}
   renderSettingsState();
 }
@@ -9567,6 +9678,9 @@ function renderSettingsState() {
   document.querySelectorAll("#textTone button").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.texttone === (uiConfig.text_tone || "standard"));
   });
+  document.querySelectorAll("#uiFontSize button").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.uifont === (uiConfig.ui_font_size || "standard"));
+  });
   document.querySelectorAll("#tagDisplay button").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.tagdisplay === uiConfig.tag_display);
   });
@@ -9790,6 +9904,9 @@ function initSettings() {
   });
   document.querySelectorAll("#textTone button").forEach((btn) => {
     btn.addEventListener("click", () => saveUiConfig({ text_tone: btn.dataset.texttone }));
+  });
+  document.querySelectorAll("#uiFontSize button").forEach((btn) => {
+    btn.addEventListener("click", () => saveUiConfig({ ui_font_size: btn.dataset.uifont }));
   });
   document.querySelector("#showContextCard")?.addEventListener("change", (event) => {
     saveUiConfig({ show_context_card: !!(event.target && event.target.checked) });
@@ -10398,6 +10515,7 @@ async function bootWorkspace() {
   initSimilarScan();
   initSplitter();
   initSegmentScrollLoader();
+  initEditorActions();
   initDictionarySelection();
   document.body.classList.add("workspace-empty");
   await loadWorkspaceSnapshot();

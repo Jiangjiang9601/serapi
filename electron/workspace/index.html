@@ -74,11 +74,7 @@
         <div><div class="eyebrow">文档</div><h2>段列表 <span class="count" id="segCount">10</span></h2></div>
         <div class="segment-head-actions">
           <button class="jump-trigger" id="jumpBtn" type="button" title="跳转到段（Ctrl+G）">
-            <svg class="icon sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
             <span>跳转</span><kbd>Ctrl G</kbd>
-          </button>
-          <button class="ghost-btn" id="filterBtn" title="状态筛选">
-            <svg class="icon sm" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
           </button>
         </div>
       </div>
@@ -90,7 +86,7 @@
         <button class="filter" type="button" data-filter="rejected" aria-pressed="false">拒绝</button>
       </div>
       <p class="filter-info" id="filterInfo" aria-live="polite" hidden></p>
-      <div class="filter-bar" id="filterBar" hidden>
+      <div class="filter-bar" id="filterBar">
         <input id="filterText" type="search" placeholder="全文搜索原文、译文、角色、Tag…" autocomplete="off">
         <button id="filterAdvanced" class="filter-advanced" type="button" title="叠加筛选">筛选 <span id="filterConditionCount" class="filter-count" hidden>0</span></button>
         <button id="filterClear" class="text-btn">清除</button>
@@ -134,6 +130,27 @@
           <span class="spacer"></span>
           <button class="limit-chip" id="limitChip" type="button" title="编辑本项目的字数/行数限制">限制 —</button>
           <span class="editor-stat" id="editorStat">12 行 · 28 / 42 字</span>
+          <div class="editor-actions" id="editorActions" role="toolbar" aria-label="段落操作">
+            <button class="editor-action primary" id="actConfirm" type="button" data-act="confirm" data-label="确认并保存" data-keys="Ctrl|Enter" aria-label="确认并保存">
+              <svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg>
+            </button>
+            <button class="editor-action" id="actSave" type="button" data-act="save" data-label="保存" data-keys="Ctrl|S" aria-label="保存">
+              <svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h8V3M8 21v-7h8v7"/></svg>
+            </button>
+            <button class="editor-action" id="actCopySource" type="button" data-act="copy-source" data-label="复制原文到译文" data-keys="Ctrl|Shift|S" aria-label="复制原文到译文">
+              <svg viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2"/></svg>
+            </button>
+            <span class="editor-action-sep" aria-hidden="true"></span>
+            <button class="editor-action" id="actTerm" type="button" data-act="term" data-label="添加到术语库" data-keys="Ctrl|E" aria-label="添加到术语库">
+              <svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 1 4 16.5z"/><path d="M8 7h7M8 10h5"/><path d="M17 16v5M14.5 18.5h5"/></svg>
+            </button>
+            <button class="editor-action" id="actQuickTerm" type="button" data-act="quick-term" data-label="快捷添加术语" data-keys="Ctrl|Q" aria-label="快捷添加术语">
+              <svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
+            </button>
+            <button class="editor-action" id="actNextTag" type="button" data-act="next-tag" data-label="插入下一个 Tag" data-keys="F9" aria-label="插入下一个 Tag">
+              <svg viewBox="0 0 24 24"><path d="m8 5-4 7 4 7M16 5l4 7-4 7"/><path d="M12 8v8m-3-3 3 3 3-3"/></svg>
+            </button>
+          </div>
           <button class="icon-btn tiny" id="infoToggleIcon" type="button" title="收起段信息" aria-controls="infoBody" aria-expanded="true"><svg class="icon sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></button>
         </div>
         <div class="limit-popover" id="limitPopover" hidden>
@@ -574,6 +591,12 @@
           <div class="setting-row" id="settingFontSize">
             <div><div class="setting-title">编辑器字号</div><div class="setting-note">只影响原文/译文</div></div>
             <div class="stepper"><button id="fontMinus">−</button><span id="fontValue">16</span><button id="fontPlus">＋</button></div>
+          </div>
+          <div class="setting-row" id="settingUiFontSize">
+            <div><div class="setting-title">界面字号</div><div class="setting-note">界面壳层、左栏、右栏与设置；不影响译文正文</div></div>
+            <div class="segmented" id="uiFontSize">
+              <button data-uifont="standard">标准</button><button data-uifont="comfortable">舒适</button>
+            </div>
           </div>
           <div class="setting-row">
             <div><div class="setting-title">界面字体</div><div class="setting-note">留空使用系统默认；可选择常用字体或自定义</div></div>

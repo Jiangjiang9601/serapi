@@ -144,6 +144,7 @@ def _public_config(cfg):
         "tag_display": cfg.get("tag_display") or "long",
         "hit_order": cfg.get("hit_order") or "tm",
         "line_count_mode": cfg.get("line_count_mode") or "all",
+        "ui_font_size": cfg.get("ui_font_size") if cfg.get("ui_font_size") in ("standard", "comfortable") else "comfortable",
         "show_context_card": cfg.get("show_context_card") is not False,
         "show_dict_card": cfg.get("show_dict_card") is True,
     }
@@ -757,6 +758,11 @@ def _config_update(params):
         except (TypeError, ValueError):
             return {"ok": False, "error": "bad-font-size"}
         cfg["editor_font_size"] = max(12, min(28, size))
+    if "ui_font_size" in data:
+        value = str(data.get("ui_font_size") or "")
+        if value not in ("standard", "comfortable"):
+            return {"ok": False, "error": "bad-ui-font-size"}
+        cfg["ui_font_size"] = value
     if "show_context_card" in data:
         cfg["show_context_card"] = bool(data.get("show_context_card"))
     if "show_dict_card" in data:

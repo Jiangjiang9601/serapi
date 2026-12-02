@@ -32,6 +32,12 @@ with tempfile.TemporaryDirectory() as tmp:
         assert cards["config"].get("show_context_card") is False
         assert cards["config"].get("show_dict_card") is True
         assert sidecar._config_get({}).get("show_dict_card") is True
+        font = sidecar._config_update({"ui_font_size": "comfortable"})
+        assert font.get("ok"), font
+        assert font["config"].get("ui_font_size") == "comfortable"
+        bad_font = sidecar._config_update({"ui_font_size": "huge"})
+        assert not bad_font.get("ok")
+        assert bad_font.get("error") == "bad-ui-font-size"
     finally:
         sidecar._config_path = old_path
 

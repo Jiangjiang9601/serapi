@@ -342,8 +342,8 @@ assert.ok(app.includes('paneSelectionMemory') && app.includes('selectionchange')
   'Ctrl+E and Ctrl+Q remember selections from both panes');
 assert.ok(!html.includes('paneSelectionBar') && !app.includes('updatePaneSelectionBar')
   && app.includes('function clearPaneSelections')
-  && app.includes('if (!selection || selection.isCollapsed) clearPaneSelections()'),
-  'the selection bar is removed; native selection memory/highlight still clears on a plain click');
+  && app.includes('target.closest(".source-text, .target-text, #editorActions")'),
+  'the selection bar is removed; toolbar and pane clicks preserve both pane selections');
 assert.ok(app.includes('function insertTargetLineBreak') && app.includes('lineRuns.splice') && app.includes('focusTargetLine'), 'Enter splits a target line into a new editor row');
 assert.ok(app.includes('function mergeTargetLineIntoPrevious') && app.includes('event.key !== "Backspace"'), 'Backspace at a line start merges into the previous line');
 assert.ok(app.includes('source-only') && app.includes('code-row:not(.source-only)'), 'source-only alignment rows never create trailing target newline tags');
@@ -359,8 +359,10 @@ assert.ok(app.includes('openAssetCapture();') && !app.includes('else lookupCurre
 assert.ok(!termsAdd.includes('newTermApi') && !termsAdd.includes('termContextReq = function'), 'terms_add must not shadow the working term context API');
 assert.ok(app.includes('function loadMoreSegments') && app.includes('initSegmentScrollLoader'), 'segment list loads adjacent windows near scroll edges');
 assert.ok(app.includes('QUICK_TERM_MAP_KEY') && app.includes('quickTermProjectKey')
-  && app.includes('readQuickTermMap') && app.includes('rememberQuickTerm'),
-  'Ctrl+E/Ctrl+Q termbase memory is scoped per project');
+  && app.includes('readQuickTermMap') && app.includes('rememberQuickTerm')
+  && !app.includes('localStorage.setItem(QUICK_TERM_KEY')
+  && app.includes('localStorage.removeItem(QUICK_TERM_KEY)'),
+  'Ctrl+E/Ctrl+Q termbase memory is strictly project-scoped with one-time migration');
 assert.ok(app.includes('detailFirstEditable') && app.includes('seg._detailLoading = false;')
   && app.includes('if (!localEditing) renderEditor(seg);'),
   'segment metadata and QA no longer block the first editable render');
@@ -498,10 +500,41 @@ assert.ok(fs.existsSync(path.join(root, 'workspace', 'similar.js'))
   'document-internal similar-sentence suggestions are wired into the rail');
 assert.ok(css.includes('.similar-section') && css.includes('.similar-diff-remove'),
   'similar-sentence candidates/diff are styled');
+assert.ok(html.includes('id="editorActions"') && html.includes('data-act="next-tag"')
+  && html.includes('data-act="term"') && app.includes('function initEditorActions')
+  && app.includes('editorActionTooltip'),
+  'editor action toolbar exposes actions with shortcut tooltips including F9');
+assert.ok(html.includes('id="uiFontSize"') && app.includes('ui_font_size')
+  && app.includes('ui-font-comfortable') && css.includes('body.ui-font-comfortable'),
+  'comfortable interface font size is a persisted UI-only setting');
+assert.ok(app.includes('preview-context table is a separate document API')
+  && app.includes('first boot can finish the virtual-block load'),
+  'the first segment loads preview context even when readSegment is unavailable');
+assert.ok(app.includes('HIT_DETAIL_EXPANDED_KEY') && app.includes('localStorage.getItem(HIT_DETAIL_EXPANDED_KEY)')
+  && app.includes('localStorage.setItem(HIT_DETAIL_EXPANDED_KEY'),
+  'TM/TB detail expanded state is remembered across sessions');
+assert.ok(app.includes('target.closest(".source-text, .target-text, #editorActions")')
+  && !app.includes('if (!selection || selection.isCollapsed) clearPaneSelections();'),
+  'toolbar and pane clicks preserve both source and target selections');
+assert.ok(app.includes('hit-tb-inline') && app.includes('hit-tag-inline')
+  && app.includes('hit-line') && !app.includes('${tbLine}${hitTagBadge(h)}')
+  && css.includes('.hit {') && css.includes('padding: 5px 6px;'),
+  'hit list uses compact two-line rows and omits newline badges');
+assert.ok(app.includes('function detailBodyHtml') && app.includes('detailBodyHtml(h.src)')
+  && app.includes('detailBodyHtml(hit && hit.tgt')
+  && css.includes('white-space: normal;') && css.includes('overflow-wrap: anywhere;'),
+  'TM detail wraps all content instead of clipping or horizontal-only scrolling');
+assert.ok(css.includes('.editor-limit-summary') && css.includes('align-self: flex-start')
+  && css.includes('border-radius: 9px'),
+  'editor limit summary is a compact rounded notice instead of a full-width strip');
+assert.ok(!html.includes('id="filterBtn"') && !html.includes('id="filterBar" hidden')
+  && html.includes('id="jumpBtn"') && !html.includes('M5 12h13M13 6l6 6-6 6')
+  && css.includes('background: transparent; padding: 0;'),
+  'filter bar stays open without a toggle button; jump trigger has no arrow and the action group has no white frame');
 assert.ok(app.includes('hitDetailExpanded') && app.includes('hitDetailToggle')
-  && css.includes('.hit-detail.expanded') && css.includes('max-height: clamp(240px, 62vh, 620px)')
-  && css.includes('padding: 7px 5px 14px'),
-  'TM/TB detail can expand and scroll without touching the glass edge');
+  && css.includes('.hit-detail.expanded') && css.includes('flex: 0 0 44%; min-height: 260px; max-height: none')
+  && css.includes('font-size: 13px') && css.includes('padding: 7px 5px 14px'),
+  'TM/TB detail expands to a fixed readable share without touching the glass edge');
 assert.ok(app.includes('function applyQaFocus') && app.includes('rangesForQaMatch')
   && app.includes('CSS.highlights.set(highlightName') && app.includes('qa-source-focus')
   && app.includes('side: String(q.side'),
