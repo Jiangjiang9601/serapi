@@ -60,7 +60,8 @@
 | 右栏 · 命中选中 | 点击 TM/TB 命中 | `--motion-fast` | ease-out | 明确当前命中 | 整列 stagger、重复淡入 |
 | 右栏 · 详情展开 | 展开/收起 | `--motion-instant` 布局 + `--motion-fast` opacity | ease-out | 内容先到位，避免高度抖动 | `height/max-height` 动画 |
 | 右栏 · 异步详情回填 | TB 详情、术语库名称返回 | `--motion-instant` | none | 防止异步刷新造成阅读位置丢失 | 淡入掩盖 re-render |
-| 弹层 · 设置/术语/确认 | 打开/关闭 | `--motion-overlay` 入 / `--motion-base` 出 | ease-out / ease-in | 建立浮层空间关系 | 超过 8px 位移、弹跳 |
+| 弹层 · 设置 | 打开/关闭 | `--motion-instant` | none | 全屏 backdrop-filter 很重，动画收益低于卡顿成本 | 不做入场动画；其他浮层可轻微入场 |
+| 弹层 · 术语/确认 | 打开/关闭 | `--motion-overlay` 入 / `--motion-base` 出 | ease-out / ease-in | 建立浮层空间关系 | 超过 8px 位移、弹跳 |
 | Toast/状态提示 | 保存、确认、失败 | `--motion-fast` 入 / `--motion-base` 出 | ease-out | 可见但不打断 | 横向滑入、长时间停留 |
 | 引导 tour | 下一步、高亮目标 | `--motion-tour` | ease-in-out | 理解功能在页面中的位置 | 自动连续播放、遮挡正文 |
 | 加载态 | skeleton、过滤 spinner | `1.2s` / `0.8s` 循环 | linear | 解释等待，不伪装完成 | 推动布局；减少动效下循环 |
@@ -104,6 +105,7 @@ prefers-reduced-motion / perf-lite
 - 现有交互 transition 使用 fast 档；
 - 段行/hit hover 只改背景色；
 - 大浮层、设置、popover、tooltip、tour 使用轻量入场动画；
+- **设置层例外：立即显示，不做入场动画**，避免整屏 backdrop-filter 重绘卡顿；
 - 进度条改用 `transform: scaleX()`，不再动画 `width`；
 - 不允许新增未登记的 duration 字面量；新增动效前先查本文件。
 

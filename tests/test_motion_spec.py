@@ -51,7 +51,6 @@ def test_keyframes_and_entrances():
         assert f"@keyframes {name}" in css, f"missing keyframes: {name}"
     for selector in (
         ".overlay:not([hidden])",
-        ".settings:not([hidden])",
         ".more-menu.open",
         ".filter-popover:not([hidden])",
         ".action-tooltip:not([hidden])",
@@ -59,6 +58,7 @@ def test_keyframes_and_entrances():
     ):
         assert selector in css, f"missing motion entrance: {selector}"
     assert ".seg {" in css and "transition: background-color var(--motion-fast)" in css
+    assert ".settings:not([hidden])" not in css, "settings must not animate its heavy backdrop-filter"
     assert ".hit {" in css and "transition: background-color var(--motion-fast)" in css
 
 

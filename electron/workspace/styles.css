@@ -354,9 +354,6 @@ body.dark.has-window-bg .editor { background: rgba(30, 34, 35, var(--editor-alph
 .limit-pop-note { margin-top: 7px; font-size: 8px; color: var(--faint); line-height: 1.5; }
 .limit-pop-row { display: flex; align-items: center; gap: 8px; margin-top: 9px; font-size: 9px; color: var(--muted); }
 .limit-pop-row .segmented { flex: 1; }
-.limit-pop-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 9px; font-size: 8px; color: var(--faint); }
-.limit-pop-presets button { border: 1px solid var(--line); background: var(--well); color: var(--muted); border-radius: 999px; padding: 3px 6px; font: 8px var(--font-ui); cursor: pointer; }
-.limit-pop-presets button:hover { border-color: var(--jade); color: var(--jade); }
 .limit-pop-actions { display: flex; gap: 6px; margin-top: 11px; }
 .limit-pop-actions .primary-btn, .limit-pop-actions .ghost-btn { flex: 1; font-size: 9px; padding: 6px 8px; }
 .limit-pop-foot { margin-top: 7px; font-size: 8px; color: var(--faint); line-height: 1.5; }
@@ -2356,7 +2353,9 @@ body.dark ::highlight(serapi-term-tgt) { background-color: rgba(143, 212, 192, .
 .editor-loading { padding: 40px 18px; color: var(--muted); font-size: 12px; text-align: center; }
 
 
-/* Motion system — see docs/MOTION.md.
+/* Settings opens instantly: animating a full-screen backdrop-filter is more
+   expensive than the motion is worth. Other transient overlays still animate.
+   Motion system — see docs/MOTION.md.
    Animate only colour/opacity/transform; never row height, width, or layout.
    Hover feedback is fast; overlays use surface/overlay tiers. */
 .seg {
@@ -2390,8 +2389,6 @@ body.dark ::highlight(serapi-term-tgt) { background-color: rgba(143, 212, 192, .
 
 .overlay:not([hidden]) { animation: motion-overlay-in var(--motion-fast) var(--ease-out); }
 .overlay:not([hidden]) > .overlay-card { animation: motion-card-in var(--motion-surface) var(--ease-out); }
-.settings:not([hidden]) { animation: motion-overlay-in var(--motion-fast) var(--ease-out); }
-.settings:not([hidden]) > .settings-card { animation: motion-card-in var(--motion-surface) var(--ease-out); }
 .more-menu.open { animation: motion-popover-in var(--motion-base) var(--ease-out); }
 .filter-popover:not([hidden]),
 .jump-popover:not([hidden]),
@@ -2410,8 +2407,6 @@ body.perf-lite *, body.perf-lite *::before, body.perf-lite *::after {
 @media (prefers-reduced-motion: reduce) {
   .overlay:not([hidden]),
   .overlay:not([hidden]) > .overlay-card,
-  .settings:not([hidden]),
-  .settings:not([hidden]) > .settings-card,
   .more-menu.open,
   .filter-popover:not([hidden]),
   .jump-popover:not([hidden]),

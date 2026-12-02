@@ -9630,14 +9630,6 @@ function bindLimitPopover() {
       document.querySelectorAll("#limitCompareMode button").forEach((item) => item.classList.toggle("active", item === btn));
     });
   });
-  document.querySelectorAll("[data-limit-preset]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const preset = btn.dataset.limitPreset;
-      if (preset === "game") fillLimitForm({ lineLimit: 30, rowLimit: 120, maxLines: 4 });
-      else if (preset === "novel") fillLimitForm({ lineLimit: 40, rowLimit: 200, maxLines: 6 });
-      else fillLimitForm({});
-    });
-  });
   document.addEventListener("click", (event) => {
     if (pop.hidden) return;
     if (pop.contains(event.target) || chip.contains(event.target)) return;
