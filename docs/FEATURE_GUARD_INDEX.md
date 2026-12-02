@@ -10,7 +10,6 @@
 |---|---|---|---|
 | 编辑器动作组 | 头部图标：确认/保存/复制原文/术语库书本+/快捷术语/F9 插 Tag；悬停 350ms 显示快捷键；无 Tag 不误插 | workspace-contract（`editorActions`/`next-tag`/tooltip） | E140 |
 | 界面字号 | 标准/舒适仅影响 UI 壳层/左栏/右栏/设置，不改变译文正文字号；固定行高不裁切 | workspace-contract（`ui_font_size`/`ui-font-comfortable`） | E141 |
-| 限制摘要条 | 左对齐圆角提示，不贴边、不整条压住玻璃 | workspace-contract（`editor-limit-summary`） | E139 |
 | 快捷术语库记忆 | 按项目 key 严格隔离；旧全局值只迁移一次，不能跨项目复用 | workspace-contract（`QUICK_TERM_MAP_KEY`/无全局 set） | E138 |
 | 首段段信息 | 首屏 `readSegment` 不可用时也必须请求 preview-context，不能依赖切段 | workspace-contract（detail 不可用分支 + 缓存重试） | E134 |
 | TM 详情完整内容 | 原文/译文正常换行、不省略；详情限高；展开/收起状态持久化 | workspace-contract（`detailBodyHtml`/wrap/`HIT_DETAIL_EXPANDED_KEY`） | E142 |
@@ -183,3 +182,6 @@
 5. 一起跑 `tests/run_all.py --full` 和 Electron contracts。
 
 | 动效规范 | 动效 token 分级；高频/长列表/输入/布局变化不动；减少动效和性能模式硬降级；弹层轻量入场 | `tests/test_motion_spec.py`；`docs/MOTION.md` | E146 |
+| 账号页返回 | 已加载工作区时，账号页可返回，不强制重新登录 | `workspace-contract`（`welcomeBack`/`syncWelcomeBack`） | E147 |
+| 译文行号真实性 | 译文行号只到真实译文行数；source-only 行只保留原文 | `workspace-contract`（`target-gap`） | E147 |
+| Tag 胶囊/深色标点 | Tag 使用独立中性胶囊底，深色下标点高亮提亮 | `workspace-contract`（tag/punct tokens） | E147 |

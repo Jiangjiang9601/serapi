@@ -524,9 +524,25 @@ assert.ok(app.includes('function detailBodyHtml') && app.includes('detailBodyHtm
   && app.includes('detailBodyHtml(hit && hit.tgt')
   && css.includes('white-space: normal;') && css.includes('overflow-wrap: anywhere;'),
   'TM detail wraps all content instead of clipping or horizontal-only scrolling');
-assert.ok(css.includes('.editor-limit-summary') && css.includes('align-self: flex-start')
-  && css.includes('border-radius: 9px'),
-  'editor limit summary is a compact rounded notice instead of a full-width strip');
+assert.ok(!html.includes('editorLimitSummary') && !css.includes('.editor-limit-summary'),
+  'duplicate editor limit summary is removed; limits stay in the chip and in-editor hint');
+assert.ok(html.includes('id="welcomeBack"') && app.includes('function syncWelcomeBack')
+  && app.includes('welcomeBack') && css.includes('.welcome-back'),
+  'account page exposes a back action when a workspace is loaded');
+assert.ok(app.includes('viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/>')
+  && css.includes('.icon-close svg'), 'close buttons use a centred SVG cross');
+assert.ok(!html.includes('PyQt6') && !html.includes('Workspace prototype')
+  && !html.includes('Web workspace · Electron') && !html.includes('设置写入本地 app.json'),
+  'user-facing workspace copy has no developer/PyQt/runtime strings');
+assert.ok(app.includes('const targetCells = hasTarget') && app.includes('target-gap')
+  && app.includes('if (!hasTarget) classes.push("source-only")'),
+  'target line numbers stop at the real target line count while source-only rows remain');
+assert.ok(css.includes('--tag-chip-bg') && css.includes('border: 1px solid var(--tag-chip-border')
+  && css.includes('body.dark ::highlight(punct-full)') && css.includes('body.dark ::highlight(punct-half)'),
+  'tag capsules have a distinct chip surface and dark punctuation has a brighter channel');
+assert.ok(css.includes('.section-head b { color: var(--faint); font-family: var(--font-ui)')
+  && css.includes('.filter-info { margin-left: auto; color: var(--muted); font: 10px var(--font-ui)'),
+  'user-facing counts follow the UI font setting');
 assert.ok(!html.includes('id="filterBtn"') && !html.includes('id="filterBar" hidden')
   && html.includes('id="jumpBtn"') && !html.includes('M5 12h13M13 6l6 6-6 6')
   && css.includes('background: transparent; padding: 0;'),

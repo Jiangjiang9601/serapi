@@ -849,7 +849,7 @@ async function loadBuildInfo() {
     if (info && info.version && info.build) {
       const stamp = String(info.build);
       const local = new Date(stamp);
-      el.textContent = `Electron ${info.version} · ${local.toLocaleString("zh-CN", { hour12: false })}`;
+      el.textContent = `Serapi ${info.version} · ${local.toLocaleString("zh-CN", { hour12: false })}`;
       el.title = `app.asar mtime: ${stamp}`;
     }
   } catch (_) {}
@@ -2171,7 +2171,7 @@ async function insertNextTag() {
   const host = window.serapiHost;
   const seg = segments[state.current];
   if (!host || !seg) return;
-  if (workspaceSource !== "engine-listRows") { toast("当前是演示数据"); return; }
+  if (workspaceSource !== "engine-listRows") { toast("当前没有连接到 memoQ"); return; }
   const sourceTags = [];
   for (const line of runsFor(seg, "src")) for (const run of line) if (run.t === "tag" && run.token) sourceTags.push(run.token);
   const targetTags = [];
@@ -2223,15 +2223,19 @@ function codeRows(seg, qaLine = -1) {
     const classes = ["code-row"];
     if (i === state.currentLine) classes.push("current");
     if (i === qaLine) classes.push("qa-row");
-    if (i >= tgtLineCount) classes.push("source-only");
+    const hasTarget = i < tgtLineCount;
+    if (!hasTarget) classes.push("source-only");
     const srcRuns = runsFor(seg, "src")[i] || [];
-    const tgtRuns = i < tgtLineCount ? (runsFor(seg, "tgt")[i] || []) : [];
+    const tgtRuns = hasTarget ? (runsFor(seg, "tgt")[i] || []) : [];
+    const targetCells = hasTarget
+      ? `<div class="line-no">${String(i + 1).padStart(2, "0")}</div>
+      <div class="line-text target-text" contenteditable="true" spellcheck="false">${renderRuns(tgtRuns)}</div>`
+      : '<div class="line-no target-gap" aria-hidden="true"></div><div class="line-text target-gap" aria-hidden="true"></div>';
     rows.push(`<div class="${classes.join(" ")}" data-line="${i}">
       <div class="line-no">${String(i + 1).padStart(2, "0")}</div>
       <div class="line-text source-text">${renderRuns(srcRuns)}</div>
       <div class="row-divider"></div>
-      <div class="line-no">${String(i + 1).padStart(2, "0")}</div>
-      <div class="line-text target-text" contenteditable="true" spellcheck="false">${renderRuns(tgtRuns)}</div>
+      ${targetCells}
       <span class="line-limit" data-line="${i}" aria-hidden="true"></span>
     </div>`);
   }
@@ -2409,25 +2413,6 @@ function applyLimitSnapshot(seg, snapshot) {
     const srcTotal = snapshot.sourceLengths.reduce((sum, n) => sum + n, 0);
     stat.textContent = `${snapshot.lineCount} 行 · ${formatLimit(srcTotal)} / ${formatLimit(snapshot.rowLength)} 字`
       + (overCount ? ` · ${overCount} 行超限` : "");
-  }
-  const summary = document.querySelector("#editorLimitSummary");
-  if (summary) {
-    const hasLimits = !!(snapshot.lineLimit || snapshot.rowLimit || snapshot.maxLines
-      || snapshot.compareSourceLines || snapshot.compareSourceMaxLine);
-    summary.hidden = !hasLimits && !overCount;
-    summary.classList.toggle("over", !!overCount);
-    if (!summary.hidden) {
-      const bits = [`本段 ${snapshot.lineCount} 行`];
-      bits.push(`最长 ${formatLimit(snapshot.maxLine)}${snapshot.lineLimit ? `/${snapshot.lineLimit}` : ""}`);
-      bits.push(`整段 ${formatLimit(snapshot.rowLength)}${snapshot.rowLimit ? `/${snapshot.rowLimit}` : ""}`);
-      if (snapshot.maxLines) bits.push(`限制 ${snapshot.maxLines} 行`);
-      const sourceBits = [];
-      if (snapshot.compareSourceLines) sourceBits.push("逐行对照原文");
-      if (snapshot.compareSourceMaxLine) sourceBits.push(`原文最长 ${formatLimit(snapshot.sourceMaxLine)}`);
-      summary.innerHTML = bits.map((bit) => `<span>${esc(bit)}</span>`).join("<span>·</span>")
-        + (sourceBits.length ? `<span>·</span><span>${esc(sourceBits.join(" / "))}</span>` : "")
-        + (overCount ? `<span>·</span><b>${overCount} 行超限</b>` : "");
-    }
   }
   const chip = document.querySelector("#limitChip");
   if (chip) {
@@ -6158,7 +6143,7 @@ function initCloseIcons() {
     const id = String(button.id || "");
     if (!/Close$/.test(id)) return;
     button.classList.add("icon-close");
-    button.textContent = "×";
+    button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
     button.title = "关闭";
     button.setAttribute("aria-label", "关闭");
   });
@@ -8442,6 +8427,7 @@ $$("[data-action]").forEach((el) => el.addEventListener("click", async () => {
   } else if (action === "账号" && window.serapiHost) {
     const welcome = document.querySelector("#welcome");
     if (welcome) welcome.hidden = false;
+    if (typeof syncWelcomeBack === "function") syncWelcomeBack();
     if (typeof welcomeRefreshHistory === "function") welcomeRefreshHistory().catch(() => {});
   } else if (action === "设置" || action === "主题与背景" || action === "编辑器字号" || action === "Tag 显示长短") {
     openSettings(el.dataset.setting || "");
@@ -8454,7 +8440,7 @@ $$("[data-action]").forEach((el) => el.addEventListener("click", async () => {
   } else if (action === "查找替换") {
     await openFindReplace();
   } else {
-    toast(`${action} · 待迁移`);
+    toast(`${action} 暂不可用`);
   }
   $("#moreMenu").classList.remove("open");
 }));
@@ -9526,7 +9512,7 @@ function updateWordLimitPreview() {
   if (limits.compareSourceLines) bits.push("逐行对比原文");
   if (limits.compareSourceMaxLine) bits.push("不超过原文最长行");
   el.textContent = (bits.length ? bits.join(" · ") + "。" : "当前项目未设置字数限制。")
-    + "计数：全角 1 / 半角 0.5，Tag 不计（与 PyQt6 一致）；超限只警告，不拦截保存。";
+    + "计数：全角 1 / 半角 0.5，Tag 不计；超限只警告，不拦截保存。";
 }
 
 function fillSettingsWordLimits(settings) {
@@ -10023,6 +10009,21 @@ function showConnectError(text) {
   const input = document.querySelector("#serverInput");
   if (input) setTimeout(() => { try { input.focus(); input.select(); } catch (_) {} }, 30);
 }
+
+// Account/server page is an overlay, not a one-way logout. If a workspace is
+// already loaded, expose a back action without going through login again.
+function syncWelcomeBack() {
+  const button = document.querySelector("#welcomeBack");
+  if (!button) return;
+  const hasWorkspace = (typeof segments !== "undefined" && segments.length > 0)
+    || Boolean(String(currentDocumentUrl || virtualDocumentUrl || ""));
+  button.hidden = !hasWorkspace;
+}
+
+document.querySelector("#welcomeBack")?.addEventListener("click", () => {
+  const welcome = document.querySelector("#welcome");
+  if (welcome) welcome.hidden = true;
+});
 
 async function initWelcome(forceShow) {
   const el = document.querySelector("#welcome");

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Serapi — Workspace prototype v3</title>
+<title>Serapi</title>
 <link rel="icon" href="icon-a.svg" type="image/svg+xml">
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -93,7 +93,7 @@
       </div>
       <div class="filter-chips" id="filterChips" hidden></div>
       <div class="jump-popover" id="jumpPopover" hidden>
-        <div class="jump-pop-head"><div><div class="eyebrow">定位</div><b>跳到段</b></div><button type="button" class="jump-pop-close" id="jumpClose" aria-label="关闭">×</button></div>
+        <div class="jump-pop-head"><div><div class="eyebrow">定位</div><b>跳到段</b></div><button type="button" class="jump-pop-close" id="jumpClose" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
         <div class="jump-pop-current">当前 <b id="jumpCurrent">1</b> / <span id="jumpTotal">1</span> 段</div>
         <div class="jump-pop-row"><input id="jumpInput" type="number" min="1" step="1" inputmode="numeric" placeholder="输入段号"><span>/ <span id="jumpTotalInline">1</span></span><button class="primary-btn" id="jumpGo" type="button">跳转</button></div>
         <div class="jump-pop-hint">输入段号后按 Enter；支持跳到尚未加载的段，加载完成后自动定位。 <kbd>Esc</kbd> 关闭</div>
@@ -160,7 +160,7 @@
             <label>整段最多<input id="limitRowInput" type="number" min="0" step="1" inputmode="numeric" placeholder="不限"><span>字</span></label>
             <label>最多行数<input id="limitMaxLines" type="number" min="0" step="1" inputmode="numeric" placeholder="不限"><span>行</span></label>
           </div>
-          <div class="limit-pop-note">全角 1 / 半角 0.5，Tag 不计 · 与 PyQt6 一致</div>
+          <div class="limit-pop-note">全角 1 / 半角 0.5，Tag 不计</div>
           <div class="limit-pop-row"><span>原文对照</span><div class="segmented" id="limitCompareMode">
             <button type="button" data-compare-mode="off">不对比</button><button type="button" data-compare-mode="lines">逐行对比</button><button type="button" data-compare-mode="maxline">原文最长行</button>
           </div></div>
@@ -175,7 +175,6 @@
           <div class="code-scroll" id="codePane"></div>
           <div class="col-resizer" id="colResizer" role="separator" aria-orientation="vertical" aria-label="拖动调整原文/译文宽度" tabindex="0" title="拖动调整，双击恢复 40 / 60"></div>
         </div>
-        <div class="editor-limit-summary" id="editorLimitSummary" hidden></div>
         <div class="editor-foot">
           <span><kbd>Ctrl</kbd><kbd>↵</kbd> 确认</span><span><kbd>Ctrl</kbd><kbd>S</kbd> 保存</span>
           <span class="spacer"></span><span class="autosave"><i></i><span id="autosaveNote">草稿已保存</span></span>
@@ -230,7 +229,7 @@
     <span class="spacer"></span>
     <div class="status-note" id="statusNote">QA · 点击检查项定位</div>
     <div class="status-source" id="dataSource">数据：未连接</div>
-    <div class="status-prototype" id="buildInfo">Electron</div>
+    <div class="status-prototype" id="buildInfo">Serapi</div>
   </footer>
 </div>
 <div class="overlay" id="concordanceOverlay" hidden>
@@ -480,7 +479,8 @@
   <div class="welcome-glow"></div>
   <div class="welcome-card">
     <div class="welcome-brand"><img src="icon-a.svg" alt=""><span>Serapi</span></div>
-    <div class="welcome-kicker">Web workspace · Electron</div>
+    <button class="welcome-back" id="welcomeBack" type="button" aria-label="返回工作区" hidden>返回工作区</button>
+    <div class="welcome-kicker">memoQ WebTrans 工作区</div>
     <h1>连接你的 memoQ</h1>
     <p class="welcome-sub">服务器地址留在这里，登录仍在 memoQ 官方页面完成。Serapi 不保存密码。</p>
     <div class="welcome-hint">
@@ -725,7 +725,7 @@
         </section>
       </div>
     </div>
-    <div class="settings-foot">设置写入本地 app.json；不会保存密码或项目正文。</div>
+    <div class="settings-foot">设置只保存在本机；不会保存密码或项目正文。</div>
   </div>
 </div>
 <div class="tour-layer" id="tourLayer" hidden>
