@@ -21,28 +21,23 @@
     if (!window.MutationObserver || !document.body) return;
     var timer = null;
     var changedRows = {};
-    function inEditor(node) {
-      try {
-        return !!(node && node.closest &&
-          node.closest('.ProseMirror, [contenteditable="true"], textarea'));
-      } catch (e) { return false; }
-    }
     var observer = new MutationObserver(function (mutations) {
       var relevant = false;
       for (var i = 0; i < mutations.length; i++) {
         var m = mutations[i];
         var node = m.target;
         try {
-          var roleRow = node && node.closest && node.closest('[role="row"]');
+          var el = node && (node.nodeType === 1 ? node : (node.parentElement || node.parentNode));
+          var roleRow = el && el.closest && el.closest('[role="row"]');
           if (!roleRow) continue;
-          // 编辑器正文的输入不触发状态同步；只看行状态/徽章等非编辑区变化。
-          if (inEditor(node)) continue;
+          // 正文变化也要进入行刷新：远端编辑发生在 Engine 的编辑器里。
+          // 工作区自己的输入不会修改 Engine；本地写回的 echo 由内容 hash 去重。
           // memoQ 新版状态单元格是 .translation-row 的兄弟节点，
           // 不能只按 .translation-row 过滤，否则拒绝/确认状态永远收不到。
           var tr = roleRow.querySelector('.translation-row');
           var rid = tr && tr.getAttribute('data-row-id');
-          if ((rid === null || rid === undefined || rid === '') && node.closest) {
-            var cell = node.closest('[id^="status-cell-"]');
+          if ((rid === null || rid === undefined || rid === '') && el.closest) {
+            var cell = el.closest('[id^="status-cell-"]');
             var mm = cell && /status-cell-(\d+)/.exec(cell.id || '');
             if (mm) rid = mm[1];
           }

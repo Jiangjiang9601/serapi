@@ -13,6 +13,9 @@ let virtualDocumentUrl = "";
 const virtualLoadedBlocks = new Set();
 const virtualLoadingBlocks = new Set();
 const virtualBlockPromises = new Map();
+const VIRTUAL_BLOCK_TTL_MS = 4000;
+const virtualBlockLoadedAt = new Map();
+const virtualBlockStale = new Set();
 let virtualScrollTimer = 0;
 let virtualHoverTimer = 0;
 let segListUserScrollAt = 0;
@@ -664,10 +667,19 @@ function statusClassOf(status) {
   return statusClass[normalizeStatus(status)] || "edited";
 }
 
+function setConnectionState(connected) {
+  const conn = document.querySelector("#connState");
+  const text = document.querySelector("#connText");
+  if (!conn) return;
+  conn.classList.toggle("offline", !connected);
+  if (text) text.textContent = connected ? "memoQ 已连接" : "memoQ 未连接";
+}
+
 function updateDataSource() {
   const el = document.querySelector("#dataSource");
   if (!el) return;
   if (workspaceSource === "engine-listRows") {
+    setConnectionState(true);
     el.textContent = `数据：memoQ 实时 · ${segments.length} 段`;
     el.classList.add("live");
     if (!dataSourceAnnounced) {
@@ -675,6 +687,7 @@ function updateDataSource() {
       toast(`已加载 memoQ 实时数据：${segments.length} 段`);
     }
   } else {
+    setConnectionState(false);
     el.textContent = "数据：未连接";
     el.classList.remove("live");
   }
@@ -846,6 +859,7 @@ async function loadBuildInfo() {
   if (!host || !host.info || !el) return;
   try {
     const info = await host.info();
+    if (info) setConnectionState(!!info.engineBridgeReady || workspaceSource === "engine-listRows");
     if (info && info.version && info.build) {
       const stamp = String(info.build);
       const local = new Date(stamp);
@@ -999,6 +1013,8 @@ function mergeVirtualRows(rows) {
   for (const row of rows) {
     const no = Number(row && row.no);
     if (!Number.isFinite(no) || no < 1 || no > segments.length) continue;
+    const existing = segments[no - 1];
+    if (existing && (existing._dirty || existing._userEdited)) continue;
     const placeholder = makeVirtualPlaceholder(no);
     segments[no - 1] = Object.assign(placeholder, row, { _virtual: false, _loading: false });
     changed = true;
@@ -1006,11 +1022,176 @@ function mergeVirtualRows(rows) {
   return changed;
 }
 
+const remoteContentRows = new Map();
+let remoteContentTimer = 0;
+let remoteNormalizeSeq = 0;
+let remoteHitsInvalidateTimer = 0;
+const remoteConflictNotified = new Set();
+const REMOTE_CONTENT_FIELDS = [
+  "src", "tgt", "srcLines", "tgtLines", "srcRuns", "tgtRuns",
+  "srcTags", "tgtTags", "status", "rate", "locked",
+];
+
+function isConfirmedStatusValue(value) {
+  const status = normalizeStatus(value);
+  return status === "confirmed" || status === "reviewer1" || status === "reviewer2";
+}
+
+function virtualBlockKeyForRowNo(rowNo) {
+  const no = Number(rowNo);
+  if (!Number.isFinite(no) || no < 1) return 0;
+  return Math.floor((no - 1) / VIRTUAL_BLOCK_SIZE) * VIRTUAL_BLOCK_SIZE + 1;
+}
+
+function markVirtualBlockStaleForRowNo(rowNo) {
+  const key = virtualBlockKeyForRowNo(rowNo);
+  if (key && virtualLoadedBlocks.has(key)) virtualBlockStale.add(key);
+}
+
+function patchSegmentListRow(seg) {
+  const listEl = document.querySelector("#segList");
+  if (!listEl || !seg) return;
+  const row = listEl.querySelector(`.seg[data-no="${Number(seg.no)}"]`);
+  if (!row) return;
+  const wrap = document.createElement("div");
+  wrap.innerHTML = segmentRowHtml(seg, segments[state.current] === seg);
+  const next = wrap.firstElementChild;
+  if (!next) return;
+  row.replaceWith(next);
+  requestAnimationFrame(() => {
+    try { measureSegmentWindow(); } catch (_) {}
+    try { updateSegReturn(); } catch (_) {}
+  });
+}
+
+function scheduleRemoteHitsInvalidation() {
+  hitsEpoch += 1;
+  hitsLoadSeq += 1;
+  hitsCache.clear();
+  hitsBridgeDirty = true;
+  clearTimeout(remoteHitsInvalidateTimer);
+  remoteHitsInvalidateTimer = setTimeout(() => {
+    try {
+      const host = window.serapiHost;
+      if (host && host.invokeEngineApi) {
+        const clear = host.invokeEngineApi("invalidateHits", []);
+        if (clear && clear.catch) clear.catch(() => {});
+      }
+    } catch (_) {}
+  }, 180);
+}
+
+function applyRemoteSegment(remote) {
+  if (!remote || workspaceSource !== "engine-listRows") return;
+  const no = Number(remote.no);
+  if (!Number.isFinite(no) || no < 1) return;
+  const target = segments[no - 1];
+  if (!target) return;
+  if (target._virtual || target._loading) {
+    markVirtualBlockStaleForRowNo(no);
+    return;
+  }
+  const oldStatus = normalizeStatus(target.status);
+  const nextStatus = normalizeStatus(remote.status);
+  const sourceChanged = String(target.src || "") !== String(remote.src || "");
+  const targetChanged = String(target.tgt || "") !== String(remote.tgt || "");
+  const textChanged = sourceChanged || targetChanged;
+  const statusChanged = oldStatus !== nextStatus;
+  const becameConfirmed = isConfirmedStatusValue(nextStatus) && !isConfirmedStatusValue(oldStatus);
+  if (!textChanged && !statusChanged) return;
+  if (target._dirty || target._userEdited) {
+    target._remoteUpdated = true;
+    const conflictKey = String(target.key || target.no);
+    if (!remoteConflictNotified.has(conflictKey)) {
+      remoteConflictNotified.add(conflictKey);
+      toast(i18nText("workspace.toast.remote_conflict", { no: target.no }, "远端已更新，本地草稿已保留"));
+    }
+    return;
+  }
+  for (const field of REMOTE_CONTENT_FIELDS) {
+    if (remote[field] !== undefined) target[field] = remote[field];
+  }
+  if (remote.key) target.key = remote.key;
+  target._remoteUpdatedAt = Date.now();
+  if (statusChanged) noteFilterStatusChange(target.no, nextStatus, false);
+  if (statusChanged && filterIsActive) scheduleSegmentListRender(60);
+  patchSegmentListRow(target);
+  if (state.current === no - 1) {
+    if (textChanged || statusChanged) {
+      target._detailLoaded = false;
+      scheduleDetailSync(320);
+    }
+    if (textChanged) {
+      renderEditor(target);
+      scheduleLiveQaLint(target, 320);
+    }
+    $("#targetState").textContent = statusLabel(target.status);
+    $("#statusNote").textContent = `第 ${target.no} 段 · ${statusLabel(target.status)}`;
+    if (becameConfirmed) refreshHitsAfterAction(target, "remote-confirm", 150);
+    if (sourceChanged) refreshHitsAfterAction(target, "remote-source", 150);
+  }
+  if (statusChanged) refreshNativeProgress();
+}
+
+function queueRemoteContentRows(rows) {
+  if (!Array.isArray(rows) || !rows.length || workspaceSource !== "engine-listRows") return;
+  let anyConfirmed = false;
+  for (const row of rows) {
+    const no = Number(row && row.rowNo);
+    if (!Number.isFinite(no) || no < 1) continue;
+    remoteContentRows.set(no, row);
+    const seg = segments[no - 1];
+    if (!seg || seg._virtual || seg._loading) markVirtualBlockStaleForRowNo(no);
+    if (isConfirmedStatusValue(row.status)) anyConfirmed = true;
+  }
+  if (anyConfirmed) scheduleRemoteHitsInvalidation();
+  if (!remoteContentRows.size) return;
+  clearTimeout(remoteContentTimer);
+  remoteContentTimer = setTimeout(flushRemoteContentRows, 90);
+}
+
+async function flushRemoteContentRows() {
+  const rows = Array.from(remoteContentRows.values());
+  remoteContentRows.clear();
+  if (!rows.length || workspaceSource !== "engine-listRows") return;
+  const loaded = [];
+  for (const row of rows) {
+    const no = Number(row && row.rowNo);
+    const seg = no >= 1 ? segments[no - 1] : null;
+    if (!seg || seg._virtual || seg._loading) {
+      markVirtualBlockStaleForRowNo(no);
+      continue;
+    }
+    loaded.push(row);
+  }
+  if (!loaded.length) return;
+  const host = window.serapiHost;
+  if (!host || !host.sidecar) return;
+  const seq = ++remoteNormalizeSeq;
+  let reply = null;
+  try {
+    reply = await host.sidecar.call("workspace.normalize", {
+      rows: loaded,
+      project: { name: "memoQ", file: "", languages: "", progress: null },
+    });
+  } catch (_) { return; }
+  if (seq !== remoteNormalizeSeq) return;
+  if (!reply || !reply.ok || !reply.result) return;
+  for (const remote of reply.result.segments || []) applyRemoteSegment(remote);
+}
+
 function loadVirtualBlock(rowNo, background) {
   if (!virtualRowsEnabled) return Promise.resolve(false);
   const blockStart = Math.max(0, Math.floor((Number(rowNo) - 1) / VIRTUAL_BLOCK_SIZE) * VIRTUAL_BLOCK_SIZE);
   const blockKey = blockStart + 1;
-  if (virtualLoadedBlocks.has(blockKey)) return Promise.resolve(true);
+  const loaded = virtualLoadedBlocks.has(blockKey);
+  const stale = virtualBlockStale.has(blockKey);
+  const expired = loaded && Date.now() - (virtualBlockLoadedAt.get(blockKey) || 0) > VIRTUAL_BLOCK_TTL_MS;
+  if (loaded && !stale && !expired) return Promise.resolve(true);
+  if (loaded) {
+    virtualLoadedBlocks.delete(blockKey);
+    virtualBlockStale.delete(blockKey);
+  }
   if (virtualBlockPromises.has(blockKey)) return virtualBlockPromises.get(blockKey);
   const promise = loadVirtualBlockNow(rowNo, background).finally(() => {
     virtualBlockPromises.delete(blockKey);
@@ -1049,6 +1230,8 @@ async function loadVirtualBlockNow(rowNo, background) {
     const focusWasVirtual = !!(segments[focusIndex] && segments[focusIndex]._virtual);
     mergeVirtualRows(normalized.result.segments || []);
     virtualLoadedBlocks.add(blockKey);
+    virtualBlockLoadedAt.set(blockKey, Date.now());
+    virtualBlockStale.delete(blockKey);
     // Bound the row cache: keep the current block and its immediate neighbors.
     if (virtualLoadedBlocks.size > 8) {
       const keepMin = blockKey - VIRTUAL_BLOCK_SIZE * 2;
@@ -1062,6 +1245,8 @@ async function loadVirtualBlockNow(rowNo, background) {
           segments[no - 1] = makeVirtualPlaceholder(no);
         }
         virtualLoadedBlocks.delete(key);
+        virtualBlockLoadedAt.delete(key);
+        virtualBlockStale.delete(key);
       }
     }
     renderSegmentList();
@@ -6449,6 +6634,8 @@ async function refreshWorkspaceFromEngineInner(force = false) {
       virtualDocumentUrl = "";
       virtualLoadedBlocks.clear();
       virtualLoadingBlocks.clear();
+      virtualBlockLoadedAt.clear();
+      virtualBlockStale.clear();
       segmentDetailCache.clear();
       segmentDetailInFlight.clear();
       previewRows = {};
@@ -7079,6 +7266,10 @@ function initEngineEvents() {
   if (!host || !host.onEngineEvent) return;
   host.onEngineEvent((event) => {
     if (!event) return;
+    if (event.type === "row-content-updated") {
+      queueRemoteContentRows(event.data && event.data.rows);
+      return;
+    }
 if (event.type === "row-action-result") {
       const d = event.data || {};
           }
@@ -7090,12 +7281,14 @@ if (event.type === "row-action-result") {
       const first = Array.isArray(d.rows) ? d.rows[0] : null;
           }
     if (event.type === "engine-nav-failed") {
+      setConnectionState(false);
       // The host already moved focus back to the workspace; show why instead of
       // leaving the user with a blank Engine pane.
       showConnectError(String((event.data && event.data.message) || "memoQ 页面打不开"));
       return;
     }
     if (event.type === "engine-document-opened") {
+      setConnectionState(true);
       // memoQ is opening (or switching to) a document. Refresh immediately;
       // the host auto-returns to the workspace once listRows is available.
       scheduleEngineRefresh(180);
@@ -7103,7 +7296,7 @@ if (event.type === "row-action-result") {
     }
     if (event.type === "bridge-ready" || event.type === "rows-updated" || event.type === "row-changed") {
       const evRows = event.data && Array.isArray(event.data.rowIds) ? event.data.rowIds : [];
-            if (event.type === "bridge-ready") freshStatusAvailable = null;
+            if (event.type === "bridge-ready") { setConnectionState(true); freshStatusAvailable = null; }
       if (event.type === "bridge-ready") {
         // 引擎页重载后 bridge 的过滤状态随页面重建；旧的原生过滤标志必须作废，
         // 否则刷新守卫会永远挡住整文档刷新。

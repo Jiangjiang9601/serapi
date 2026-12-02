@@ -286,15 +286,36 @@
         return r.json();
       }).then(function (rows) {
         if (st.doc !== docKey || !Array.isArray(rows)) return;
-        var updated = 0;
+        var contentRows = [];
+        var refreshedIds = [];
         for (var i = 0; i < rows.length; i++) {
           var entry = entryOf(deps, rows[i]);
           if (!entry) continue;
-          if (!st.rows[entry.rowNo]) continue;
+          var previous = st.rows[entry.rowNo] || null;
+          var payload = {
+            rowId: entry.rowId, rowNo: entry.rowNo,
+            src: entry.src, tgt: entry.tgt, status: entry.status,
+            rate: entry.rate, locked: entry.locked,
+            srcRuns: entry.srcRuns, tgtRuns: entry.tgtRuns,
+            srcTags: entry.srcTags, tgtTags: entry.tgtTags,
+          };
+          // Never invent a cache hole for a row outside the current block;
+          // the workspace can still patch an already-loaded row from the event.
+          if (!previous) { contentRows.push(payload); continue; }
           st.rows[entry.rowNo] = entry;
-          updated++;
+          refreshedIds.push(entry.rowId);
+          if (previous.src === entry.src && previous.tgt === entry.tgt
+              && previous.status === entry.status) continue;
+          contentRows.push(payload);
         }
-        if (updated) deps.push('rows-updated', { source: 'row-refresh' });
+        if (refreshedIds.length) {
+          // Status listeners still need the ordinary notification even when
+          // the text is unchanged; only real content/status diffs patch rows.
+          deps.push('rows-updated', { source: 'row-refresh', rowIds: refreshedIds });
+        }
+        if (contentRows.length) {
+          deps.push('row-content-updated', { source: 'row-refresh', rows: contentRows });
+        }
       }).catch(function () {});
     } catch (e) { return false; }
     return true;

@@ -47,7 +47,7 @@
       <button class="icon-btn" id="moreBtn" title="更多入口（快捷键 / 视图）" aria-haspopup="true" aria-expanded="false">
         <svg class="icon" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>
       </button>
-      <span class="conn"><i></i>memoQ 已连接</span>
+      <span class="conn offline" id="connState"><i></i><span id="connText">memoQ 未连接</span></span>
     </div>
     <div class="more-menu" id="moreMenu" role="menu">
       <button role="menuitem" data-action="快捷键">快捷键 <kbd>?</kbd></button>
@@ -71,7 +71,7 @@
   <main class="workspace">
     <section class="panel segments">
       <div class="panel-head">
-        <div><div class="eyebrow">文档</div><h2>段列表 <span class="count" id="segCount">10</span></h2></div>
+        <div><div class="eyebrow">文档</div><h2>段列表 <span class="count" id="segCount">0</span></h2></div>
         <div class="segment-head-actions">
           <button class="jump-trigger" id="jumpBtn" type="button" title="跳转到段（Ctrl+G）">
             <span>跳转</span><kbd>Ctrl G</kbd>
@@ -94,7 +94,7 @@
       <div class="filter-chips" id="filterChips" hidden></div>
       <div class="jump-popover" id="jumpPopover" hidden>
         <div class="jump-pop-head"><div><div class="eyebrow">定位</div><b>跳到段</b></div><button type="button" class="jump-pop-close" id="jumpClose" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-        <div class="jump-pop-current">当前 <b id="jumpCurrent">1</b> / <span id="jumpTotal">1</span> 段</div>
+        <div class="jump-pop-current">当前 <b id="jumpCurrent">0</b> / <span id="jumpTotal">0</span> 段</div>
         <div class="jump-pop-row"><input id="jumpInput" type="number" min="1" step="1" inputmode="numeric" placeholder="输入段号"><span>/ <span id="jumpTotalInline">1</span></span><button class="primary-btn" id="jumpGo" type="button">跳转</button></div>
         <div class="jump-pop-hint">输入段号后按 Enter；支持跳到尚未加载的段，加载完成后自动定位。 <kbd>Esc</kbd> 关闭</div>
         <div class="jump-pop-presets" id="jumpPresets"></div>
@@ -126,10 +126,10 @@
 
       <section class="panel editor" aria-label="翻译编辑器">
         <div class="editor-head">
-          <div class="editor-meta"><span class="row-id" id="editorRow">第 3 段</span><span class="meta-sep">/</span><span id="editorKey">ev_0030_alice</span></div>
+          <div class="editor-meta"><span class="row-id" id="editorRow">—</span><span class="meta-sep">/</span><span id="editorKey">—</span></div>
           <span class="spacer"></span>
           <button class="limit-chip" id="limitChip" type="button" title="编辑本项目的字数/行数限制">限制 —</button>
-          <span class="editor-stat" id="editorStat">12 行 · 28 / 42 字</span>
+          <span class="editor-stat" id="editorStat">—</span>
           <div class="editor-actions" id="editorActions" role="toolbar" aria-label="段落操作">
             <button class="editor-action primary" id="actConfirm" type="button" data-act="confirm" data-label="确认并保存" data-keys="Ctrl|Enter" aria-label="确认并保存">
               <svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg>
@@ -169,8 +169,8 @@
         </div>
         <div class="editor-body">
           <div class="cols-head">
-            <div class="col-label source">原文 · 日本語 <span class="col-hint">只读</span></div>
-            <div class="col-label target">译文 · 中文 <span class="col-hint" id="targetState">草稿</span></div>
+            <div class="col-label source">原文 · — <span class="col-hint">只读</span></div>
+            <div class="col-label target">译文 · — <span class="col-hint" id="targetState">—</span></div>
           </div>
           <div class="code-scroll" id="codePane"></div>
           <div class="col-resizer" id="colResizer" role="separator" aria-orientation="vertical" aria-label="拖动调整原文/译文宽度" tabindex="0" title="拖动调整，双击恢复 40 / 60"></div>
@@ -185,7 +185,7 @@
     <aside class="panel rail" id="rail">
       <div class="rail-reading-layer" aria-hidden="true"></div>
       <div class="rail-head">
-        <div><div class="eyebrow">当前段</div><h2>检查 <span class="count" id="qaCount">3</span></h2></div>
+        <div><div class="eyebrow">当前段</div><h2>检查 <span class="count" id="qaCount">0</span></h2></div>
         <div class="rail-head-actions"><button class="rail-link" id="similarToggle" type="button" title="查找同句式组">相似句 <b id="similarCount">0</b></button><span class="rail-id" id="railId">#3</span></div>
       </div>
 
@@ -195,7 +195,7 @@
       </section>
 
       <section class="rail-section hits-section">
-        <div class="section-head"><span>记忆与术语 <b id="hitCount">20</b></span>
+        <div class="section-head"><span>记忆与术语 <b id="hitCount">0</b></span>
           <div class="hit-filters" id="hitFilters"><button class="mini-filter active" data-type="all">全部</button><button class="mini-filter" data-type="TM">TM</button><button class="mini-filter" data-type="TB">TB</button><button class="mini-filter" data-type="AR">AR</button></div>
         </div>
         <div class="hits-scroll" id="hitList"></div>
@@ -223,7 +223,7 @@
   </main>
 
   <footer class="statusbar">
-    <div class="status-group"><span>当前段</span><b class="mono" id="statusCurrent">3 / 2,150</b></div>
+    <div class="status-group"><span>当前段</span><b class="mono" id="statusCurrent">— / —</b></div>
     <div class="status-group"><span>进度</span><b class="mono" id="statusProgress" title="">—</b></div>
     <div class="status-group"><span>草稿</span><b>已保存 14:32</b></div>
     <span class="spacer"></span>

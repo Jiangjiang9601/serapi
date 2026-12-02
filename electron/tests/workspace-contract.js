@@ -323,6 +323,25 @@ assert.ok(main.includes('const stamp =') && main.includes('Serapi-Setup-${versio
   && main.includes("app.getPath('downloads')") && main.includes("code: 'permission'")
   && app.includes('workspace.toast.update_download_failed') && app.includes('workspace.toast.update_download_blocked'),
   'update downloads use a unique .part target and fall back to userData/Downloads; permission failure opens the release page');
+const rowStatusSource = fs.readFileSync(path.join(root, '..', 'bridge', 'row_status.js'), 'utf8');
+const rowsApiSource = fs.readFileSync(path.join(root, '..', 'bridge', 'rows_api.js'), 'utf8');
+assert.ok(rowStatusSource.includes('node.nodeType === 1')
+  && !rowStatusSource.includes('inEditor(node)') && rowStatusSource.includes('[role="row"]'),
+  'Engine observer sees remote editor content, including text-node mutations');
+assert.ok(rowsApiSource.includes('row-content-updated')
+  && rowsApiSource.includes('previous.src === entry.src'), 'row refresh emits only real content/status changes');
+assert.ok(app.includes('queueRemoteContentRows') && app.includes('applyRemoteSegment')
+  && app.includes('scheduleRemoteHitsInvalidation') && app.includes('workspace.toast.remote_conflict'),
+  'remote rows patch locally and invalidate TM hits without a full refresh');
+assert.ok(app.includes('VIRTUAL_BLOCK_TTL_MS') && app.includes('virtualBlockStale')
+  && app.includes('existing && (existing._dirty || existing._userEdited)'),
+  'loaded blocks get a freshness TTL and never overwrite a local draft');
+assert.ok(html.includes('id="connState"') && html.includes('memoQ 未连接')
+  && app.includes('function setConnectionState(') && app.includes('setConnectionState(true)')
+  && !html.includes('ev_0030_alice') && !html.includes('>3 / 2,150<')
+  && !html.includes('id="qaCount">3<') && !html.includes('id="hitCount">20<')
+  && !html.includes('原文 · 日本語'),
+  'welcome shell starts disconnected and contains no demo rows or fake counters');
 assert.ok(app.includes('function maybeAutoUpdateCheck') && app.includes('Check once on every launch')
   && html.includes('updateNotes') && main.includes('releaseSummary') && main.includes('notes: releaseSummary'),
   'update checks run on every launch and the popup shows the release summary');

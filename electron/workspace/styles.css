@@ -135,6 +135,8 @@ body.platform-win.is-fullscreen .app { padding-top: 12px; }
 .icon-btn.tiny { width: 25px; height: 25px; }
 .conn { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 10px; margin-left: 8px; white-space: nowrap; }
 .conn i { width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px var(--green-soft); }
+.conn.offline { color: var(--faint); }
+.conn.offline i { background: var(--faint); box-shadow: none; }
 .more-menu {
   position: absolute; right: 14px; top: 52px; z-index: 20; min-width: 210px;
   padding: 6px; border: 1px solid var(--line); border-radius: 11px;
