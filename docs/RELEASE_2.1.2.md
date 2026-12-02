@@ -51,7 +51,7 @@ Windows x64 正式 Release。macOS 暂停，不包含 macOS 包。
 
 ## 安装包
 
-- Windows portable：`Serapi.2.1.2.exe`
-- Windows installer：`Serapi-Setup-2.1.2.exe`
+- Windows portable：`Serapi.2.1.2.exe`（150,456,659 bytes，SHA256 `141E2A19D423D8D88B495CD2101EAC0AC0BB2FE30FF44F37BD407C685E15D76B`）
+- Windows installer：`Serapi-Setup-2.1.2.exe`（194,880,970 bytes，SHA256 `73CF3E4EDAB0949E15ADDE450A9797EFFE85D55CDF56B7DF3F90CBA5DF7F8AAB`）
 
-本次为 `v2.1.2` 强制重发，CI 会重新生成产物并回填最终大小与 SHA256。
+本次为 `v2.1.2` 强制重发，以上为重新构建的最终产物。
