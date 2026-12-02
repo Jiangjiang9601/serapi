@@ -79,6 +79,11 @@ assert.ok(css.includes('.segments::before') && css.includes('.editor::before')
 assert.ok(css.includes('.segments > .filters') && css.includes('clip-path: inset(0 round var(--radius-panel))')
   && css.includes('corner-shape: squircle'),
   'filter controls sit above the reading layer and editor corners are clipped smoothly');
+assert.ok(html.includes('id="bgPanelOpacity" type="range" min="0"')
+  && html.includes('id="bgEditorOpacity" type="range" min="0"')
+  && app.includes('clamp(cfg.panelOpacity, 0, 100')
+  && app.includes('clamp(cfg.editorOpacity, 0, 100'),
+  'panel and editor opacity can be lowered to 0%');
 assert.ok(app.includes('seg._previewRetry') && app.includes('loadContextForSegment(seg, index).catch'),
   'the first segment retries preview context once so its info is not lost');
 assert.ok(html.indexOf('class="rail-section hits-section"') < html.indexOf('class="rail-section context-rail"'),

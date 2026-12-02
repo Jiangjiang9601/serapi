@@ -9118,8 +9118,8 @@ function normalizeWindowBgConfig(raw) {
     intensity: clamp(cfg.intensity, 0, 100, DEFAULT_WINDOW_BG_CONFIG.intensity),
     blur: clamp(cfg.blur, 0, 40, DEFAULT_WINDOW_BG_CONFIG.blur),
     dim: clamp(cfg.dim, 0, 60, DEFAULT_WINDOW_BG_CONFIG.dim),
-    panelOpacity: clamp(cfg.panelOpacity, 20, 100, DEFAULT_WINDOW_BG_CONFIG.panelOpacity),
-    editorOpacity: clamp(cfg.editorOpacity, 20, 100, DEFAULT_WINDOW_BG_CONFIG.editorOpacity),
+    panelOpacity: clamp(cfg.panelOpacity, 0, 100, DEFAULT_WINDOW_BG_CONFIG.panelOpacity),
+    editorOpacity: clamp(cfg.editorOpacity, 0, 100, DEFAULT_WINDOW_BG_CONFIG.editorOpacity),
     fit: cfg.fit === "contain" ? "contain" : "cover",
     edgeOnly: !!cfg.edgeOnly,
   };
@@ -9146,7 +9146,9 @@ function refreshGlassScrim() {
   const base = backgroundLumaTone === "dark" ? 0.58
     : (backgroundLumaTone === "mixed" ? 0.46 : 0.36);
   const scrimFor = (opacity, offset) => {
-    const alpha = Math.max(0.08, Math.min(1, Number(opacity || 86) / 100));
+    const rawOpacity = Number(opacity);
+    const alpha = Math.max(0.08, Math.min(1,
+      (Number.isFinite(rawOpacity) ? rawOpacity : 86) / 100));
     const boost = Math.max(-0.08, Math.min(0.20, (0.55 - alpha) * 0.45));
     const top = Math.max(0.30, Math.min(0.72, base + boost + offset));
     const bottom = Math.max(0.22, Math.min(0.62, top - 0.10));
