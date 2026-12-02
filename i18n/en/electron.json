@@ -18,7 +18,9 @@
       "connect_failed": "Connection failed: {reason}",
       "scan_failed": "Scan failed: {reason}",
       "filter_failed": "Filter failed: {reason}",
-      "filter_native_unavailable": "memoQ native status filter is unavailable; fell back to a full-document status scan"
+      "filter_native_unavailable": "memoQ native status filter is unavailable; fell back to a full-document status scan",
+      "update_download_failed": "Update download failed: {reason}",
+      "update_download_blocked": "Automatic download failed: the temp folder is not writable; opened the Release page"
     }
   },
   "errors": {

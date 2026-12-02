@@ -9079,14 +9079,22 @@ async function startUpdateDownload(update) {
     if (!result || !result.ok) {
       updateProgressUi({ phase: "failed", percent: 0 });
       if (button) { button.disabled = false; button.textContent = "重试下载"; }
-      toast("检查失败：" + String(result && result.error || "download-failed"));
+      const reason = String(result && result.error || "download-failed");
+      const blocked = !!(result && result.code === "permission")
+        || /EPERM|EACCES|permission|download-path-unavailable/i.test(reason);
+      if (blocked && update.url && host.openExternal) {
+        toast(i18nText("workspace.toast.update_download_blocked", null, "自动下载失败：临时目录不可写，已打开 Release 页面"));
+        try { await host.openExternal(update.url); } catch (_) {}
+      } else {
+        toast(i18nText("workspace.toast.update_download_failed", { reason }, "更新下载失败"));
+      }
       return;
     }
     if (button) { button.disabled = true; button.textContent = "正在安装…"; }
     updateProgressUi({ phase: "installing", percent: 100 });
   } catch (err) {
     if (button) { button.disabled = false; button.textContent = "重试下载"; }
-    toast("检查失败：" + String(err && err.message || err));
+    toast(i18nText("workspace.toast.update_download_failed", { reason: String(err && err.message || err) }, "更新下载失败"));
   }
 }
 

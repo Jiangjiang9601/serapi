@@ -18,7 +18,9 @@
       "connect_failed": "连接失败：{reason}",
       "scan_failed": "扫描失败：{reason}",
       "filter_failed": "筛选失败：{reason}",
-      "filter_native_unavailable": "memoQ 原生状态过滤不可用，已回退全文状态扫描"
+      "filter_native_unavailable": "memoQ 原生状态过滤不可用，已回退全文状态扫描",
+      "update_download_failed": "下载更新失败：{reason}",
+      "update_download_blocked": "自动下载失败：临时目录不可写，已打开 Release 页面"
     }
   },
   "errors": {

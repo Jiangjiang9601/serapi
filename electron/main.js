@@ -2030,29 +2030,54 @@ async function downloadAndInstallUpdate(sender, payload) {
     return { ok: false, error: 'invalid-update' };
   }
   if (!/^[0-9a-f]{64}$/.test(expected)) return { ok: false, error: 'missing-digest' };
-  const target = path.join(app.getPath('temp'), `Serapi-Setup-${version}.exe`);
-  try { if (fs.existsSync(target)) fs.unlinkSync(target); } catch (_) {}
+  const stamp = `${process.pid}-${Date.now()}`;
+  const baseName = `Serapi-Setup-${version}-${stamp}`;
+  const dirs = [
+    app.getPath('temp'),
+    path.join(USER_DATA_DIR, 'updates'),
+    app.getPath('downloads'),
+  ];
+  const targets = [];
+  const seenDirs = new Set();
+  for (const dir of dirs) {
+    try {
+      const key = path.resolve(dir);
+      if (seenDirs.has(key)) continue;
+      seenDirs.add(key);
+      fs.mkdirSync(dir, { recursive: true });
+      targets.push(path.join(dir, baseName + '.part'));
+    } catch (_) {}
+  }
   const sources = [url, ...updateMirrorUrls(url)];
   let lastError = '';
-  for (const source of sources) {
-    try {
-      if (sender && !sender.isDestroyed()) {
-        sender.send('update:progress', { phase: 'source', source, percent: 0 });
+  let permissionOnly = true;
+  if (!targets.length) return { ok: false, error: 'download-path-unavailable', code: 'permission' };
+  for (const target of targets) {
+    const finalTarget = target.replace(/\.part$/, '.exe');
+    for (const source of sources) {
+      try {
+        if (sender && !sender.isDestroyed()) {
+          sender.send('update:progress', { phase: 'source', source, percent: 0 });
+        }
+        const hash = await downloadUpdateFile(source, target, sender);
+        if (!hash || hash !== expected) throw new Error('checksum-mismatch');
+        fs.renameSync(target, finalTarget);
+        if (sender && !sender.isDestroyed()) sender.send('update:progress', { phase: 'verified', percent: 100 });
+        if (process.platform !== 'win32') return { ok: false, error: 'unsupported-platform' };
+        const child = spawn(finalTarget, ['/S'], { detached: true, stdio: 'ignore', windowsHide: true });
+        child.unref();
+        if (sender && !sender.isDestroyed()) sender.send('update:progress', { phase: 'installing', percent: 100 });
+        setTimeout(() => { try { app.quit(); } catch (_) {} }, 500);
+        return { ok: true, installing: true };
+      } catch (err) {
+        lastError = String(err && err.message || err).slice(0, 160);
+        if (!/EPERM|EACCES|permission|path-unavailable/i.test(lastError)) permissionOnly = false;
+        try { if (fs.existsSync(target)) fs.unlinkSync(target); } catch (_) {}
+        try { if (fs.existsSync(finalTarget)) fs.unlinkSync(finalTarget); } catch (_) {}
       }
-      const hash = await downloadUpdateFile(source, target, sender);
-      if (!hash || hash !== expected) throw new Error('checksum-mismatch');
-      if (sender && !sender.isDestroyed()) sender.send('update:progress', { phase: 'verified', percent: 100 });
-      if (process.platform !== 'win32') return { ok: false, error: 'unsupported-platform' };
-      const child = spawn(target, ['/S'], { detached: true, stdio: 'ignore', windowsHide: true });
-      child.unref();
-      if (sender && !sender.isDestroyed()) sender.send('update:progress', { phase: 'installing', percent: 100 });
-      setTimeout(() => { try { app.quit(); } catch (_) {} }, 500);
-      return { ok: true, installing: true };
-    } catch (err) {
-      lastError = String(err && err.message || err).slice(0, 120);
-      try { if (fs.existsSync(target)) fs.unlinkSync(target); } catch (_) {}
     }
   }
+  if (permissionOnly) return { ok: false, error: lastError || 'download-path-permission', code: 'permission' };
   return { ok: false, error: lastError || 'download-failed' };
 }
 

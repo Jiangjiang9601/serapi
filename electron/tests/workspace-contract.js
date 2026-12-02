@@ -319,6 +319,10 @@ assert.ok(html.includes('class="rail-section context-rail"') && app.indexOf('con
 assert.ok(preload.includes('downloadUpdate') && preload.includes('onUpdateProgress')
   && main.includes('host:download-update') && main.includes('sha256') && html.includes('updateProgress'),
   'updates download, verify SHA256 and install silently with visible progress');
+assert.ok(main.includes('const stamp =') && main.includes('Serapi-Setup-${version}-${stamp}')
+  && main.includes("app.getPath('downloads')") && main.includes("code: 'permission'")
+  && app.includes('workspace.toast.update_download_failed') && app.includes('workspace.toast.update_download_blocked'),
+  'update downloads use a unique .part target and fall back to userData/Downloads; permission failure opens the release page');
 assert.ok(app.includes('function maybeAutoUpdateCheck') && app.includes('Check once on every launch')
   && html.includes('updateNotes') && main.includes('releaseSummary') && main.includes('notes: releaseSummary'),
   'update checks run on every launch and the popup shows the release summary');
