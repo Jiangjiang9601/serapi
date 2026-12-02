@@ -2,6 +2,19 @@
 
 记录已修复或待修复的 bug、根因类别和守卫位置。守卫必须能在同一类问题再次出现时失败。
 
+## 2026-12-02（2.1.1 本地，未提交）
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 关闭筛选后编辑器仍在 1200 段，左栏却回到旧滚动位置 | 清除筛选恢复 `filterSavedScrollTop` | 清除后按 `state.current` 行 `revealSegmentInList(...,"center")`，不再恢复过滤前像素偏移；`test_filter_runtime.js` + SMOKE E124 |
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 编辑术语浮窗的术语库显示为编辑者/时间 | 使用了命中 meta 作为下拉标签 | `openTermEdit` 改用 `termBaseDisplayName(fallback)`；workspace-contract + SMOKE E123 |
+| 其他段更新术语后 TM/TB 不刷新 | 定时器捕获旧的 segment 对象，工作区快照替换后被身份检查丢弃 | `afterTermMutation` 定时器触发时重新读取 `segments[state.current]`，强制刷新；workspace-contract + SMOKE E123 |
+| TBTM 栏术语库文字不跟随字体变量 | TB 名称使用等宽字体 | `.hit-tb` 改用 `var(--font-ui)`；workspace-contract + SMOKE E123 |
+| 跳转行号完全定位不到 | 跳转路径重复设置状态/渲染，和虚拟行加载竞争 | 统一 `jumpSelectTarget`；虚拟行先加载块，再选择/居中；workspace-contract + SMOKE E123 |
+
 ## 2026-12-02（2.0.9 本地，未提交）
 
 | bug | 根因类别 | 守卫 |

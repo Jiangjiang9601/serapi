@@ -215,6 +215,11 @@ assert.ok(app.includes('Number(candidate.no) !== Number(seg.no)'), 'detail reads
 assert.ok(app.includes('documentRowTotal = Number(listed.value.total)'), 'workspace tracks the real document row total');
 assert.ok(!app.includes('if (info && info.engineVisible) await refreshWorkspaceFromEngine()'), 'hidden Engine still polls for real rows');
 assert.ok(html.includes('data-settings-section') && html.includes('settingsLineLimit') && html.includes('settingsCompareMode'), 'settings uses grouped sections and word-limit controls');
+{
+  const fontDecls = [...css.matchAll(/font-family:\s*([^;]+)/g)].map((m) => String(m[1] || '').trim());
+  assert.ok(fontDecls.length > 0 && fontDecls.every((decl) => decl.includes('var(--font-')),
+    'every CSS font-family goes through a settings font token');
+}
 assert.ok(app.includes('FONT_SETTINGS_KEY') && app.includes('byLang')
   && app.includes('function applyFontSettings') && app.includes('fontLanguageTitle')
   && html.includes('uiFontCustom') && html.includes('sourceFontCustom') && html.includes('targetFontCustom'),
@@ -239,6 +244,16 @@ assert.ok(app.includes('function adjacentVisibleSegment') && app.includes('moveT
 assert.ok(app.includes('term-quick-result') && app.includes('afterTermMutation();')
   && app.includes('refreshWorkspaceFromEngine();'),
   'Ctrl+Q add invalidates and refreshes the current TM/TB column');
+assert.ok(app.includes('afterTermMutation.timer') && app.includes('termBaseDisplayName(fallback)')
+  && !app.includes('(fallback && fallback.meta)') && css.includes('font: 8px/1.35 var(--font-ui)'),
+  'term edit shows the TB name and mutation refresh survives workspace snapshot replacement');
+assert.ok(allow.methods.includes('invalidateHits') && app.includes('hitsBridgeDirty')
+  && app.includes('await host.invokeEngineApi("invalidateHits", [])'),
+  'term mutations clear the bridge raw-hit cache before any row can be reused');
+assert.ok(app.includes('function jumpSelectTarget') && app.includes('jumpSelectTarget(target)'),
+  'jump uses one selection path and does not rely on stale virtual-row state');
+assert.ok(app.includes('revealSegmentInList(current.no, "center")'),
+  'clearing a filter recenters the list on the still-focused row');
 assert.ok(app.includes('singleLine') && app.includes('sourceInlineHtml(s, "seg-tag", true)')
   && app.includes('targetInlineHtml(s, "seg-tag", true)') && css.includes('height: 64px'),
   'left segment list never renders source line breaks and keeps a fixed row height');

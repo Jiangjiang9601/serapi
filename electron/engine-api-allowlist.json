@@ -25,6 +25,7 @@
     "tmHitsReq",
     "tmHitsPoll",
     "prefetchHits",
+    "invalidateHits",
     "previewContextReq",
     "concordanceReq",
     "termDetailReq",

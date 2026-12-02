@@ -42,6 +42,7 @@ const HITS_CACHE_TTL_MS = 60000;
 const HITS_REVALIDATE_AFTER_MS = 5000;
 const HITS_AUTO_REFRESH_MS = 20000;
 let hitsAutoRefreshTimer = 0;
+let hitsBridgeDirty = false;
 let termBaseNameByGuid = Object.create(null);
 let termBaseLookupPending = false;
 let termBaseLookupDone = false;
@@ -4170,7 +4171,8 @@ async function openTermEdit(tbGuid, entryId, fallback) {
   termEditing = { tbGuid: String(tbGuid), entryId: String(entryId), readOnly: false };
   setTermMode(true);
   const select = document.querySelector("#termBase");
-  if (select) select.innerHTML = `<option value="${esc(String(tbGuid))}">${esc((fallback && fallback.meta) || "术语库")}</option>`;
+  const tbLabel = termBaseDisplayName(fallback) || (fallback && fallback.tbName) || "术语库";
+  if (select) select.innerHTML = `<option value="${esc(String(tbGuid))}">${esc(tbLabel)}</option>`;
   document.querySelector("#termSource").value = String(fallback && fallback.src || "");
   document.querySelector("#termTarget").value = String(fallback && fallback.tgt || "");
   for (const id of ["#termSourceDef", "#termTargetDef", "#termSourceExample", "#termTargetExample"]) {
@@ -4496,6 +4498,24 @@ function withTimeout(promise, ms) {
   ]);
 }
 
+function jumpSelectTarget(target) {
+  const idx = segments.findIndex((item) => Number(item.no) === Number(target));
+  if (idx < 0) return false;
+  jumpLockTarget = Number(target);
+  jumpLockUntil = Infinity;
+  selectSegment(target);
+  // selectSegment normally sets state.current, but keep an invariant for the
+  // virtual-row path where detail loading can race the first render.
+  if (!segments[state.current] || Number(segments[state.current].no) !== Number(target)) {
+    state.current = idx;
+    renderSegmentList();
+    renderEditor(segments[idx]);
+    loadSegmentDetail(idx);
+  }
+  revealSegmentInList(target, "center");
+  return true;
+}
+
 async function performJumpToSegment() {
   const input = document.querySelector("#jumpInput");
   const target = Number(String(input ? input.value : "").trim());
@@ -4515,13 +4535,11 @@ async function performJumpToSegment() {
       return;
     }
     if (virtualRowsEnabled) {
-      await loadVirtualBlock(target).catch(() => {});
-      const idx = segments.findIndex((item) => Number(item.no) === target);
-      if (idx >= 0) {
-        selectSegment(target);
-        jumpLockTarget = target;
-        jumpLockUntil = Infinity;
-        revealSegmentInList(target, "center");
+      const targetSeg = segments.find((item) => Number(item.no) === target);
+      if (!targetSeg || targetSeg._virtual) {
+        await loadVirtualBlock(target).catch(() => {});
+      }
+      if (jumpSelectTarget(target)) {
         toast(`已定位到第 ${target} 段`);
         return;
       }
@@ -4546,18 +4564,7 @@ async function performJumpToSegment() {
       if (normalized && normalized.ok && normalized.result) {
         applySnapshot(normalized.result);
         updateDataSource();
-        const idx = segments.findIndex((item) => Number(item.no) === target);
-        if (idx >= 0) {
-          state.current = idx;
-          renderSegmentList();
-          renderContext();
-          renderEditor(segments[idx]);
-          renderQA();
-          renderHits();
-          selectSegment(target);
-          jumpLockTarget = target;
-          jumpLockUntil = Infinity;
-          revealSegmentInList(target, "center");
+        if (jumpSelectTarget(target)) {
           toast(`已定位到第 ${target} 段`);
           return;
         }
@@ -4573,15 +4580,7 @@ async function performJumpToSegment() {
     for (let attempt = 0; attempt < 12; attempt += 1) {
       await sleep(400);
       await refreshWorkspaceFromEngine(true);
-      const idx = segments.findIndex((item) => Number(item.no) === target);
-      if (idx >= 0) {
-        state.current = idx;
-        renderSegmentList();
-        renderEditor(segments[idx]);
-        selectSegment(target);
-        jumpLockTarget = target;
-        jumpLockUntil = Infinity;
-        revealSegmentInList(target, "center");
+      if (jumpSelectTarget(target)) {
         toast(`已定位到第 ${target} 段`);
         return;
       }
@@ -4879,10 +4878,33 @@ function afterTermMutation() {
   hitsLoadSeq += 1;
   hitsLoadingKey = "";
   hitsCache.clear();
+  hitsBridgeDirty = true;
+  // Remove old rows immediately: while the fresh request is in flight the user
+  // must not be able to insert a pre-mutation hit.
+  hits = [];
+  hitsLoading = true;
+  state.selectedHit = 0;
+  renderHits();
   for (const timer of hitsRefreshTimers.values()) clearTimeout(timer);
   hitsRefreshTimers.clear();
-  const current = segments[state.current];
-  if (current) scheduleHitsRefresh(current, "term", 100);
+  // Do not capture the segment object here: term handlers call
+  // refreshWorkspaceFromEngine() immediately afterwards, replacing segments
+  // with fresh objects. Refresh whatever row is current when the timer fires.
+  clearTimeout(afterTermMutation.timer);
+  // The bridge also caches raw row hits for 60s. A term mutation must clear
+  // that cache before the next request, otherwise the UI stays stale for up to
+  // a minute even though the workspace cache was invalidated.
+  try {
+    const clear = window.serapiHost && window.serapiHost.invokeEngineApi
+      ? window.serapiHost.invokeEngineApi("invalidateHits", [])
+      : null;
+    if (clear && clear.catch) clear.catch(() => {});
+  } catch (_) {}
+  afterTermMutation.timer = setTimeout(() => {
+    const live = segments[state.current];
+    if (!live) return;
+    loadHitsForSegment(live, state.current, { background: false, force: true }).catch(() => {});
+  }, 120);
 }
 
 function scheduleHitsAutoRefresh(seg, index, cacheKey) {
@@ -4932,6 +4954,15 @@ async function loadHitsForSegment(seg, index, options) {
     renderHits();
   }
   try {
+    // A term mutation invalidates the Engine-side raw hit cache too. Do this
+    // before the next fetch so switching to an adjacent row cannot resurrect
+    // the pre-mutation entries from its 60s cache.
+    if (hitsBridgeDirty) {
+      try {
+        await host.invokeEngineApi("invalidateHits", []);
+        hitsBridgeDirty = false;
+      } catch (_) {}
+    }
     // Hits are fetched by rowId; never activate the Engine row just to read
     // TM/TB. Activation can flash the host and rewrite row status in memoQ.
     const started = await host.invokeEngineApi("tmHitsReq", [seg.no]);
@@ -7923,11 +7954,16 @@ function clearAppliedFilter(options) {
   renderSegmentList();
   renderFilterSummary();
   const list = document.querySelector("#segList");
-  if (wasActive && list && filterSavedScrollTop !== null && !opts.keepScroll) {
+  const current = segments[state.current];
+  // Clearing a filter must bring the list back to the row that is still
+  // focused. Restoring the pre-filter pixel offset puts a deep row (e.g. 1200)
+  // off-screen even though the editor stayed there.
+  if (wasActive && current && !opts.keepScroll) {
+    revealSegmentInList(current.no, "center");
+  } else if (wasActive && list && filterSavedScrollTop !== null && !opts.keepScroll) {
     list.scrollTop = filterSavedScrollTop;
   }
   if (!opts.keepScroll) filterSavedScrollTop = null;
-  const current = segments[state.current];
   if (current) renderEditor(current);
   if (!opts.silent) setFilterInfo("");
 }

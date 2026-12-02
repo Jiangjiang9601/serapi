@@ -11,6 +11,8 @@
 5. **Windows Release**：`v*` tag 只触发 Windows workflow，Release 直接发布为正式 release 并标记 latest；**Windows 包必须构建**。本轮 **macOS 包不打**，也不跑 macOS workflow/runner；macOS 贡献者暂停，恢复时另评审。全量 N1–N29 可在 release notes 明列未覆盖项后补跑；minor/major 仍要求完整冒烟。细则见 [docs/RELEASE_WINDOWS_PRERELEASE.md](docs/RELEASE_WINDOWS_PRERELEASE.md)。
 6. 真实 URL、项目/文档 GUID、项目名、账号、正文、注释一律脱敏；禁止进入提交、日志、截图或 fixture。
 7. 交付说明必须写明：改了什么、守卫在哪、待真机验证清单。
+8. **界面字体只能走 token**：UI 使用 `--font-ui`/`--font-brand`/`--font-mono`；编辑器使用 `--font-src`/`--font-tgt`；禁止在组件、内联样式或新 CSS 中写死字体族（品牌/等宽专用 token 除外）。
+9. **TM/TB 修改后必须最新**：术语新增、编辑、删除或快捷添加后，必须同时失效前端 hits cache 与 Engine raw hits cache（`invalidateHits`），并在用户切换段或插入前强制重读；禁止显示或插入旧命中。
 
 ## Session 开场
 

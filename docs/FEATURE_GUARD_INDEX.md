@@ -4,6 +4,19 @@
 > 每次新增功能、修 P0/P1 bug、改长文档/写回/焦点逻辑，都要在对应行补证据。
 > P0 红线本身见 `docs/MUST_DO.md` 和 `docs/P0_GUARD_INDEX.md`。
 
+## 2.1.1 新增/变更（本地）
+
+| 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
+|---|---|---|---|
+| 筛选关闭定位 | 清除筛选后左栏回到编辑器当前行，不恢复过滤前像素偏移 | `tests/test_filter_runtime.js`（当前行 active/滚动） | E124 |
+
+| 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
+|---|---|---|---|
+| 术语编辑库名 | 编辑浮窗显示真实 TB 名称，不显示作者/时间 | workspace-contract（`termBaseDisplayName(fallback)`） | E123 |
+| 术语后刷新 | 添加/编辑术语后即使工作区快照替换，当前 TM/TB 仍重读 | workspace-contract（`afterTermMutation.timer`） | E123 |
+| TB 字体 | TBTM 栏库名跟随 UI 字体 token | workspace-contract（`font-ui`） | E123 |
+| 跳转定位 | 跳转只走 `jumpSelectTarget`，虚拟行先加载再选择/居中 | workspace-contract（`jumpSelectTarget`） | E123 |
+
 ## 2.0.9 新增/变更（本地）
 
 | 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |

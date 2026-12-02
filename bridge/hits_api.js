@@ -87,7 +87,22 @@
       return { ok: true, rowNo: rowNo };
     }
 
-    return { fetchHits, prefetchHits };
+    function invalidateHits(rowNo) {
+      ensureDoc();
+      var packed = rowNo === undefined || rowNo === null ? null : hitsForRow(rowNo);
+      if (packed && packed.err) return { ok: false, err: packed.err };
+      if (packed) {
+        var key = String(packed.rowId);
+        delete rawCache[key];
+        rawOrder = rawOrder.filter(function (item) { return item !== key; });
+      } else {
+        rawCache = window.__md._hitsRaw = {};
+        rawOrder = window.__md._hitsRawOrder = [];
+      }
+      return { ok: true };
+    }
+
+    return { fetchHits, prefetchHits, invalidateHits };
   }
   window.__mdHitsApi = { create: create };
 })();

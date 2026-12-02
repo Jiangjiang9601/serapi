@@ -637,7 +637,7 @@
       }
       return __tmHits;
     }
-    window.__md.api.tmHitsReq = function (rowNo) { return newTmHits().tmHitsReq(rowNo); }; window.__md.api.prefetchHits = function (rowNo) { return newPrefetchHitsApi(rowNo); };
+    window.__md.api.tmHitsReq = function (rowNo) { return newTmHits().tmHitsReq(rowNo); }; window.__md.api.prefetchHits = function (rowNo) { return newPrefetchHitsApi(rowNo); }; window.__md.api.invalidateHits = function (rowNo) { return newHitsApi().invalidateHits(rowNo); };
     window.__md.api.tmHitsPoll = function () { return newTmHits().tmHitsPoll(); };
 
     /* ---- 旧版全段写回：token 流 → 编辑器字符串 → Convert → insertContent ----

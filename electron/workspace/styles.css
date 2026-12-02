@@ -581,7 +581,7 @@ body.dark .similar-placeholder { color: #e0a179; }
 .hit-rate.tb { color: #2457b8; background: transparent; }
 .hit-src { color: var(--faint); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .hit-tgt { color: var(--body); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.hit-tb { max-width: 100%; margin-top: 2px; color: var(--jade); font: 8px/1.35 var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hit-tb { max-width: 100%; margin-top: 2px; color: var(--jade); font: 8px/1.35 var(--font-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hit-tag-badge {
   display: inline-block; margin-top: 3px; padding: 1px 5px; border-radius: 4px;
   background: rgba(196, 124, 74, .12); color: #a55a2e; font: 8px var(--font-mono);

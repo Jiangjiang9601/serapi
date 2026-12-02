@@ -468,7 +468,8 @@ const TEST_CODE = `
   await sleep(30);
   if (filterIsActive) fail("clear must deactivate the filter");
   if (filterHits.length) fail("clear must drop filter hits");
-  if (segList.scrollTop !== 777) fail("clear must restore the pre-filter scroll position");
+  if (segList.scrollTop === 777) fail("clear must recenter the focused row, not restore the old pixel offset");
+  if (!/class="seg active"/.test(segList.innerHTML)) fail("clear must keep the focused row active and visible");
   if (listNumbers().length !== 250) fail("clear must restore the full skeleton list");
   if (!filterInfo.hidden) fail("clear must hide the filter summary");
   if (state.statusFilter !== "all") fail("clear must reset the category");

@@ -56,6 +56,8 @@
 - [ ] minor/major 版本仍要求完整 N1–N24 冒烟通过
 - [ ] patch 未跑全量冒烟时，Release notes 必须明列未覆盖项
 - [ ] `docs/RELEASE_$ver.md` 含“更新摘要”，并同步到应用内更新弹窗
+- [ ] UI 字体全部走 `--font-ui`/`--font-brand`/`--font-mono`，没有硬编码字体族
+- [ ] 术语增删改后同时失效前端 hits cache 与 Engine `invalidateHits`，禁止显示/插入旧 TM/TB
 - [ ] 不日内连发版本：每次发布 = CI + 文档 + 潜在热修的一整条 token 链，取消发布就是省钱
 
 ## 7. 跨平台纪律（2026-11-29 起）
