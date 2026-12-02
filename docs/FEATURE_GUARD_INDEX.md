@@ -4,6 +4,13 @@
 > 每次新增功能、修 P0/P1 bug、改长文档/写回/焦点逻辑，都要在对应行补证据。
 > P0 红线本身见 `docs/MUST_DO.md` 和 `docs/P0_GUARD_INDEX.md`。
 
+## 2.1.2 新增/变更（本地）
+
+| 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
+|---|---|---|---|
+| 单行译文方向键 | target 被 grid 拉高时仍按实际文本视觉行判断，末行切相邻段 | workspace-contract（`content.getClientRects`/`lineTops`） | E126 |
+| 更新限流与缓存 | Atom feed 优先；15 分钟缓存；API 403 记录 reset；失败提示具体原因 | workspace-contract（`fetchLatestRelease`/`UPDATE_CACHE_PATH`/`retryAt`） | E125 |
+
 ## 2.1.1 新增/变更（本地）
 
 | 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
@@ -30,7 +37,7 @@
 | Ctrl+Q 首次/失效库 | 无记忆或库失效时必须提示选择，不得静默写主库；记忆库按 `tbGuid` 走显式路径 | workspace-contract（首次 Ctrl+Q/term-pick-tb） | E119（新版 API 待真机） |
 | 单行译文方向键 | 译文只有一视觉行时，末行 ↑/↓ 应切相邻段而不是吞键 | workspace-contract（`adjacentVisibleSegment`） | E119 |
 | 空格标记 | 空格蓝点垂直居中，尺寸足够小，不压字 | workspace-contract（`rect.height * 0.52`） | E119 |
-| 一键更新 | 每次启动自动检查；有新版本直接弹窗；弹窗显示 Release 的“更新摘要”；下载后校验 SHA256，静默安装；直连失败才走镜像；缺摘要只能打开下载页 | workspace-contract（`maybeAutoUpdateCheck`/`updateNotes`/`releaseSummary`） | E119（真实安装包待真机） |
+| 一键更新 | 每次启动自动检查；Atom feed 优先 + 15 分钟缓存；有新版本直接弹窗并显示更新摘要；API 403 显示 reset 时间；下载后校验 SHA256，静默安装；直连失败才走镜像 | workspace-contract（`maybeAutoUpdateCheck`/`updateNotes`/`releaseSummary`/`fetchLatestRelease`/`UPDATE_CACHE_PATH`/`retryAt`） | E119/E121/E125 |
 | Windows 正式发布 | tag 只构建 Windows，直接 `prerelease:false` + `make_latest:true`；不再等待 macOS；release notes 含更新摘要 | `tests/test_release_workflow.py` + `docs/RELEASE_WINDOWS_PRERELEASE.md` | E121 |
 | 术语库名称与刷新 | TB 显示真实库名，未知时隐藏而不是显示“术语库”；新增/修改/快捷添加后清缓存并刷新当前 TM/TB | workspace-contract（`hit-tb`、`term-quick-result`→`afterTermMutation`） | E119/E120 |
 | Ctrl+K 详情 | 显示编辑者、编辑时间、项目、TM 来源文件名；不显示匹配率 | workspace-contract（`cd-meta-grid`/`cd-file`） | E120 |

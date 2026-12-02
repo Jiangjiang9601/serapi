@@ -6,8 +6,9 @@
 
 用户点击“下载并安装”后：
 
-1. 检查 GitHub Releases，包含 prerelease；
-2. 选择 `Serapi-Setup-<version>.exe`；
+1. 优先读取 15 分钟内的本地 Release 缓存；否则读取 GitHub Releases Atom feed（无限流）；
+2. API 仅作为 feed 失败时的兜底；API 403 限流时记录 `retryAt`；
+3. 选择 `Serapi-Setup-<version>.exe`；
 3. 下载并显示进度；
 4. 校验 GitHub Release 资产摘要 `sha256:<64 hex>`；
 5. 校验通过后调用 NSIS 安装包 `/S` 静默安装，应用退出；
@@ -22,9 +23,11 @@
 - 镜像只改变下载 URL，最终文件仍按官方 Release 的 SHA256 校验；
 - 不把安装包或校验值提交到仓库。
 
-## 代理
+## 代理与限流
 
-检查更新和下载都走 Electron `net` 会话，继承系统代理/VPN；不使用裸 Node `https` 绕过代理。
+- 检查更新和下载都走 Electron `net` 会话，继承系统代理/VPN；不使用裸 Node `https` 绕过代理；
+- GitHub 未认证 API 每小时 60 次，启动自动检查优先使用 Atom feed 和缓存，避免耗尽配额；
+- API 403 时读取 `x-ratelimit-remaining` / `x-ratelimit-reset`，界面显示可重试时间。
 
 ## 限制
 

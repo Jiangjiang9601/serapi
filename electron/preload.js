@@ -114,7 +114,7 @@ contextBridge.exposeInMainWorld('serapiHost', {
     ipcRenderer.on('window:state', listener);
     return () => ipcRenderer.removeListener('window:state', listener);
   },
-  checkUpdate: () => ipcRenderer.invoke('host:check-update'),
+  checkUpdate: (options) => ipcRenderer.invoke('host:check-update', options || {}),
   downloadUpdate: (payload) => ipcRenderer.invoke('host:download-update', payload || {}),
   onUpdateProgress: (handler) => {
     if (typeof handler !== 'function') return () => {};

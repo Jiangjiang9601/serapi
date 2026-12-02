@@ -329,6 +329,8 @@ const ENGINE_API_ALLOWED = new Set(ENGINE_API);
 const USER_DATA_DIR = process.env.SERAPI_DATA_DIR
   ? path.resolve(process.env.SERAPI_DATA_DIR)
   : path.join(os.homedir(), '.serapi');
+const UPDATE_CACHE_PATH = path.join(USER_DATA_DIR, 'update-cache.json');
+const UPDATE_CACHE_TTL_MS = 15 * 60 * 1000;
 const LEGACY_USER_DATA_DIR = path.join(os.homedir(), '.memodesk');
 const USER_DATA_MIGRATION_MARKER = '.migrated-from-memodesk';
 const USER_DATA_MIGRATION_FILES = [
@@ -1771,7 +1773,7 @@ function compareVersions(a, b) {
   return 0;
 }
 
-function fetchReleases() {
+function httpGetText(url, headers) {
   return new Promise((resolve, reject) => {
     let settled = false;
     const done = (err, value) => {
@@ -1780,27 +1782,143 @@ function fetchReleases() {
       if (err) reject(err); else resolve(value);
     };
     try {
-      const req = electronNet.request({
-        method: 'GET',
-        url: 'https://api.github.com/repos/Mameko230/serapi/releases?per_page=20',
-      });
-      req.setHeader('User-Agent', 'Serapi-Electron/' + app.getVersion());
-      req.setHeader('Accept', 'application/vnd.github+json');
+      const req = electronNet.request({ method: 'GET', url });
+      for (const [key, value] of Object.entries(headers || {})) req.setHeader(key, value);
       req.on('error', done);
       req.on('response', (res) => {
         let data = '';
         res.on('data', (chunk) => { data += chunk; });
-        res.on('end', () => {
-          try {
-            const parsed = JSON.parse(data);
-            if (!Array.isArray(parsed)) throw new Error('bad-release-list');
-            done(null, { status: res.statusCode, data: parsed });
-          } catch (err) { done(err); }
-        });
+        res.on('end', () => done(null, {
+          status: res.statusCode,
+          text: data,
+          headers: res.headers || {},
+        }));
       });
       req.end();
     } catch (err) { done(err); }
   });
+}
+
+function decodeFeedText(value) {
+  return String(value || '')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+}
+
+function fetchReleaseFeed() {
+  // GitHub's API is rate-limited (60/h unauthenticated). The Atom feed has the
+  // same release body and assets, and lets update checks survive HTTP 403.
+  return httpGetText('https://github.com/Mameko230/serapi/releases.atom', {
+    'User-Agent': 'Serapi-Electron/' + app.getVersion(),
+    Accept: 'application/atom+xml',
+  }).then(({ status, text }) => {
+    if (status !== 200) throw new Error('HTTP ' + status);
+    const entry = /<entry>([\s\S]*?)<\/entry>/i.exec(text);
+    if (!entry) throw new Error('no-release-entry');
+    const body = entry[1];
+    const title = (/<title>([^<]+)<\/title>/i.exec(body) || [])[1] || '';
+    const link = (/<link[^>]+href="([^"]+)"/i.exec(body) || [])[1] || '';
+    const encoded = (/<content[^>]*>([\s\S]*?)<\/content>/i.exec(body) || [])[1] || '';
+    const decoded = decodeFeedText(encoded);
+    const plain = decoded
+      .replace(/<h1[^>]*>/gi, '# ')
+      .replace(/<h2[^>]*>/gi, '## ')
+      .replace(/<h3[^>]*>/gi, '### ')
+      .replace(/<li[^>]*>/gi, '- ')
+      .replace(/<\/(?:h\d|li|p)>/gi, '\n')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<[^>]+>/g, '')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+    const tag = String(title || '').trim();
+    const version = tag.replace(/^v/i, '');
+    const assets = [];
+    const checksum = /(?:installer|portable):\s*([^\s]+\.exe)\s+([\d,]+)\s+bytes\s+SHA256\s+([0-9a-f]{64})/gi;
+    let match = checksum.exec(plain);
+    while (match) {
+      assets.push({
+        name: match[1],
+        size: Number(String(match[2]).replace(/,/g, '')) || 0,
+        digest: 'sha256:' + String(match[3]).toLowerCase(),
+        browser_download_url: `https://github.com/Mameko230/serapi/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(match[1])}`,
+      });
+      match = checksum.exec(plain);
+    }
+    return {
+      tag_name: tag,
+      body: plain,
+      html_url: link || 'https://github.com/Mameko230/serapi/releases/latest',
+      draft: false,
+      prerelease: false,
+      assets,
+    };
+  });
+}
+
+function httpError(status, headers) {
+  const err = new Error('HTTP ' + status);
+  err.httpStatus = Number(status) || 0;
+  const remaining = String((headers && (headers['x-ratelimit-remaining'] || headers['X-RateLimit-Remaining'])) || '');
+  const reset = Number((headers && (headers['x-ratelimit-reset'] || headers['X-RateLimit-Reset'])) || 0);
+  if (err.httpStatus === 403 && remaining === '0') {
+    err.code = 'rate-limited';
+    err.retryAt = reset > 0 ? reset * 1000 : Date.now() + 60 * 60 * 1000;
+  }
+  return err;
+}
+
+async function fetchReleaseApi() {
+  const res = await httpGetText('https://api.github.com/repos/Mameko230/serapi/releases?per_page=20', {
+    'User-Agent': 'Serapi-Electron/' + app.getVersion(),
+    Accept: 'application/vnd.github+json',
+  });
+  if (res.status !== 200) throw httpError(res.status, res.headers);
+  const parsed = JSON.parse(res.text);
+  if (!Array.isArray(parsed)) throw new Error('bad-release-list');
+  const release = latestRelease(parsed);
+  if (!release) throw new Error('no-release');
+  return release;
+}
+
+function readUpdateCache() {
+  try {
+    const data = JSON.parse(fs.readFileSync(UPDATE_CACHE_PATH, 'utf8') || '{}');
+    if (!data || typeof data !== 'object' || !data.release || !data.at) return null;
+    return data;
+  } catch (_) { return null; }
+}
+
+function writeUpdateCache(release) {
+  if (!release || !release.tag_name) return;
+  try {
+    fs.mkdirSync(USER_DATA_DIR, { recursive: true });
+    fs.writeFileSync(UPDATE_CACHE_PATH, JSON.stringify({ at: Date.now(), release }), 'utf8');
+  } catch (_) {}
+}
+
+async function fetchLatestRelease(force) {
+  const cached = readUpdateCache();
+  if (!force && cached && Date.now() - Number(cached.at || 0) < UPDATE_CACHE_TTL_MS
+      && cached.release && cached.release.tag_name) {
+    return { release: cached.release, source: 'cache' };
+  }
+  let feedError = null;
+  try {
+    const release = await fetchReleaseFeed();
+    writeUpdateCache(release);
+    return { release, source: 'atom' };
+  } catch (err) { feedError = err; }
+  try {
+    const release = await fetchReleaseApi();
+    writeUpdateCache(release);
+    return { release, source: 'api' };
+  } catch (apiError) {
+    const both = apiError && apiError.code === 'rate-limited'
+      ? { message: 'rate-limited', code: 'rate-limited', retryAt: apiError.retryAt }
+      : { message: `${feedError.message || feedError}; ${apiError.message || apiError}`.slice(0, 200) };
+    both.feedError = String(feedError && (feedError.message || feedError) || '').slice(0, 120);
+    throw Object.assign(new Error(both.message), both);
+  }
 }
 
 function latestRelease(releases) {
@@ -1937,11 +2055,9 @@ async function downloadAndInstallUpdate(sender, payload) {
   return { ok: false, error: lastError || 'download-failed' };
 }
 
-async function checkForUpdates(showDialog) {
+async function checkForUpdates(showDialog, options) {
   try {
-    const { status, data } = await fetchReleases();
-    if (status !== 200) throw new Error('HTTP ' + status);
-    const release = latestRelease(data);
+    const { release, source } = await fetchLatestRelease(!!(options && options.force));
     if (!release) throw new Error('no-release');
     const latest = String(release.tag_name).replace(/^v/i, '');
     const current = String(app.getVersion());
@@ -1952,6 +2068,7 @@ async function checkForUpdates(showDialog) {
       url: String(release.html_url || 'https://github.com/Mameko230/serapi/releases/latest'),
       installer,
       notes: releaseSummary(release.body),
+      source,
     };
     if (showDialog) {
       const detail = newer
@@ -1975,11 +2092,17 @@ async function checkForUpdates(showDialog) {
         detail: String(err && err.message || err).slice(0, 160), buttons: ['确定'],
       });
     }
-    return { ok: false, error: String(err && err.message || err).slice(0, 160) };
+    return {
+      ok: false,
+      error: String(err && err.message || err).slice(0, 160),
+      code: String(err && err.code || ''),
+      status: Number(err && err.httpStatus) || 0,
+      retryAt: Number(err && err.retryAt) || 0,
+    };
   }
 }
 
-ipcMain.handle('host:check-update', () => checkForUpdates(false));
+ipcMain.handle('host:check-update', (_event, options) => checkForUpdates(false, options || {}));
 ipcMain.handle('host:download-update', (event, payload) => downloadAndInstallUpdate(event.sender, payload));
 const BACKGROUND_IMAGE_PATH = path.join(USER_DATA_DIR, 'background-image');
 const BACKGROUND_META_PATH = path.join(USER_DATA_DIR, 'background-meta.json');

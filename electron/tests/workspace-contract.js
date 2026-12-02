@@ -226,8 +226,9 @@ assert.ok(app.includes('FONT_SETTINGS_KEY') && app.includes('byLang')
   'fonts are stored by language and reused in either pane via custom-friendly selects');
 assert.ok(html.includes('punctTipToggle') && app.includes('punctTipEnabled'),
   'punctuation conversion popup has a visibility switch');
-assert.ok(app.includes('function caretVisualLineInfo') && app.includes('visual.line < visual.total - 1'),
-  'ArrowUp/Down stays inside wrapped visual lines before moving to another row');
+assert.ok(app.includes('function caretVisualLineInfo') && app.includes('visual.line < visual.total - 1')
+  && app.includes('content.getClientRects()') && app.includes('lineTops'),
+  'ArrowUp/Down measures the target text itself, not a grid-stretched cell height');
 assert.ok(app.includes('function ensureSegmentVisible') && app.includes('segListUserScrollAt')
   && app.includes('revealSegmentInList') && app.includes('rect.height * 0.52'),
   'selection/jump keeps the active row visible and space markers center in the text line');
@@ -271,6 +272,10 @@ assert.ok(preload.includes('downloadUpdate') && preload.includes('onUpdateProgre
 assert.ok(app.includes('function maybeAutoUpdateCheck') && app.includes('Check once on every launch')
   && html.includes('updateNotes') && main.includes('releaseSummary') && main.includes('notes: releaseSummary'),
   'update checks run on every launch and the popup shows the release summary');
+assert.ok(main.includes('fetchReleaseFeed') && main.includes('releases.atom')
+  && main.includes('fetchLatestRelease') && main.includes('UPDATE_CACHE_PATH')
+  && main.includes('retryAt') && preload.includes('checkUpdate: (options)'),
+  'updates use feed-first cache and expose rate-limit reset details');
 assert.ok(app.includes('if (drawer && drawer.hidden) return;'),
   'closed similar drawer does not build pattern candidates during a jump');
 assert.ok(app.includes('rangeOverlapsTerm') && css.includes('text-decoration: overline solid')

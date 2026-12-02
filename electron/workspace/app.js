@@ -8701,8 +8701,30 @@ function caretVisualLineInfo(target) {
   const lineHeight = parseFloat(style.lineHeight) || (parseFloat(style.fontSize) || 16) * 1.3;
   const padTop = parseFloat(style.paddingTop) || 0;
   const padBottom = parseFloat(style.paddingBottom) || 0;
-  const line = Math.max(0, Math.round((rect.top - box.top - padTop) / lineHeight));
-  const total = Math.max(1, Math.round((target.clientHeight - padTop - padBottom) / lineHeight));
+  let lineTops = [];
+  try {
+    // The target cell can be stretched to the source row's height by the grid.
+    // clientHeight then reports many visual lines even when the target itself
+    // has only one. Measure the actual text ranges instead.
+    const content = document.createRange();
+    content.selectNodeContents(target);
+    const seen = new Set();
+    for (const item of Array.from(content.getClientRects())) {
+      if (!item || item.width <= 0 || item.height <= 0) continue;
+      const top = Math.round(item.top);
+      if (seen.has(top)) continue;
+      seen.add(top);
+      lineTops.push(top);
+    }
+    lineTops.sort((a, b) => a - b);
+  } catch (_) { lineTops = []; }
+  let line = Math.max(0, Math.round((rect.top - box.top - padTop) / lineHeight));
+  let total = Math.max(1, Math.round((target.clientHeight - padTop - padBottom) / lineHeight));
+  if (lineTops.length) {
+    total = lineTops.length;
+    const nearest = lineTops.findIndex((top) => Math.abs(top - rect.top) <= lineHeight * 0.55);
+    line = nearest >= 0 ? nearest : line;
+  }
   return { line: Math.min(line, total - 1), total };
 }
 
@@ -8999,10 +9021,19 @@ async function runUpdateCheck(manual) {
   const host = window.serapiHost;
   if (!host || !host.checkUpdate) { if (manual) toast("更新检查不可用"); return; }
   setUpdateState("正在检查…");
-  const update = await host.checkUpdate();
+  const update = await host.checkUpdate({ force: !!manual });
   if (!update || !update.ok) {
-    setUpdateState("检查失败：" + String(update && update.error || "网络不可用"));
-    if (manual) toast("检查更新失败");
+    let reason = String(update && update.error || "网络不可用");
+    if (update && update.code === "rate-limited") {
+      const when = Number(update.retryAt) > 0
+        ? new Date(Number(update.retryAt)).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false })
+        : "";
+      reason = "GitHub 接口限流" + (when ? `，${when} 后恢复` : "");
+    } else if (update && update.status) {
+      reason = "HTTP " + update.status;
+    }
+    setUpdateState("检查失败：" + reason);
+    if (manual) toast(reason);
     return;
   }
   lastUpdateInfo = update;

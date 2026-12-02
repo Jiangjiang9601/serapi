@@ -2,7 +2,16 @@
 
 记录已修复或待修复的 bug、根因类别和守卫位置。守卫必须能在同一类问题再次出现时失败。
 
-## 2026-12-02（2.1.1 本地，未提交）
+## 2026-12-02（2.1.2 本地，未提交）
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 译文只有一个视觉行时，段内按 ↓ 仍不切段 | 网格把 target cell 拉到原文行高，`clientHeight` 误判多行 | `caretVisualLineInfo` 改为统计 target 文本 Range 的实际 line tops；workspace-contract + SMOKE E126 |
+| 更新检查仍会先耗尽 GitHub API 配额 | API-first + 每次启动自动检查 | Atom feed 优先、15 分钟本地缓存、API 仅兜底；403 读取 reset 时间；workspace-contract + SMOKE E125 |
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 检查更新失败（bad-release-list） | GitHub API 未认证限流 60/h 返回 403 | GitHub API 失败时回退 `releases.atom`，从 feed 解析 tag、更新摘要和安装包 SHA256；workspace-contract + SMOKE E121 |
 
 | bug | 根因类别 | 守卫 |
 |---|---|---|
