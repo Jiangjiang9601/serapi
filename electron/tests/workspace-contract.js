@@ -641,6 +641,8 @@ assert.ok(app.includes('const shouldSave =') && app.includes('{ url: raw, name }
   'server name/ID is saved only when the user opts in, matching PyQt6 server_names');
 assert.ok(app.includes('welcomeRefreshHistory'),
   'account page refreshes its saved-server list when reopened');
+assert.ok(app.includes('const activateForWrite = async () =>') && app.includes("err.includes(\"不一致\")"),
+  'write path reactivates the exact Engine row and retries bounded active-row mismatch');
 assert.ok(!sidecar.includes('"progress": project.get("progress") or'),
   'sidecar does not synthesize progress from the loaded row window');
 assert.ok(app.includes('无修改，未写回'), 'Ctrl+S without edits must not PUT');

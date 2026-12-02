@@ -372,3 +372,5 @@
 
 | 自签 / 内网 CA 的 memoQ 服务器在登录表单出现前就报 `-202 ERR_CERT_AUTHORITY_INVALID`，没有任何放行入口 | 集成崩溃：QtWebEngine 自带证书提示，Electron 默认拒绝，宿主未接 `certificate-error` | `electron/net-trust.js` + `electron/tests/net-trust-contract.js`（默认拒绝 + 配置 origin 白名单 + 记 issuer/subject）；`docs/SMOKE.md` E83 |
 | 登录后 Cmd+Q 再启动又要重登 | 集成崩溃：memoQ 下发的是无过期时间的 session cookie，Chromium 正常退出即丢弃；2.0.0 删掉了 JSON 快照后没有替代 | `electron/session-cookies.js` + `electron/tests/session-cookies-contract.js`（只提升无生命周期的 cookie，值不改）；`docs/SMOKE.md` E84 |
+
+| 滚动/过滤后写回报“写入行与当前活动行不一致” | 2.1.x 写回路径丢失 `activateForWrite` 重试，Engine 活动 view 停在旧行，direct PUT 缓存又未命中 | 恢复 activateRow + readSegment + 仅对“不一致”重试三次；workspace-contract 守卫；待真机复测 E65 |

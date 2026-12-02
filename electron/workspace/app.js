@@ -5400,7 +5400,25 @@ async function saveCurrentSegment(confirm) {
       return;
     }
     if (shouldWrite) {
-      const write = await host.invokeEngineApi("writeSegment", [tokens, seg.key]);
+      // P0-01: the Engine edit view may still point at the row selected before
+      // a long scroll/filter. writeSegment rejects that mismatch on purpose.
+      // Re-activate/read the exact row, then retry once per mismatch (bounded).
+      const activateForWrite = async () => {
+        try {
+          await host.invokeEngineApi("activateRow", [seg.no]);
+          await new Promise((resolve) => setTimeout(resolve, 60));
+          await host.invokeEngineApi("readSegment", [seg.key]);
+          await new Promise((resolve) => setTimeout(resolve, 120));
+        } catch (_) {}
+      };
+      let write = await host.invokeEngineApi("writeSegment", [tokens, seg.key]);
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const err = String((write && (write.value && write.value.err || write.error)) || "");
+        if (write && write.ok && write.value && write.value.ok) break;
+        if (!err.includes("不一致")) break;
+        await activateForWrite();
+        write = await host.invokeEngineApi("writeSegment", [tokens, seg.key]);
+      }
       if (!write || !write.ok || !write.value || !write.value.ok) {
         const failure = write && (write.value && write.value.err || write.error);
         toast(i18nText("workspace.toast.write_failed", { reason: toastError(failure) }, toastError(failure)));
