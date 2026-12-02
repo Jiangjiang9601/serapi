@@ -9071,7 +9071,7 @@ function updateProgressUi(data) {
             : "准备下载…";
   }
   if (pct) pct.textContent = `${percent}%`;
-  if (bar) bar.style.width = `${percent}%`;
+  if (bar) bar.style.transform = `scaleX(${percent / 100})`;
 }
 
 async function startUpdateDownload(update) {

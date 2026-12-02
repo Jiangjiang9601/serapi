@@ -37,7 +37,17 @@
   --font-ui: "Microsoft YaHei UI", "Segoe UI", "Yu Gothic UI", system-ui, sans-serif;
   --font-brand: Georgia, "Times New Roman", serif;
   --font-mono: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
-  --motion: 160ms cubic-bezier(.2, .7, .3, 1);
+  /* Motion system: see docs/MOTION.md. Do not add one-off durations here. */
+  --motion-instant: 0ms;
+  --motion-fast: 120ms;
+  --motion-base: 160ms;
+  --motion-surface: 230ms;
+  --motion-overlay: 320ms;
+  --motion-tour: 380ms;
+  --ease-out: cubic-bezier(.2, .7, .3, 1);
+  --ease-in: cubic-bezier(.4, 0, 1, 1);
+  --ease-in-out: cubic-bezier(.4, 0, .2, 1);
+  --motion: var(--motion-base) var(--ease-out); /* legacy alias */
   --window-bg-opacity: .24;
   --window-bg-blur: 12px;
   --window-bg-dim: .18;
@@ -110,7 +120,7 @@ body.platform-win.is-fullscreen .app { padding-top: 12px; }
   width: min(420px, 100%); height: 33px; display: flex; align-items: center; gap: 8px;
   padding: 0 10px; border: 1px solid var(--line-soft); border-radius: 9px;
   background: var(--raised); color: var(--faint); cursor: pointer;
-  transition: border-color var(--motion), background var(--motion);
+  transition: border-color var(--motion-fast) var(--ease-out), background var(--motion-fast) var(--ease-out);
 }
 .command:hover { border-color: var(--line); background: var(--row-hover); }
 .command span { flex: 1; text-align: left; font-size: 12px; }
@@ -119,7 +129,7 @@ body.platform-win.is-fullscreen .app { padding-top: 12px; }
 .icon-btn {
   width: 31px; height: 31px; border: 0; border-radius: 8px; background: transparent;
   display: grid; place-items: center; color: var(--muted); cursor: pointer;
-  transition: background var(--motion), color var(--motion);
+  transition: background var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
 }
 .icon-btn:hover, .icon-btn:focus-visible { background: var(--jade-soft); color: var(--jade); outline: none; }
 .icon-btn.tiny { width: 25px; height: 25px; }
@@ -202,7 +212,7 @@ body.perf-lite .more-punct { background: var(--panel); }
 .panel {
   min-height: 0; border: 1px solid rgba(255,255,255,.7); border-radius: var(--radius-panel);
   background: var(--panel-soft); box-shadow: var(--shadow); backdrop-filter: blur(18px);
-  transition: background-color var(--motion), border-color var(--motion), box-shadow var(--motion);
+  transition: background-color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
 }
 body.has-window-bg .panel {
   background: rgba(248, 244, 237, var(--panel-alpha));
@@ -260,7 +270,7 @@ body.dark.has-window-bg .editor { background: rgba(30, 34, 35, var(--editor-alph
   display: grid; grid-template-columns: 42px 6px minmax(0, 1fr); gap: 8px;
   height: 64px; padding: 8px 9px; border-bottom: 1px solid var(--line-soft);
   border-radius: 11px; cursor: pointer; position: relative; overflow: hidden;
-  transition: background var(--motion);
+  transition: background var(--motion-fast) var(--ease-out);
   content-visibility: auto;
   contain-intrinsic-size: 64px;
 }
@@ -293,7 +303,7 @@ body.dark.has-window-bg .editor { background: rgba(30, 34, 35, var(--editor-alph
 
 /* center */
 .center { min-height: 0; display: flex; flex-direction: column; gap: 8px; }
-.context { flex: 0 0 auto; padding: 9px 12px 8px; overflow: hidden; transition: max-height var(--motion), opacity var(--motion); max-height: 108px; }
+.context { flex: 0 0 auto; padding: 9px 12px 8px; overflow: hidden; transition: opacity var(--motion-fast) var(--ease-out); max-height: 108px; }
 .context.collapsed { max-height: 42px; opacity: .72; }
 .context-head { display: flex; align-items: center; gap: 7px; padding: 0 2px 6px; }
 .speaker-chip { color: var(--jade); background: var(--jade-soft); border-radius: 5px; padding: 1px 6px; font-size: 9px; font-weight: 700; }
@@ -301,7 +311,7 @@ body.dark.has-window-bg .editor { background: rgba(30, 34, 35, var(--editor-alph
 .text-btn { border: 0; background: transparent; color: var(--faint); font-size: 10px; cursor: pointer; padding: 2px 4px; border-radius: 5px; }
 .text-btn:hover { color: var(--jade); background: var(--jade-soft); }
 .context-track { display: flex; align-items: stretch; gap: 0; height: 54px; }
-.ctx-item { flex: 1; min-width: 0; padding: 4px 10px 4px 0; opacity: .45; transition: opacity var(--motion), background var(--motion); border-left: 1px solid var(--line-soft); }
+.ctx-item { flex: 1; min-width: 0; padding: 4px 10px 4px 0; opacity: .45; transition: opacity var(--motion-fast) var(--ease-out), background var(--motion-fast) var(--ease-out); border-left: 1px solid var(--line-soft); }
 .ctx-item:first-child { border-left: 0; padding-left: 2px; }
 .ctx-item:nth-child(2) { opacity: .68; }
 .ctx-item:nth-child(3) { flex: 1.7; opacity: 1; background: linear-gradient(90deg, var(--jade-soft), transparent); border-radius: 6px; padding-left: 8px; }
@@ -448,7 +458,7 @@ body.dark .line-limit.row-over { background: rgba(74, 48, 32, .72); color: #f0b2
   min-height: 36px;
   padding: 3px 4px 3px 0;
   border-radius: 6px;
-  transition: background var(--motion), box-shadow var(--motion);
+  transition: background var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
 }
 .code-row:nth-child(even) { background: rgba(255, 255, 255, .20); }
 .code-row:hover { background: var(--row-hover); }
@@ -471,13 +481,13 @@ body.dark .line-limit.row-over { background: rgba(74, 48, 32, .72); color: #f0b2
   content: ""; position: absolute; left: 5px; top: 0; bottom: 0; width: 1px;
   background: linear-gradient(to bottom, transparent, var(--line) 12%, var(--line) 88%, transparent);
   opacity: .55;
-  transition: background var(--motion), opacity var(--motion), box-shadow var(--motion);
+  transition: background var(--motion-fast) var(--ease-out), opacity var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
 }
 .col-resizer::after {
   content: "⋮"; position: absolute; left: 1px; top: 50%; transform: translateY(-50%);
   width: 9px; height: 22px; display: grid; place-items: center;
   border-radius: 4px; background: var(--panel); color: var(--faint);
-  font-size: 10px; opacity: .5; transition: opacity var(--motion);
+  font-size: 10px; opacity: .5; transition: opacity var(--motion-fast) var(--ease-out);
 }
 .col-resizer:hover::before, .col-resizer:focus-visible::before, .col-resizer.dragging::before {
   background: var(--jade); box-shadow: 0 0 0 2px var(--jade-soft);
@@ -539,7 +549,7 @@ body.dark .line-text:focus { background: rgba(255,255,255,.06); }
   background: var(--jade-soft); color: var(--jade);
   font-size: 10px; font-weight: 700; cursor: pointer;
   padding: 4px 8px; border-radius: 999px;
-  transition: background var(--motion), border-color var(--motion), transform var(--motion);
+  transition: background var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out);
 }
 .rail-link:hover { background: var(--jade); color: #fff; border-color: var(--jade); }
 .rail-link:active { transform: scale(.97); }
@@ -718,7 +728,7 @@ body.dark .hit-tag-badge { background: rgba(224, 161, 121, .15); color: #e0a179;
   cursor: pointer;
 }
 .section-toggle:hover { color: var(--body); }
-.section-chevron { font-size: 10px; transition: transform var(--motion); }
+.section-chevron { font-size: 10px; transition: transform var(--motion-fast) var(--ease-out); }
 .info-section.collapsed .section-chevron { transform: rotate(-90deg); }
 .info-summary { color: var(--faint); font: 400 8px/1.4 var(--font-mono); letter-spacing: 0; text-transform: none; }
 .info-body {
@@ -808,14 +818,14 @@ body.dark .hit-tag-badge { background: rgba(224, 161, 121, .15); color: #e0a179;
 .server-field input {
   flex: 1; min-width: 0; height: 40px; padding: 0 11px; border: 1px solid var(--line);
   border-radius: 9px; background: var(--panel); color: var(--ink); font: inherit; font-size: 12px; outline: none;
-  transition: border-color var(--motion), box-shadow var(--motion);
+  transition: border-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
 }
 .server-field input::placeholder { color: var(--faint); }
 .server-field input:focus { border-color: var(--jade); box-shadow: 0 0 0 3px var(--jade-soft); }
 .server-field button {
   height: 40px; padding: 0 18px; border: 0; border-radius: 9px;
   background: var(--jade); color: #f7f3eb; font-size: 12px; font-weight: 700; cursor: pointer;
-  transition: transform var(--motion), background var(--motion);
+  transition: transform var(--motion-fast) var(--ease-out), background var(--motion-fast) var(--ease-out);
 }
 .server-field button:hover { background: #1a5f4f; }
 .server-field button:active { transform: translateY(1px); }
@@ -910,7 +920,7 @@ body.dark .settings-card { background: rgba(32,36,37,.95); border-color: rgba(25
 .toast {
   position: fixed; left: 50%; bottom: 46px; transform: translateX(-50%) translateY(6px);
   padding: 7px 12px; border-radius: 8px; background: var(--ink); color: #f7f3eb;
-  font-size: 11px; opacity: 0; pointer-events: none; transition: opacity var(--motion), transform var(--motion);
+  font-size: 11px; opacity: 0; pointer-events: none; transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out);
   z-index: 50;
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
@@ -950,7 +960,12 @@ body.dark .toast { background: #f1ece3; color: #171a1b; }
   .editor-body { grid-template-columns: minmax(0, 44fr) 18px minmax(0, 56fr); }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 
@@ -1025,7 +1040,7 @@ body.dark .toast { background: #f1ece3; color: #171a1b; }
   white-space: nowrap;
   cursor: default;
   user-select: none;
-  transition: background var(--motion), border-color var(--motion);
+  transition: background var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out);
 }
 .tag-pill:hover { background: var(--tag-hover, rgba(60, 50, 40, .055)); border-color: transparent; }
 .tag-pill::before { display: none; }
@@ -1486,7 +1501,7 @@ body.dark .confirm-card { background: #202425; border-color: rgba(255,255,255,.1
 .update-progress > div:first-child { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 10px; }
 .update-progress b { color: var(--jade); font: 600 10px var(--font-mono); }
 .update-progress-track { height: 4px; overflow: hidden; border-radius: 99px; background: var(--line-soft); }
-.update-progress-track i { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--jade); transition: width .18s linear; }
+.update-progress-track i { display: block; width: 100%; height: 100%; border-radius: inherit; background: var(--jade); transform: scaleX(0); transform-origin: left center; transition: transform var(--motion-fast) var(--ease-out); }
 .update-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 
@@ -2004,7 +2019,7 @@ body.dark ::highlight(serapi-target-memory) { background-color: rgba(143, 212, 1
 .editor::before {
   content: ""; position: absolute; z-index: 0; inset: 7px; border-radius: 13px;
   pointer-events: none; display: block; opacity: 0;
-  transition: opacity var(--motion);
+  transition: opacity var(--motion-fast) var(--ease-out);
   background: linear-gradient(180deg,
     rgba(var(--glass-scrim-rgb), var(--glass-scrim-top)),
     rgba(var(--glass-scrim-rgb), var(--glass-scrim-bottom)));
@@ -2038,7 +2053,7 @@ body.perf-lite .editor::before { backdrop-filter: none; }
 .rail-reading-layer {
   position: absolute; z-index: 0; inset: 7px; border-radius: 13px;
   pointer-events: none; display: block; opacity: 0;
-  transition: opacity var(--motion);
+  transition: opacity var(--motion-fast) var(--ease-out);
   background: linear-gradient(180deg,
     rgba(var(--glass-scrim-rgb), var(--glass-scrim-top)),
     rgba(var(--glass-scrim-rgb), var(--glass-scrim-bottom)));
@@ -2080,7 +2095,7 @@ body.perf-lite .rail-reading-layer { backdrop-filter: none; }
 .center > .info-promoted::before {
   content: ""; position: absolute; z-index: 0; inset: 7px; border-radius: 13px;
   pointer-events: none; display: block; opacity: 0;
-  transition: opacity var(--motion);
+  transition: opacity var(--motion-fast) var(--ease-out);
   background: linear-gradient(180deg,
     rgba(var(--glass-scrim-rgb), var(--glass-scrim-top)),
     rgba(var(--glass-scrim-rgb), var(--glass-scrim-bottom)));
@@ -2212,7 +2227,7 @@ body.dark { --muted: #b0a79a; --faint: #948b7f; }
   border: 1px solid rgba(255,255,255,.7); border-radius: 18px;
   background: var(--panel-soft); box-shadow: var(--shadow);
   backdrop-filter: blur(18px); max-height: 188px; overflow: hidden;
-  transition: background-color var(--motion), border-color var(--motion), box-shadow var(--motion);
+  transition: background-color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
 }
 body.has-window-bg .center > .info-promoted {
   background: rgba(248,244,237,var(--panel-alpha));
@@ -2339,3 +2354,71 @@ body.dark ::highlight(serapi-term-tgt) { background-color: rgba(143, 212, 192, .
 @keyframes full-filter-spin { to { transform: rotate(360deg); } }
 
 .editor-loading { padding: 40px 18px; color: var(--muted); font-size: 12px; text-align: center; }
+
+
+/* Motion system — see docs/MOTION.md.
+   Animate only colour/opacity/transform; never row height, width, or layout.
+   Hover feedback is fast; overlays use surface/overlay tiers. */
+.seg {
+  transition: background-color var(--motion-fast) var(--ease-out),
+              box-shadow var(--motion-fast) var(--ease-out);
+}
+.hit {
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+
+@keyframes motion-overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes motion-card-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes motion-popover-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes motion-tooltip-in {
+  from { opacity: 0; transform: translateY(-2px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes motion-skeleton {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+.overlay:not([hidden]) { animation: motion-overlay-in var(--motion-fast) var(--ease-out); }
+.overlay:not([hidden]) > .overlay-card { animation: motion-card-in var(--motion-surface) var(--ease-out); }
+.settings:not([hidden]) { animation: motion-overlay-in var(--motion-fast) var(--ease-out); }
+.settings:not([hidden]) > .settings-card { animation: motion-card-in var(--motion-surface) var(--ease-out); }
+.more-menu.open { animation: motion-popover-in var(--motion-base) var(--ease-out); }
+.filter-popover:not([hidden]),
+.jump-popover:not([hidden]),
+.limit-popover:not([hidden]) { animation: motion-popover-in var(--motion-surface) var(--ease-out); }
+.action-tooltip:not([hidden]) { animation: motion-tooltip-in var(--motion-fast) var(--ease-out); }
+.toast { transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
+.tour-layer:not([hidden]) .tour-card { animation: motion-card-in var(--motion-overlay) var(--ease-out); }
+
+/* Performance mode and reduced motion are hard gates, not preferences. */
+body.perf-lite *, body.perf-lite *::before, body.perf-lite *::after {
+  animation-duration: .001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: .001ms !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .overlay:not([hidden]),
+  .overlay:not([hidden]) > .overlay-card,
+  .settings:not([hidden]),
+  .settings:not([hidden]) > .settings-card,
+  .more-menu.open,
+  .filter-popover:not([hidden]),
+  .jump-popover:not([hidden]),
+  .limit-popover:not([hidden]),
+  .action-tooltip:not([hidden]),
+  .toast.show,
+  .tour-layer:not([hidden]) .tour-card {
+    animation: none !important;
+  }
+}

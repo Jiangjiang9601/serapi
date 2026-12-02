@@ -181,3 +181,5 @@
 3. 不能离线验证的写 `docs/SMOKE.md` 步骤，并在 `docs/BUGS.md` 登记；
 4. 涉及 P0 的复核 `docs/P0_GUARD_INDEX.md` 状态；
 5. 一起跑 `tests/run_all.py --full` 和 Electron contracts。
+
+| 动效规范 | 动效 token 分级；高频/长列表/输入/布局变化不动；减少动效和性能模式硬降级；弹层轻量入场 | `tests/test_motion_spec.py`；`docs/MOTION.md` | E146 |

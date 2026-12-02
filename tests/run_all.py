@@ -26,6 +26,7 @@ FAST_PY = {
     "test_assets.py",
     "test_full_document_ops.py",
     "test_i18n.py",
+    "test_motion_spec.py",
     "test_packaging.py",
     "test_platform_guards.py",
     "test_process_guards.py",

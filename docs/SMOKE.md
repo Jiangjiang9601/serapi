@@ -1237,3 +1237,12 @@ memoQ 的登录是三个没有过期时间的 session cookie；Chromium 正常�
 5. TTL 开关：`SERAPI_COOKIE_TTL_DAYS=1` 启动，登录后看 cookie 的过期时间约为 24 小时。
 6. 记录：`electron/session-cookies.js`、`electron/tests/session-cookies-contract.js`、
    `docs/BUGS.md` 2026-11-29 session cookie 条目。
+
+## E146 动效规范（待真机）
+
+1. 切换段、拖选原文/译文、点状态分类：操作立即生效，不等待过渡；
+2. 打开设置、筛选弹层、快捷菜单：有轻微淡入/上移，不推动底层布局；
+3. 快速滚动长段列表：行不淡入、行高不变化、滚动条不跳动；
+4. 打开 `prefers-reduced-motion` 或性能模式：所有非必要入场动画、shimmer、spinner 循环停止，界面直接显示最终状态；
+5. 切换主题：只换色，不出现整页高度/宽度变化；
+6. 守卫：`tests/test_motion_spec.py`；结果记录 E146。
