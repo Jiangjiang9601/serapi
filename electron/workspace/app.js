@@ -9128,6 +9128,72 @@ function backgroundImageValue() {
   return String(windowBackgroundDataUrl || "").trim();
 }
 
+let backgroundLumaTone = "light";
+let backgroundLumaSeq = 0;
+
+function refreshGlassScrim() {
+  const cfg = windowBackgroundConfig || DEFAULT_WINDOW_BG_CONFIG;
+  const alpha = Math.max(0.08, Math.min(1, Number(cfg.panelOpacity || 86) / 100));
+  const base = backgroundLumaTone === "dark" ? 0.58
+    : (backgroundLumaTone === "mixed" ? 0.46 : 0.36);
+  const boost = Math.max(-0.08, Math.min(0.20, (0.55 - alpha) * 0.45));
+  const top = Math.max(0.30, Math.min(0.72, base + boost + 0.04));
+  const bottom = Math.max(0.22, Math.min(0.62, top - 0.10));
+  document.documentElement.style.setProperty("--glass-scrim-top", top.toFixed(3));
+  document.documentElement.style.setProperty("--glass-scrim-bottom", bottom.toFixed(3));
+  document.body.dataset.bgLuma = backgroundLumaTone;
+}
+
+function setBackgroundLumaTone(tone) {
+  backgroundLumaTone = ["light", "mixed", "dark"].includes(tone) ? tone : "light";
+  refreshGlassScrim();
+}
+
+function scheduleBackgroundLumaSample() {
+  const value = backgroundImageValue();
+  const seq = ++backgroundLumaSeq;
+  if (!value) {
+    setBackgroundLumaTone("light");
+    return;
+  }
+  const img = new Image();
+  img.onload = () => {
+    if (seq !== backgroundLumaSeq) return;
+    try {
+      const size = 64;
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      if (!ctx) { setBackgroundLumaTone("mixed"); return; }
+      ctx.drawImage(img, 0, 0, size, size);
+      const data = ctx.getImageData(0, 0, size, size).data;
+      const lums = [];
+      let sum = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] < 32) continue;
+        const l = (0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]) / 255;
+        lums.push(l);
+        sum += l;
+      }
+      if (!lums.length) { setBackgroundLumaTone("light"); return; }
+      lums.sort((a, b) => a - b);
+      const mean = sum / lums.length;
+      const p10 = lums[Math.floor((lums.length - 1) * 0.10)];
+      const p90 = lums[Math.floor((lums.length - 1) * 0.90)];
+      // Use percentiles, not only the mean: one bright highlight should not
+      // make a mostly dark photo look like a light background.
+      if (mean >= 0.62 && p10 >= 0.42) setBackgroundLumaTone("light");
+      else if (mean <= 0.40 || p90 <= 0.30) setBackgroundLumaTone("dark");
+      else setBackgroundLumaTone("mixed");
+    } catch (_) {
+      setBackgroundLumaTone("mixed");
+    }
+  };
+  img.onerror = () => { if (seq === backgroundLumaSeq) setBackgroundLumaTone("mixed"); };
+  img.src = value;
+}
+
 function persistBackgroundToHost() {
   clearTimeout(backgroundPersistTimer);
   backgroundPersistTimer = setTimeout(async () => {
@@ -9187,6 +9253,7 @@ function applyWindowBackgroundConfig(config, persist) {
   style.setProperty("--editor-alpha", String(cfg.editorOpacity / 100));
   document.body.classList.toggle("has-window-bg", !!backgroundImageValue());
   document.body.classList.toggle("bg-edge-only", !!cfg.edgeOnly);
+  refreshGlassScrim();
   if (persist) {
     try { localStorage.setItem(WINDOW_BG_CONFIG_KEY, JSON.stringify(cfg)); } catch (_) {}
     persistBackgroundToHost();
@@ -9237,6 +9304,7 @@ function applyWindowBackground(dataUrl, persist) {
   // the raw data URL for host persistence but render through a short blob URL.
   document.documentElement.style.setProperty("--window-bg-image", backgroundDisplayCss(value));
   document.body.classList.toggle("has-window-bg", !!value);
+  scheduleBackgroundLumaSample();
   if (persist) {
     try {
       if (value) localStorage.setItem(WINDOW_BG_KEY, value);

@@ -66,6 +66,13 @@ assert.ok(app.includes('text-tone-strong') && app.includes('text-tone-high'), 't
 assert.ok(html.indexOf('class="rail-section qa-section"') < html.indexOf('class="rail-section hits-section"'), 'QA stays above memory hits');
 assert.ok(html.indexOf('id="infoSection"') < html.indexOf('class="panel editor"'),
   'segment info is fixed above the editor, not competing with rail hits');
+assert.ok(css.includes('rgba(248,244,237,var(--panel-alpha))')
+  && css.includes('body.dark.has-window-bg .center > .info-promoted'),
+  'the promoted info card follows window panel opacity and dark theme');
+assert.ok(html.includes('rail-reading-layer') && app.includes('scheduleBackgroundLumaSample')
+  && app.includes('p90') && app.includes('refreshGlassScrim')
+  && css.includes('--glass-scrim-top') && css.includes('body.has-window-bg:not(.bg-edge-only) .rail-reading-layer'),
+  'glass readability samples background luminance and paints a feathered reading layer');
 assert.ok(html.indexOf('class="rail-section hits-section"') < html.indexOf('class="rail-section context-rail"'),
   'memory hits stay above the rail context card');
 const similarPatternsJs = fs.readFileSync(path.join(root, 'workspace', 'similar-patterns.js'), 'utf8');

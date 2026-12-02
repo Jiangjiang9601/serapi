@@ -15,6 +15,7 @@
 | 词典开关 | 默认关闭；设置可开启；关闭不占右栏且不自动查询 | workspace-contract（show_dict_card） | E131 |
 | 标点/术语/选区 | 术语底色、全角标点下划线、半角暖色底、选区蓝色叠加 | workspace-contract（term/punct CSS） | E132 |
 | 文字对比度 | 默认三级灰阶达到可读阈值；dark/strong/high 不反相 | workspace-contract（text-tone/dark） | E131 |
+| 玻璃可读性 | 外层玻璃跟随 panel-alpha；内容区按背景 luma 加羽化阅读层；暗背景/暗主题不反相 | workspace-contract（`scheduleBackgroundLumaSample`/`rail-reading-layer`/scrim vars） | E133 |
 
 ## 2.1.2 新增/变更（强制重发）
 
