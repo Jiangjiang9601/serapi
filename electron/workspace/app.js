@@ -5404,15 +5404,23 @@ async function saveCurrentSegment(confirm) {
       // a long scroll/filter. writeSegment rejects that mismatch on purpose.
       // Re-activate/read the exact row, then retry once per mismatch (bounded).
       const activateForWrite = async () => {
-        try {
-          await host.invokeEngineApi("activateRow", [seg.no]);
-          await new Promise((resolve) => setTimeout(resolve, 60));
-          await host.invokeEngineApi("readSegment", [seg.key]);
-          await new Promise((resolve) => setTimeout(resolve, 120));
-        } catch (_) {}
+        // The Engine virtual grid may need >1s to mount a row far from the
+        // active view. Keep this bounded and only pay it after a mismatch.
+        const deadline = Date.now() + 2600;
+        while (Date.now() < deadline) {
+          try {
+            await host.invokeEngineApi("activateRow", [seg.no]);
+            await new Promise((resolve) => setTimeout(resolve, 120));
+            const probe = await host.invokeEngineApi("readSegment", [seg.key]);
+            const row = probe && probe.ok && probe.value;
+            if (row && String(row.rowId) === String(seg.key)) return true;
+          } catch (_) {}
+          await new Promise((resolve) => setTimeout(resolve, 220));
+        }
+        return false;
       };
       let write = await host.invokeEngineApi("writeSegment", [tokens, seg.key]);
-      for (let attempt = 0; attempt < 3; attempt += 1) {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
         const err = String((write && (write.value && write.value.err || write.error)) || "");
         if (write && write.ok && write.value && write.value.ok) break;
         if (!err.includes("不一致")) break;
