@@ -521,3 +521,10 @@ memoQ WebTrans 新版术语 API 的 DELETE 端点返回 HTTP 405；Serapi UI 已
 - E153 首页启动/自动恢复：◐ 已实现；本地 fixture 验证无配置首页、路由 server/login/文档、设置/连接入口；真实 cookie/重启恢复待正式包。
 - E154 空态：◐ 个人词库真空空态已验证；QA 全部关闭空态已验证；命中错误/语词检索动作待真实 Engine。
 - QA B 自定义规则未实现，已记录 BACKLOG。
+
+### 2026-12-03 dev 冒烟记录
+
+- 首页实例（空配置、隔离 profile）：首页显示、连接页不自动弹、设置可开、连接面板返回首页、记住上次文档默认勾选、状态栏在首页隐藏；更新状态“已是最新版本 2.1.6”。
+- 路由实例（本地 HTTP fixture）：后台 `server` 路由 → 首页“已连接”；`login` 路由 → “登录已过期”且连接指示不再误报绿色；`document` 路由写入本机 last-document，首页出现“打开上次文档”。
+- fixture 工作区：详细版引导 `1 / 14`，动作组步骤 6 个图标；切简洁版 `2 / 4`；再回详细版；QA 全部关闭显示“还没有启用检查规则”；命中区失败 UI 显示重试/打开 memoQ；语词检索无结果显示缩短/切换方向/清空检索。
+- 既有 `source-smoke` 在纯 fixture 下仍失败 headerLanguage/engineReady/engineLanguages（fixture 没有真实 Engine bridge/pageMeta），不是本轮回归；真实 Engine 版本仍待正式包冒烟。
