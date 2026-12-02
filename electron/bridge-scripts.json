@@ -37,6 +37,7 @@
     "terms_model.js",
     "terms_api.js",
     "preview_context.js",
+    "row_fetch.js",
     "bridge.js"
   ]
 }

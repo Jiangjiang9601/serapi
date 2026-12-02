@@ -38,6 +38,15 @@
             }
           } catch (eCache) {}
           function directWrite() {
+            if (!cached && requestedRid) {
+              // The Engine virtual grid may not have mounted this row, so it
+              // is absent from the window cache. Fetch just this row by rowId;
+              // do not activate/scroll the Engine view and do not write the
+              // stale active view.
+              try {
+                cached = deps.fetchRowForWrite && deps.fetchRowForWrite(requestedRid);
+              } catch (eFetch) { cached = null; }
+            }
             if (!cached) return null;
             if (cached.locked) return { ok: false, err: '该段已锁定' };
             var flagsView = deps.activeView() || deps.anyView();

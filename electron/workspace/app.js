@@ -5400,33 +5400,10 @@ async function saveCurrentSegment(confirm) {
       return;
     }
     if (shouldWrite) {
-      // P0-01: the Engine edit view may still point at the row selected before
-      // a long scroll/filter. writeSegment rejects that mismatch on purpose.
-      // Re-activate/read the exact row, then retry once per mismatch (bounded).
-      const activateForWrite = async () => {
-        // The Engine virtual grid may need >1s to mount a row far from the
-        // active view. Keep this bounded and only pay it after a mismatch.
-        const deadline = Date.now() + 2600;
-        while (Date.now() < deadline) {
-          try {
-            await host.invokeEngineApi("activateRow", [seg.no]);
-            await new Promise((resolve) => setTimeout(resolve, 120));
-            const probe = await host.invokeEngineApi("readSegment", [seg.key]);
-            const row = probe && probe.ok && probe.value;
-            if (row && String(row.rowId) === String(seg.key)) return true;
-          } catch (_) {}
-          await new Promise((resolve) => setTimeout(resolve, 220));
-        }
-        return false;
-      };
-      let write = await host.invokeEngineApi("writeSegment", [tokens, seg.key]);
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        const err = String((write && (write.value && write.value.err || write.error)) || "");
-        if (write && write.ok && write.value && write.value.ok) break;
-        if (!err.includes("不一致")) break;
-        await activateForWrite();
-        write = await host.invokeEngineApi("writeSegment", [tokens, seg.key]);
-      }
+      // P0-01: write by the selected rowId. If the Engine view is stale or
+      // unmounted, bridge/segment_api fetches just that row and uses a direct
+      // PUT; it never writes the active view or polls/scrolls Engine.
+      const write = await host.invokeEngineApi("writeSegment", [tokens, seg.key]);
       if (!write || !write.ok || !write.value || !write.value.ok) {
         const failure = write && (write.value && write.value.err || write.error);
         toast(i18nText("workspace.toast.write_failed", { reason: toastError(failure) }, toastError(failure)));

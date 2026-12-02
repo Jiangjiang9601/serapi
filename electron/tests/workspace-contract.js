@@ -641,9 +641,10 @@ assert.ok(app.includes('const shouldSave =') && app.includes('{ url: raw, name }
   'server name/ID is saved only when the user opts in, matching PyQt6 server_names');
 assert.ok(app.includes('welcomeRefreshHistory'),
   'account page refreshes its saved-server list when reopened');
-assert.ok(app.includes('const activateForWrite = async () =>') && app.includes('Date.now() + 2600')
-  && app.includes('String(row.rowId) === String(seg.key)'),
-  'write path polls the exact Engine row before retrying an active-row mismatch');
+assert.ok(!app.includes('activateForWrite') && !app.includes('Date.now() + 2600')
+  && fs.readFileSync(path.join(root, '..', 'bridge', 'segment_api.js'), 'utf8').includes('fetchRowForWrite')
+  && fs.readFileSync(path.join(root, '..', 'bridge', 'bridge.js'), 'utf8').includes('function newFetchRowForWrite'),
+  'stale/missing Engine view writes the selected rowId directly instead of polling activation');
 assert.ok(!sidecar.includes('"progress": project.get("progress") or'),
   'sidecar does not synthesize progress from the loaded row window');
 assert.ok(app.includes('无修改，未写回'), 'Ctrl+S without edits must not PUT');

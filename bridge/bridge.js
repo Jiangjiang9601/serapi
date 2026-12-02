@@ -6,7 +6,6 @@
   if (window.__md) return;
   window.__md = { ready: false, api: {}, _cbs: {}, _lastRowKey: '' };
   function log(s) { try { console.log('[serapi] ' + s); } catch (e) {} }
-
   new QWebChannel(qt.webChannelTransport, function (channel) {
     var qt = channel.objects.mdBridge;
     window.__md.qt = qt;
@@ -22,7 +21,6 @@
     window.__md.emit = function (type, data) {
       (window.__md._cbs[type] || []).forEach(function (cb) { try { cb(data); } catch (e) {} });
     };
-
     /* ================= 页面结构适配层 =================
        所有页面级选择器集中在这里；memoQ 改版时只需要改这一张表。
        注意：这里只描述结构，不读取/缓存任何原文、译文或项目数据。 */
@@ -107,6 +105,8 @@
     function newApiNamespace() { return newRowsRuntime().newApiNamespace.apply(null, arguments); }
     function newRowIdFor() { return newRowsRuntime().newRowIdFor.apply(null, arguments); }
     function newRowIdForWrite() { return newRowsRuntime().newRowIdForWrite.apply(null, arguments); }
+    function newFetchRowForWrite(rowId) { return window.__mdRowFetch ? window.__mdRowFetch.fetchRow(rowId, { docBase: newDocApiBase, headers: newApiHeaders, rowEntry: newRowApiEntry }) : null; }
+
     function newApiFetch() { return newRowsRuntime().newApiFetch.apply(null, arguments); }
     function newApiHeaders() { return newRowsRuntime().newApiHeaders.apply(null, arguments); }
     function newCommentTexts(items) {
@@ -375,7 +375,7 @@
           writeView: newWriteSegment, refreshRow: newRefreshRowCache, putRow: newPutRowSync,
           tokenSymbols: newTokenSymbols, rowStatus: newRowStatusFromMeta,
           symbolsText: newSymbolsText, symbolsPlain: newSymbolsPlainText,
-          rowsState: newRowsApiState, oldWrite: oldWriteSegment,
+          rowsState: newRowsApiState, fetchRowForWrite: newFetchRowForWrite, oldWrite: oldWriteSegment,
           push: function (type, payload) { try { __md.push(type, payload); } catch (e) {} },
         });
       }
