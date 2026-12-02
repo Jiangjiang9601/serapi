@@ -31,6 +31,7 @@ let previewRows = {};
 let previewContextDoc = "";
 let qaIssues = [];
 let hits = [];
+let hitDetailExpanded = false;
 let hitsLoadSeq = 0;
 let hitsLoading = false;
 let hitsLoadingKey = '';
@@ -3548,16 +3549,24 @@ function tmDiffHtml(hit) {
 
 function renderHitDetail() {
   const h = hits[state.selectedHit];
-  if (!h) { $("#hitDetail").innerHTML = ""; return; }
+  const host = $("#hitDetail");
+  if (!h) { host.innerHTML = ""; host.classList.remove("expanded"); return; }
+  host.classList.toggle("expanded", hitDetailExpanded);
   const typeLabel = h.type === "TB" ? "术语" : (h.type === "AR" ? "AR 增强替换" : "TM 记忆");
   const detail = h.type === "TB" ? tbDetailHtml(h) : "";
-  $("#hitDetail").innerHTML = `<div class="detail-title"><span class="detail-rate">${h.type === "TB" ? "TB" : (h.type === "AR" ? "AR" : h.rate)}</span><span>${typeLabel}</span>${hitTagBadge(h)}</div>
+  host.innerHTML = `<div class="detail-head"><div class="detail-title"><span class="detail-rate">${h.type === "TB" ? "TB" : (h.type === "AR" ? "AR" : h.rate)}</span><span>${typeLabel}</span>${hitTagBadge(h)}</div><button class="detail-toggle" id="hitDetailToggle" type="button">${hitDetailExpanded ? "收起" : "展开"}</button></div>
     ${h.type === "TB" && termBaseDisplayName(h) ? `<div class="detail-tb"><span>术语库</span><b>${esc(termBaseDisplayName(h))}</b></div>` : ""}
     <div class="detail-meta">${esc(h.meta)}</div>
     <div class="detail-segments"><div><span>原文</span><p>${esc(h.src)}</p></div><div><span>译文</span><p>${hitTargetPreview(h)}</p></div></div>
     ${h.type === "TM" ? tmDiffHtml(h) : ""}
     ${detail}
     <div class="detail-actions"><b>双击插入</b><span>·</span><span>Ctrl+数字快捷插入</span>${h.type === "TB" && h.tbGuid && h.entryId ? `<span class="spacer"></span><span>右键编辑/删除</span>` : ""}</div>`;
+  const toggle = document.querySelector("#hitDetailToggle");
+  if (toggle) toggle.addEventListener("click", (event) => {
+    event.stopPropagation();
+    hitDetailExpanded = !hitDetailExpanded;
+    renderHitDetail();
+  });
   if (h.type === "TB" && h.tbGuid && h.entryId) requestTbDetail(h);
 }
 
@@ -9161,6 +9170,8 @@ function refreshGlassScrim() {
   style.setProperty("--glass-scrim-bottom", panel.bottom.toFixed(3));
   style.setProperty("--editor-scrim-top", editor.top.toFixed(3));
   style.setProperty("--editor-scrim-bottom", editor.bottom.toFixed(3));
+  document.body.classList.toggle("glass-low-alpha",
+    Number(cfg.panelOpacity) <= 25 || Number(cfg.editorOpacity) <= 25);
   document.body.dataset.bgLuma = backgroundLumaTone;
 }
 

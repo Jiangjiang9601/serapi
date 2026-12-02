@@ -17,6 +17,8 @@
 | 首次进入文档第一段段信息不显示，切走再回来才显示 | 首次 preview-context 推送可能早于工作区监听/首屏渲染，段信息未重绘 | 首次 preview 请求无当前行缓存时 700ms 从 bridge 缓存重试一次并重绘；workspace-contract + E134 |
 | 20% 透明度下状态筛选按钮几乎不可见 | 筛选行未置于阅读层之上，且 filter 用 faint | 筛选行 z-index 提升；filter 用 muted/600；E133 |
 | edge-only 时编辑器底部直角 | 编辑器背景/子层未可靠按圆角裁剪 | `.editor` 加 `clip-path: inset(0 round radius)`；支持 squircle 时用 continuous corner；E133 |
+| 高透明度下移动光标卡顿 | 大面积面板 + 阅读层叠加 backdrop-filter | 移除常驻面板/阅读层模糊，背景只预模糊一次；低透明度 `glass-low-alpha`；E135 |
+| TM/TB 详情被行高截断且贴边 | 详情是固定 grid 行，内容超出被 hidden，底部无内边距 | 详情 max-height + 内部滚动，增加展开/收起；底部 padding 14px；E136 |
 
 ## 2026-12-02（2.1.3 本地，未提交）
 

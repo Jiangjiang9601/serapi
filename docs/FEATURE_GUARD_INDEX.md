@@ -17,6 +17,8 @@
 | 文字对比度 | 默认三级灰阶达到可读阈值；dark/strong/high 不反相 | workspace-contract（text-tone/dark） | E131 |
 | 玻璃可读性 | 外层玻璃跟随 panel-alpha/editor-alpha；右栏、段信息、左栏、编辑器内容区按背景 luma 加羽化阅读层；筛选行在阅读层之上；编辑器圆角裁剪；暗背景/暗主题不反相 | workspace-contract（`scheduleBackgroundLumaSample`/`rail-reading-layer`/scrim vars） | E133 |
 | 首段段信息 | 首次 preview-context 丢失/早到后必须有缓存重试，不能要求切段才显示 | workspace-contract（`_previewRetry` / 700ms retry） | E134 |
+| 玻璃性能 | 常驻大面板/阅读层无 backdrop-filter；背景只预模糊一次；低透明度有守卫 | workspace-contract（`glass-low-alpha`） | E135 |
+| TM/TB 详情 | 长详情可滚动并展开，底部有玻璃留白 | workspace-contract（`hitDetailExpanded`/`.hit-detail.expanded`） | E136 |
 
 ## 2.1.2 新增/变更（强制重发）
 

@@ -578,7 +578,7 @@ body.dark .similar-placeholder { color: #e0a179; }
 .hits-section, .hits-section .section-head, .hits-scroll, .hit-detail { min-width: 0; max-width: 100%; }
 .hits-section {
   display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 4px;
-  padding-bottom: 4px; overflow: hidden;
+  padding-bottom: 12px; overflow: hidden;
 }
 .mini-filter { border: 0; border-radius: 6px; background: transparent; color: var(--faint); font-size: 8px; padding: 1px 5px; cursor: pointer; }
 .mini-filter:hover { background: var(--row-hover); }
@@ -616,8 +616,32 @@ body.dark .similar-placeholder { color: #e0a179; }
   background: var(--raised); color: var(--muted); font: 9px var(--font-mono);
 }
 body.dark .hit-tag-badge { background: rgba(224, 161, 121, .15); color: #e0a179; }
-.hit-detail { border-top: 1px solid var(--line-soft); padding: 7px 5px 2px; min-height: 112px; color: var(--muted); font-size: 10px; line-height: 1.45; overflow-wrap: anywhere; }
-.hit-detail .detail-title { display: flex; align-items: center; gap: 6px; color: var(--body); font-size: 10px; font-weight: 700; }
+.hit-detail {
+  border-top: 1px solid var(--line-soft);
+  padding: 7px 5px 14px;
+  min-height: 86px;
+  max-height: clamp(130px, 30vh, 230px);
+  overflow-y: auto;
+  color: var(--muted); font-size: 10px; line-height: 1.45;
+  overflow-wrap: anywhere; scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--line) 75%, transparent) transparent;
+}
+.hit-detail.expanded { max-height: clamp(240px, 62vh, 620px); }
+.hit-detail::-webkit-scrollbar { width: 7px; }
+.hit-detail::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--line) 75%, transparent); border-radius: 999px; }
+.hit-detail .detail-head {
+  position: sticky; top: 0; z-index: 2;
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 0 0 4px;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+}
+.hit-detail .detail-title { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; gap: 6px; color: var(--body); font-size: 10px; font-weight: 700; }
+.detail-toggle {
+  flex: 0 0 auto; border: 1px solid var(--line-soft); border-radius: 999px;
+  background: var(--raised); color: var(--muted); font: 9px var(--font-ui);
+  padding: 2px 7px; cursor: pointer;
+}
+.detail-toggle:hover { color: var(--jade); border-color: color-mix(in srgb, var(--jade) 30%, var(--line)); }
 .detail-rate { color: var(--jade); font-family: var(--font-mono); }
 .detail-meta { color: var(--faint); font-size: 9px; margin-top: 3px; }
 .detail-tb { display: flex; align-items: baseline; gap: 5px; margin-top: 5px; color: var(--jade); font-size: 9px; }
@@ -2016,6 +2040,34 @@ body.perf-lite .center > .info-promoted::before { backdrop-filter: none; }
 .info-promoted .info-summary { color: var(--muted); }
 .info-promoted .info-extras span,
 .info-promoted .info-preview-lines span { color: var(--muted); }
+
+/* Performance glass: the workspace backdrop is already blurred once. Do not
+   stack live backdrop filters on large persistent surfaces (panels, editor,
+   topbar, reading layers). Keep them on small transient overlays only. */
+.topbar,
+.panel,
+.editor,
+.center > .info-promoted,
+.rail-reading-layer,
+.segments::before,
+.editor::before,
+.center > .info-promoted::before {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+/* P3 guard: at very low opacity the outer surface contributes almost nothing;
+   make the intent explicit and prevent any future panel filter from returning. */
+body.glass-low-alpha .topbar,
+body.glass-low-alpha .panel,
+body.glass-low-alpha .editor,
+body.glass-low-alpha .center > .info-promoted,
+body.glass-low-alpha .rail-reading-layer,
+body.glass-low-alpha .segments::before,
+body.glass-low-alpha .editor::before,
+body.glass-low-alpha .center > .info-promoted::before {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
 
 /* Text contrast presets: keep the warm palette but darken secondary text. */
 body.text-tone-strong {

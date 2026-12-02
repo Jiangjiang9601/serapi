@@ -86,6 +86,10 @@ assert.ok(html.includes('id="bgPanelOpacity" type="range" min="0"')
   'panel and editor opacity can be lowered to 0%');
 assert.ok(app.includes('seg._previewRetry') && app.includes('loadContextForSegment(seg, index).catch'),
   'the first segment retries preview context once so its info is not lost');
+assert.ok(css.includes('backdrop-filter: none !important')
+  && app.includes('glass-low-alpha')
+  && app.includes('Number(cfg.panelOpacity) <= 25'),
+  'persistent glass surfaces avoid live backdrop filters at low opacity');
 assert.ok(html.indexOf('class="rail-section hits-section"') < html.indexOf('class="rail-section context-rail"'),
   'memory hits stay above the rail context card');
 const similarPatternsJs = fs.readFileSync(path.join(root, 'workspace', 'similar-patterns.js'), 'utf8');
@@ -494,6 +498,10 @@ assert.ok(fs.existsSync(path.join(root, 'workspace', 'similar.js'))
   'document-internal similar-sentence suggestions are wired into the rail');
 assert.ok(css.includes('.similar-section') && css.includes('.similar-diff-remove'),
   'similar-sentence candidates/diff are styled');
+assert.ok(app.includes('hitDetailExpanded') && app.includes('hitDetailToggle')
+  && css.includes('.hit-detail.expanded') && css.includes('max-height: clamp(240px, 62vh, 620px)')
+  && css.includes('padding: 7px 5px 14px'),
+  'TM/TB detail can expand and scroll without touching the glass edge');
 assert.ok(app.includes('function applyQaFocus') && app.includes('rangesForQaMatch')
   && app.includes('CSS.highlights.set(highlightName') && app.includes('qa-source-focus')
   && app.includes('side: String(q.side'),
