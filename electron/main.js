@@ -849,13 +849,28 @@ function createViews() {
     const tab = activeEngineTab();
     if (tab && title) { tab.title = String(title).slice(0, 80); broadcastTabs(); }
   });
+  function engineRouteKind(raw) {
+    try {
+      const parsed = new URL(String(raw || ''));
+      if (/^\/memoqweb\/login(?:[?#]|$)/.test(parsed.pathname || '')) return 'login';
+      if (/\/memoqweb\/editor\/projects\/[^/]+\/docs\//i.test(parsed.pathname || '')) return 'document';
+      if (/^\/memoqweb(?:\/|$)/.test(parsed.pathname || '')) return 'server';
+    } catch (_) {}
+    return '';
+  }
   const noteEngineNavigation = (url) => {
     const tab = activeEngineTab();
     if (tab && /^https?:/.test(String(url || ''))) { tab.url = String(url); broadcastTabs(); }
+    const routeKind = engineRouteKind(url);
+    if (routeKind) {
+      // Route only, never the URL: the workspace needs "login / server /
+      // document" to drive the home/restore state machine.
+      sendWorkspaceEvent({ type: 'engine-route', data: { kind: routeKind } });
+    }
     // Every navigation re-arms the one-shot auto-return. When memoQ moves from
     // the task list into a document, the next successful listRows brings the
     // workspace forward again instead of requiring the user to click back.
-    if (/\/memoqweb\/editor\/projects\/[^/]+\/docs\//i.test(String(url || ''))) {
+    if (routeKind === 'document') {
       autoReturnArmed = true;
       sendWorkspaceEvent({ type: 'engine-document-opened' });
     }
@@ -1624,7 +1639,7 @@ ipcMain.on('engine:bridge', (_event, payload) => {
   }
 });
 ipcMain.handle('engine:hide', () => { setEngineVisible(false); return true; });
-ipcMain.handle('engine:load', (_event, rawUrl) => {
+ipcMain.handle('engine:load', (_event, rawUrl, options) => {
   const url = String(rawUrl || '').trim();
   let parsed;
   try { parsed = new URL(url); } catch (_e) { return { ok: false, error: 'invalid-url' }; }
@@ -1636,9 +1651,9 @@ ipcMain.handle('engine:load', (_event, rawUrl) => {
   const active = activeEngineTab();
   if (active) active.url = url;
   engine.webContents.loadURL(url);
-  setEngineVisible(true);
+  if (!options || options.show !== false) setEngineVisible(true);
   broadcastTabs();
-  return { ok: true, url };
+  return { ok: true, url, silent: !!(options && options.show === false) };
 });
 async function invokeEngineLint(payload) {
   if (EXTERNAL_ENGINE_DEBUG) return externalEngine.lint(Number(EXTERNAL_ENGINE_DEBUG), payload);

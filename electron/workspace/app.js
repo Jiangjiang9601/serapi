@@ -40,6 +40,7 @@ let hitDetailExpanded = (() => {
 })();
 let hitsLoadSeq = 0;
 let hitsLoading = false;
+let hitsError = "";
 let hitsLoadingKey = '';
 const hitsCache = new Map();
 const hitsRefreshTimers = new Map();
@@ -871,7 +872,7 @@ async function loadBuildInfo() {
 
 function applySnapshot(snapshot) {
   if (!snapshot || !Array.isArray(snapshot.segments) || !snapshot.segments.length) return false;
-  document.body.classList.remove("workspace-empty");
+  enterWorkspaceView();
   const welcome = document.querySelector("#welcome");
   if (welcome) welcome.hidden = true;
   // 段列表快照来自 Engine 行缓存，可能比服务端旧。已确认/已审校的行不能被
@@ -3173,6 +3174,13 @@ function updateInfoSummary(seg) {
   el.textContent = total ? `${total} 条` : "";
 }
 
+function activeQaRuleCount() {
+  const defaults = { digits: true, tags: true, width: true, terms: true, lineLength: true };
+  const merged = Object.assign({}, defaults,
+    (qaConfig && qaConfig.rules) || {}, localQaRules());
+  return Object.keys(merged).filter((key) => merged[key] !== false).length;
+}
+
 function renderQA() {
   const errors = qaIssues.filter((q) => q.severity === "error").length;
   const warnings = qaIssues.filter((q) => q.severity === "warn").length;
@@ -3183,9 +3191,18 @@ function renderQA() {
   severity.innerHTML = qaIssues.length
     ? `${errors ? '<i class="dot error"></i>' + errors + " 错误 " : ""}${warnings ? '<i class="dot warn"></i>' + warnings + " 警告" : ""}`
     : "无问题";
-  $("#qaList").innerHTML = qaIssues.length ? qaIssues.map((q, i) => `<div class="qa-item ${q.severity}" data-index="${i}" tabindex="0">
-    <div class="qa-icon">!</div><div class="qa-line">${q.line + 1}</div>
-    <div><div class="qa-rule">${q.rule}</div><div class="qa-msg">${esc(q.msg)}</div></div></div>`).join("") : '<div class="rail-empty">当前段没有质量问题</div>';
+  if (!qaIssues.length && !activeQaRuleCount()) {
+    $("#qaSeverity").textContent = "未启用规则";
+    $("#qaList").innerHTML = `<div class="empty-state compact">
+      <svg viewBox="0 0 24 24"><path d="m12 3 2.6 5.2 5.7.8-4.1 4 1 5.7-5.2-2.7-5.2 2.7 1-5.7-4.1-4 5.7-.8z"/></svg>
+      <b>还没有启用检查规则</b><span>打开规则面板，选择需要提醒的项目。</span>
+      <div class="empty-actions"><button class="primary-btn" type="button" data-qa-empty="open">添加第一条检查规则</button></div></div>`;
+    document.querySelector("[data-qa-empty='open']")?.addEventListener("click", () => openQaSettings());
+  } else {
+    $("#qaList").innerHTML = qaIssues.length ? qaIssues.map((q, i) => `<div class="qa-item ${q.severity}" data-index="${i}" tabindex="0">
+      <div class="qa-icon">!</div><div class="qa-line">${q.line + 1}</div>
+      <div><div class="qa-rule">${q.rule}</div><div class="qa-msg">${esc(q.msg)}</div></div></div>`).join("") : '<div class="rail-empty">当前段没有质量问题</div>';
+  }
   $$("#qaList .qa-item").forEach((el) => {
     el.addEventListener("click", () => focusQA(Number(el.dataset.index)));
     el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); focusQA(Number(el.dataset.index)); } });
@@ -3332,12 +3349,28 @@ function renderHits() {
     const label = type === "all" ? "全部" : type;
     btn.innerHTML = `${label}<span class="hit-filter-count">${counts[type] || 0}</span>`;
   });
+  const hitList = $("#hitList");
   if (!list.length && hitsLoading) {
-    $("#hitList").innerHTML = '<div class="rail-empty">正在读取记忆与术语…</div>';
+    hitList.innerHTML = '<div class="rail-empty">正在读取记忆与术语…</div>';
     renderHitDetail();
     return;
   }
-  $("#hitList").innerHTML = list.length ? list.map((h, i) => {
+  if (!list.length && hitsError) {
+    hitList.innerHTML = `<div class="empty-state compact">
+      <svg viewBox="0 0 24 24"><path d="M12 3 3 20h18z"/><path d="M12 9v5M12 17h.01"/></svg>
+      <b>记忆与术语读取失败</b><span>${esc(hitsError)}</span>
+      <div class="empty-actions"><button class="primary-btn" type="button" data-hits-retry>重试</button><button class="text-btn" type="button" data-hits-open>打开 memoQ</button></div></div>`;
+    bindHitsEmptyActions();
+    renderHitDetail();
+    return;
+  }
+  const inlineError = hitsError && hits.length
+    ? `<div class="hits-error-inline">刷新失败：${esc(hitsError)} <button class="text-btn" type="button" data-hits-retry>重试</button></div>`
+    : "";
+  const empty = hits.length
+    ? `<div class="empty-state compact"><b>当前筛选没有命中</b><span>当前段有 ${hits.length} 条命中，但都不属于这个类型。</span><div class="empty-actions"><button class="ghost-btn" type="button" data-hits-clear-filter>查看全部</button></div></div>`
+    : `<div class="empty-state compact"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg><b>当前段没有记忆或术语命中</b><span>可以继续翻译，或打开 memoQ 选择其他段。</span><div class="empty-actions"><button class="ghost-btn" type="button" data-hits-open>打开 memoQ</button></div></div>`;
+  hitList.innerHTML = inlineError + (list.length ? list.map((h, i) => {
     const idx = hits.indexOf(h);
     const typeClass = `hit-type-${String(h.type || "").toLowerCase()}`;
     const rateText = h.type === "TM" ? String(h.rate || "TM") : h.type;
@@ -3351,16 +3384,32 @@ function renderHits() {
         <div class="hit-line"><div class="hit-src">${esc(h.src)}</div>${tbLabel ? `<span class="hit-tb-inline">· ${esc(tbLabel)}</span>` : ""}</div>
         <div class="hit-line"><div class="hit-tgt">${esc(h.tgt)}</div>${inlineTag}</div>
       </div></div>`;
-  }).join("") : '<div class="rail-empty">当前段没有记忆或术语命中</div>';
+  }).join("") : empty);
   $$("#hitList .hit").forEach((el) => {
     const choose = () => selectHit(Number(el.dataset.index));
     el.addEventListener("click", choose);
     el.addEventListener("dblclick", (e) => { e.preventDefault(); insertHit(Number(el.dataset.index)); });
     el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(); } });
   });
+  bindHitsEmptyActions();
   renderHitDetail();
   scheduleTermHighlights();
   requestTermBaseNames();
+}
+
+function bindHitsEmptyActions() {
+  document.querySelector("[data-hits-retry]")?.addEventListener("click", () => {
+    const seg = segments[state.current];
+    if (seg) loadHitsForSegment(seg, state.current, { force: true }).catch(() => {});
+  });
+  document.querySelector("[data-hits-clear-filter]")?.addEventListener("click", () => {
+    state.hitFilter = "all";
+    $$("#hitFilters .mini-filter").forEach((btn) => btn.classList.toggle("active", btn.dataset.type === "all"));
+    renderHits();
+  });
+  document.querySelector("[data-hits-open]")?.addEventListener("click", () => {
+    if (window.serapiHost && window.serapiHost.showEngine) window.serapiHost.showEngine();
+  });
 }
 
 function rememberSimilarSegments() {
@@ -5173,6 +5222,7 @@ async function loadHitsForSegment(seg, index, options) {
   if (cached && !force && Date.now() - cached.at < HITS_CACHE_TTL_MS && !background) {
     hits = cached.hits;
     hitsLoading = false;
+    hitsError = "";
     if (hitsLoadingKey === cacheKey) hitsLoadingKey = "";
     state.selectedHit = 0;
     renderHits();
@@ -5190,6 +5240,7 @@ async function loadHitsForSegment(seg, index, options) {
   hitsLoadingKey = cacheKey;
   if (!background) {
     hits = [];
+    hitsError = "";
     hitsLoading = true;
     state.selectedHit = 0;
     renderHits();
@@ -5207,7 +5258,7 @@ async function loadHitsForSegment(seg, index, options) {
     // Hits are fetched by rowId; never activate the Engine row just to read
     // TM/TB. Activation can flash the host and rewrite row status in memoQ.
     const started = await host.invokeEngineApi("tmHitsReq", [seg.no]);
-    if (!started || !started.ok) return;
+    if (!started || !started.ok) throw new Error("记忆与术语请求失败");
     let raw = null;
     // memoQ can take several seconds on a cold row / long document. The old
     // 1.2s budget left the hit pane permanently empty even though the endpoint
@@ -5224,18 +5275,21 @@ async function loadHitsForSegment(seg, index, options) {
         const candidate = polled.value;
         const status = typeof candidate === "string" ? (() => { try { return JSON.parse(candidate).status; } catch (_) { return ""; } })() : candidate.status;
         if (status === "done") { raw = candidate; break; }
-        if (status === "error" || status === "failed") return;
+        if (status === "error" || status === "failed") throw new Error("记忆与术语读取失败");
       }
     }
-    if (!raw) return;
+    if (!raw) throw new Error("记忆与术语读取超时");
     const normalized = await host.sidecar.call("workspace.normalize_hits", { raw });
-    if (!normalized || !normalized.ok || !normalized.result || !normalized.result.ok) return;
+    if (!normalized || !normalized.ok || !normalized.result || !normalized.result.ok) {
+      throw new Error("记忆与术语格式无效");
+    }
     if (seq !== hitsLoadSeq || segments[index] !== seg || state.current !== index) return;
     const nextHits = normalized.result.hits || [];
     const arHit = buildAutoreplaceHit(seg, nextHits);
     if (arHit) nextHits.unshift(arHit);
     while (hitsCache.size >= HITS_CACHE_LIMIT) hitsCache.delete(hitsCache.keys().next().value);
     hitsCache.set(cacheKey, { hits: nextHits, at: Date.now(), refreshing: false });
+    hitsError = "";
     if (segments[index] === seg && state.current === index) scheduleHitsAutoRefresh(seg, index, cacheKey);
     if (!background) {
       hits = nextHits;
@@ -5250,9 +5304,12 @@ async function loadHitsForSegment(seg, index, options) {
       scheduleTermHighlights();
       scheduleLiveQaLint(seg, 0);
     }
-  } catch (_) {
+  } catch (err) {
     const entry = hitsCache.get(cacheKey);
     if (entry) entry.refreshing = false;
+    hitsError = String(err && err.message || err || "记忆与术语读取失败").slice(0, 160);
+    hitsLoading = false;
+    if (!background && segments[index] === seg && state.current === index) renderHits();
   } finally {
     if (hitsLoadingKey === cacheKey) hitsLoadingKey = "";
     if (seq === hitsLoadSeq) {
@@ -5868,7 +5925,44 @@ function renderConcordanceResults(data) {
   if (queryLabel && concordanceState.query) queryLabel.textContent = concordanceState.query;
   if (!list) return;
   if (!items.length) {
-    list.innerHTML = '<div class="rail-empty concordance-empty">没有匹配的翻译记忆片段。试试更短的词，或检查筛选方向。</div>';
+    list.innerHTML = `<div class="empty-state compact concordance-empty">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <b>没有匹配的翻译记忆片段</b>
+      <span>可以从缩短关键词、切换方向或清空检索开始。</span>
+      <div class="empty-actions">
+        <button class="ghost-btn" type="button" data-concordance-empty="shorten">缩短关键词</button>
+        <button class="ghost-btn" type="button" data-concordance-empty="direction">切换方向</button>
+        <button class="text-btn" type="button" data-concordance-empty="clear">清空检索</button>
+      </div></div>`;
+    list.querySelectorAll("[data-concordance-empty]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const action = btn.dataset.concordanceEmpty;
+        const input = document.querySelector("#concordanceQuery");
+        if (action === "shorten") {
+          const current = String((input && input.value) || concordanceState.query || "").trim();
+          if (current.length > 1) {
+            if (input) input.value = current.slice(0, -1);
+            runConcordance();
+          } else if (input) {
+            input.focus();
+          }
+        } else if (action === "direction") {
+          setConcordanceDirection(concordanceState.direction === "source" ? "target" : "source");
+          runConcordance();
+        } else if (action === "clear") {
+          concordanceState.query = "";
+          if (input) { input.value = ""; input.focus(); }
+          const label = document.querySelector("#concordanceQueryLabel");
+          if (label) label.textContent = "—";
+          const status = document.querySelector("#concordanceStatus");
+          if (status) status.textContent = "输入关键词后按 Enter 检索。";
+          const count = document.querySelector("#concordanceCount");
+          if (count) count.textContent = "0";
+          list.innerHTML = '<div class="rail-empty">选择左侧结果查看完整上下文</div>';
+          renderConcordanceDetail();
+        }
+      });
+    });
     renderConcordanceDetail();
     return;
   }
@@ -6249,14 +6343,50 @@ function renderAssetsPanel() {
   const detail = document.querySelector("#assetsDetail");
   if (!list || !detail) return;
   const query = String((document.querySelector("#assetsSearch") || {}).value || "").trim().toLowerCase();
-  const entries = sanitizeAssetEntries().filter((e) => {
+  const allEntries = sanitizeAssetEntries();
+  const entries = allEntries.filter((e) => {
     if (!query) return true;
     const translation = (e.translations && e.translations[0] && e.translations[0].text) || "";
     return (String(e.term || "") + " " + translation).toLowerCase().indexOf(query) >= 0;
   });
   if (!entries.length) {
-    list.innerHTML = '<div class="rail-empty">还没有本地词条<br><span>按 Ctrl+Shift+D 或点“新增词条”</span></div>';
-    detail.innerHTML = '<div class="rail-empty">词库为空</div>';
+    if (!allEntries.length) {
+      list.innerHTML = `<div class="empty-state">
+        <svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v18H6.5A2.5 2.5 0 0 1 4 18.5z"/><path d="M8 8h8M8 12h6"/></svg>
+        <b>还没有个人词条</b>
+        <span>导入现有术语表，或先新增一条词条。</span>
+        <div class="empty-actions">
+          <button class="primary-btn" type="button" data-asset-empty="import">导入第一个术语表</button>
+          <button class="ghost-btn" type="button" data-asset-empty="add">新增第一条词条</button>
+          <button class="text-btn" type="button" data-asset-empty="sample">先看看示例格式</button>
+        </div></div>`;
+      detail.innerHTML = '<div class="rail-empty">导入或新增词条后，这里会显示释义。</div>';
+    } else {
+      list.innerHTML = `<div class="empty-state compact">
+        <b>没有匹配词条</b><span>试试更短的关键词，或清空搜索查看全部。</span>
+        <div class="empty-actions"><button class="ghost-btn" type="button" data-asset-empty="clear">清空搜索</button></div></div>`;
+      detail.innerHTML = '<div class="rail-empty">没有匹配的词条。</div>';
+    }
+    list.querySelectorAll("[data-asset-empty]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const action = btn.dataset.assetEmpty;
+        if (action === "import") document.querySelector("#assetsImport")?.click();
+        else if (action === "add") document.querySelector("#assetsAdd")?.click();
+        else if (action === "clear") {
+          const input = document.querySelector("#assetsSearch");
+          if (input) { input.value = ""; renderAssetsPanel(); }
+        } else if (action === "sample") {
+          const sample = {
+            format: "serapi-personal-assets",
+            entries: [{ term: "示例术语", reading: "", tags: "", status: "验证中", example: "示例例句",
+              translations: [{ text: "示例译文", note: "可选备注" }] }],
+          };
+          detail.innerHTML = `<div class="empty-state compact"><b>个人词库 JSON 格式</b>
+            <span>导入时会合并条目；同名词条不会覆盖已有释义。</span>
+            <pre class="asset-format-sample">${esc(JSON.stringify(sample, null, 2))}</pre></div>`;
+        }
+      });
+    });
     return;
   }
   if (selectedAssetIndex < 0 || selectedAssetIndex >= entries.length) selectedAssetIndex = 0;
@@ -7291,6 +7421,10 @@ function initEngineEvents() {
       queueRemoteContentRows(event.data && event.data.rows);
       return;
     }
+    if (event.type === "engine-route") {
+      handleEngineRoute(event.data || {});
+      return;
+    }
 if (event.type === "row-action-result") {
       const d = event.data || {};
           }
@@ -7303,13 +7437,26 @@ if (event.type === "row-action-result") {
           }
     if (event.type === "engine-nav-failed") {
       setConnectionState(false);
+      if (document.body.classList.contains("home-mode")
+          && document.querySelector("#welcome")?.hidden) {
+        homeAutoLoading = false;
+        clearTimeout(homeAutoRestoreTimer);
+        setHomeStatus("memoQ 页面打不开。点“连接 memoQ”重试。", "error");
+        updateHomeActions();
+        return;
+      }
       // The host already moved focus back to the workspace; show why instead of
       // leaving the user with a blank Engine pane.
       showConnectError(String((event.data && event.data.message) || "memoQ 页面打不开"));
       return;
     }
     if (event.type === "engine-document-opened") {
+      engineAuthRequired = false;
       setConnectionState(true);
+      rememberCurrentDocument();
+      if (document.body.classList.contains("home-mode")) {
+        setHomeStatus("文档已打开，正在载入工作区…", "loading");
+      }
       // memoQ is opening (or switching to) a document. Refresh immediately;
       // the host auto-returns to the workspace once listRows is available.
       scheduleEngineRefresh(180);
@@ -7317,7 +7464,7 @@ if (event.type === "row-action-result") {
     }
     if (event.type === "bridge-ready" || event.type === "rows-updated" || event.type === "row-changed") {
       const evRows = event.data && Array.isArray(event.data.rowIds) ? event.data.rowIds : [];
-            if (event.type === "bridge-ready") { setConnectionState(true); freshStatusAvailable = null; }
+            if (event.type === "bridge-ready") { if (!engineAuthRequired) setConnectionState(true); freshStatusAvailable = null; }
       if (event.type === "bridge-ready") {
         // 引擎页重载后 bridge 的过滤状态随页面重建；旧的原生过滤标志必须作废，
         // 否则刷新守卫会永远挡住整文档刷新。
@@ -8642,10 +8789,7 @@ $$("[data-action]").forEach((el) => el.addEventListener("click", async () => {
   } else if (action === "资产") {
     openAssetsPanel();
   } else if (action === "账号" && window.serapiHost) {
-    const welcome = document.querySelector("#welcome");
-    if (welcome) welcome.hidden = false;
-    if (typeof syncWelcomeBack === "function") syncWelcomeBack();
-    if (typeof welcomeRefreshHistory === "function") welcomeRefreshHistory().catch(() => {});
+    openConnectionSheet();
   } else if (action === "设置" || action === "主题与背景" || action === "编辑器字号" || action === "Tag 显示长短") {
     openSettings(el.dataset.setting || "");
   } else if (action === "Tag 规则") {
@@ -9243,6 +9387,8 @@ function clearQuickTermMemory() {
 function setUpdateState(text) {
   const el = document.querySelector("#updateState");
   if (el) el.textContent = text;
+  const home = document.querySelector("#homeUpdateState");
+  if (home) home.textContent = text || "尚未检查更新";
 }
 
 const UPDATE_DEFER_KEY = "serapi:updateDeferUntil";
@@ -10451,13 +10597,244 @@ function syncWelcomeBack() {
   if (!button) return;
   const hasWorkspace = (typeof segments !== "undefined" && segments.length > 0)
     || Boolean(String(currentDocumentUrl || virtualDocumentUrl || ""));
-  button.hidden = !hasWorkspace;
+  const hasHome = document.body.classList.contains("home-mode");
+  button.hidden = !(hasWorkspace || hasHome);
+  button.textContent = hasWorkspace ? "返回工作区" : "返回首页";
 }
 
 document.querySelector("#welcomeBack")?.addEventListener("click", () => {
   const welcome = document.querySelector("#welcome");
   if (welcome) welcome.hidden = true;
 });
+
+const REMEMBER_DOC_KEY = "serapi:rememberLastDocument";
+const LAST_DOC_KEY = "serapi:lastDocumentUrl";
+let homeConfig = null;
+let homeAutoRestoreTimer = 0;
+let homeAutoLoading = false;
+let engineAuthRequired = false;
+
+function readRememberLastDocument() {
+  try {
+    const raw = localStorage.getItem(REMEMBER_DOC_KEY);
+    return raw === null ? true : raw === "1";
+  } catch (_) { return true; }
+}
+
+function writeRememberLastDocument(enabled) {
+  try { localStorage.setItem(REMEMBER_DOC_KEY, enabled ? "1" : "0"); } catch (_) {}
+  if (!enabled) clearLastDocument();
+  syncRememberDocumentControl();
+}
+
+function readLastDocument() {
+  try {
+    return String(localStorage.getItem(LAST_DOC_KEY) || "").trim();
+  } catch (_) { return ""; }
+}
+
+function writeLastDocument(url) {
+  const text = String(url || "").trim();
+  if (!text || !/^https?:\/\//i.test(text)) return;
+  try { localStorage.setItem(LAST_DOC_KEY, text); } catch (_) {}
+  updateHomeActions();
+}
+
+function clearLastDocument() {
+  try { localStorage.removeItem(LAST_DOC_KEY); } catch (_) {}
+  updateHomeActions();
+}
+
+function sameOrigin(a, b) {
+  try { return new URL(a).origin === new URL(b).origin; } catch (_) { return false; }
+}
+
+function isDocumentUrl(url) {
+  try {
+    const path = new URL(String(url || "")).pathname || "";
+    return /\/memoqweb\/editor\/projects\/[^/]+\/docs\//i.test(path);
+  } catch (_) { return false; }
+}
+
+function syncRememberDocumentControl() {
+  const box = document.querySelector("#rememberDocument");
+  if (box) box.checked = readRememberLastDocument();
+}
+
+function updateHomeActions() {
+  const config = homeConfig || {};
+  const server = String(config.memoq_url || "").trim();
+  const remember = readRememberLastDocument();
+  const last = remember ? readLastDocument() : "";
+  const hasLast = !!(last && (!server || sameOrigin(last, server)));
+  const connect = document.querySelector("#homeConnect");
+  const openLast = document.querySelector("#homeOpenLast");
+  const openEngine = document.querySelector("#homeOpenEngine");
+  if (connect) connect.textContent = server ? "更换连接" : "连接 memoQ";
+  if (openLast) openLast.hidden = !hasLast;
+  if (openEngine) openEngine.hidden = !server;
+}
+
+function setHomeStatus(text, tone) {
+  const el = document.querySelector("#homeStatus");
+  if (!el) return;
+  el.textContent = String(text || "");
+  el.classList.toggle("loading", tone === "loading");
+  el.classList.toggle("error", tone === "error");
+  el.classList.toggle("connected", tone === "connected");
+}
+
+function showHomeView() {
+  const home = document.querySelector("#homeScreen");
+  if (!home) return;
+  document.body.classList.add("workspace-empty", "home-mode");
+  home.hidden = false;
+  const welcome = document.querySelector("#welcome");
+  if (welcome) welcome.hidden = true;
+  updateDataSource();
+}
+
+function enterWorkspaceView() {
+  const home = document.querySelector("#homeScreen");
+  if (home) home.hidden = true;
+  document.body.classList.remove("workspace-empty", "home-mode");
+  const welcome = document.querySelector("#welcome");
+  if (welcome) welcome.hidden = true;
+  homeAutoLoading = false;
+  clearTimeout(homeAutoRestoreTimer);
+}
+
+function openConnectionSheet() {
+  const welcome = document.querySelector("#welcome");
+  if (!welcome) return;
+  welcome.hidden = false;
+  if (typeof syncWelcomeBack === "function") syncWelcomeBack();
+  if (typeof welcomeRefreshHistory === "function") welcomeRefreshHistory().catch(() => {});
+  const input = document.querySelector("#serverInput");
+  if (input) setTimeout(() => { try { input.focus(); input.select(); } catch (_) {} }, 30);
+}
+
+async function rememberCurrentDocument() {
+  if (!readRememberLastDocument()) return;
+  const host = window.serapiHost;
+  if (!host || !host.info) return;
+  try {
+    const info = await host.info();
+    const url = String((info && info.engineUrl) || "");
+    if (isDocumentUrl(url)) writeLastDocument(url);
+  } catch (_) {}
+}
+
+function handleEngineRoute(data) {
+  const kind = String((data && data.kind) || "");
+  if (!kind) return;
+  if (kind === "document") {
+    engineAuthRequired = false;
+    if (document.body.classList.contains("home-mode")) {
+      setHomeStatus("文档已打开，正在载入工作区…", "loading");
+    }
+    return;
+  }
+  if (!document.body.classList.contains("home-mode")) return;
+  homeAutoLoading = false;
+  clearTimeout(homeAutoRestoreTimer);
+  if (kind === "login") {
+    engineAuthRequired = true;
+    setConnectionState(false);
+    setHomeStatus("登录已过期。点“连接 memoQ”重新登录。", "error");
+  } else if (kind === "server") {
+    engineAuthRequired = false;
+    setConnectionState(true);
+    setHomeStatus("已连接 memoQ。打开任务列表选择文档。", "connected");
+    updateHomeActions();
+  }
+}
+
+async function maybeRestoreSession(config) {
+  const host = window.serapiHost;
+  if (!host || !host.loadEngine || !config || !config.memoq_url) {
+    setHomeStatus("还没有连接 memoQ。连接后就可以开始翻译。", "");
+    return;
+  }
+  const server = String(config.memoq_url || "").trim();
+  const last = readRememberLastDocument() ? readLastDocument() : "";
+  const hasLast = !!(last && sameOrigin(last, server));
+  homeAutoLoading = true;
+  clearTimeout(homeAutoRestoreTimer);
+  setHomeStatus(hasLast ? "正在恢复上次文档…" : "正在连接 memoQ…", "loading");
+  updateHomeActions();
+  try {
+    const loaded = await host.loadEngine(hasLast ? last : server, { show: false });
+    if (!loaded || !loaded.ok) {
+      homeAutoLoading = false;
+      setHomeStatus("连接失败。点“连接 memoQ”重试。", "error");
+      return;
+    }
+    homeAutoRestoreTimer = setTimeout(() => {
+      if (!document.body.classList.contains("home-mode") || !homeAutoLoading) return;
+      homeAutoLoading = false;
+      setHomeStatus("连接超时。点“连接 memoQ”或“打开 memoQ”继续。", "error");
+      updateHomeActions();
+    }, 15000);
+  } catch (_) {
+    homeAutoLoading = false;
+    setHomeStatus("连接失败。点“连接 memoQ”重试。", "error");
+  }
+}
+
+function initHome(config) {
+  homeConfig = config || {};
+  showHomeView();
+  updateHomeActions();
+  const recent = document.querySelector("#homeRecent");
+  if (recent) {
+    const names = homeConfig.server_names || {};
+    const items = (homeConfig.server_history || []).filter(Boolean).slice(0, 4);
+    recent.innerHTML = items.map((url) => {
+      let host = url;
+      try { host = new URL(url).host || url; } catch (_) {}
+      const label = names[url] ? names[url] + " · " + host : host;
+      return `<button type="button" data-home-server="${esc(url)}">${esc(label)}</button>`;
+    }).join("");
+    recent.hidden = !items.length;
+    recent.querySelectorAll("[data-home-server]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const input = document.querySelector("#serverInput");
+        if (input) input.value = btn.dataset.homeServer || "";
+        openConnectionSheet();
+      });
+    });
+  }
+  setHomeStatus(homeConfig.memoq_url ? "正在准备上次的会话…" : "还没有连接 memoQ。连接后就可以开始翻译。", homeConfig.memoq_url ? "loading" : "");
+}
+
+function initHomeBindings() {
+  if (initHomeBindings.bound) return;
+  initHomeBindings.bound = true;
+  document.querySelector("#homeConnect")?.addEventListener("click", () => openConnectionSheet());
+  document.querySelector("#homeOpenLast")?.addEventListener("click", async () => {
+    const last = readLastDocument();
+    if (!last) { openConnectionSheet(); return; }
+    setHomeStatus("正在打开上次文档…", "loading");
+    const host = window.serapiHost;
+    if (host && host.loadEngine) {
+      const loaded = await host.loadEngine(last, { show: false }).catch(() => null);
+      if (!loaded || !loaded.ok) setHomeStatus("上次文档打不开，点“连接 memoQ”重试。", "error");
+    }
+  });
+  document.querySelector("#homeOpenEngine")?.addEventListener("click", async () => {
+    const host = window.serapiHost;
+    if (!host) return;
+    if (homeConfig && homeConfig.memoq_url && host.loadEngine) {
+      const loaded = await host.loadEngine(homeConfig.memoq_url, { show: true }).catch(() => null);
+      if (!loaded || !loaded.ok) { openConnectionSheet(); return; }
+    } else if (host.showEngine) {
+      host.showEngine();
+    }
+  });
+  document.querySelector("#homeSettings")?.addEventListener("click", () => openSettings());
+  document.querySelector("#homeCheckUpdate")?.addEventListener("click", () => runUpdateCheck(true));
+}
 
 async function initWelcome(forceShow) {
   const el = document.querySelector("#welcome");
@@ -10472,7 +10849,9 @@ async function initWelcome(forceShow) {
   applyUiConfig(config);
   const query = new URLSearchParams(location.search);
   const force = query.has("welcome") || location.hash === "#welcome";
-  const shouldShow = !query.has("workspace") && (forceShow || force || !config || !config.memoq_url);
+  // The connection form is an explicit surface. Boot shows home instead;
+  // ?welcome remains available for diagnostics and smoke tests.
+  const shouldShow = !!forceShow || force;
   const input = document.querySelector("#serverInput");
   const nameInput = document.querySelector("#serverName");
   const remember = document.querySelector("#serverRemember");
@@ -10539,6 +10918,11 @@ async function initWelcome(forceShow) {
     });
   };
   if (config) renderHistory(config);
+  syncRememberDocumentControl();
+  const rememberDocument = document.querySelector("#rememberDocument");
+  rememberDocument?.addEventListener("change", () => {
+    writeRememberLastDocument(!!rememberDocument.checked);
+  });
   welcomeRefreshHistory = async () => {
     try {
       const reply = await host.sidecar.call("config.get", {});
@@ -10565,6 +10949,12 @@ async function initWelcome(forceShow) {
     }
     const name = String((nameInput && nameInput.value) || "").trim().slice(0, 120);
     const shouldSave = !remember || !!remember.checked;
+    const rememberDoc = document.querySelector("#rememberDocument");
+    writeRememberLastDocument(!rememberDoc || !!rememberDoc.checked);
+    const previousLast = readLastDocument();
+    if (previousLast && !sameOrigin(previousLast, raw)) clearLastDocument();
+    homeConfig = Object.assign({}, homeConfig || {}, { memoq_url: raw });
+    updateHomeActions();
     error.textContent = "";
     const btn = document.querySelector("#connectBtn");
     btn.disabled = true;
@@ -10612,6 +11002,7 @@ async function initWelcome(forceShow) {
     nameInput.addEventListener("input", () => { nameFromHistory = false; });
     nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") connect(); });
   }
+  return config;
 }
 
 document.addEventListener("keydown", (e) => {
@@ -10947,16 +11338,21 @@ async function bootWorkspace() {
   document.body.classList.add("workspace-empty");
   await loadWorkspaceSnapshot();
   await refreshTagProfile(true);
+  const config = await initWelcome(false);
+  initSettings();
+  initOverlays();
+  initEngineEvents();
+  loadBuildInfo();
+  maybeAutoUpdateCheck();
   if (!segments.length) {
-    await initWelcome(true);
-    initSettings();
-    initOverlays();
-    initEngineEvents();
+    initHomeBindings();
+    initHome(config);
     scheduleEngineRefresh(1200);
     pollEngineForRealRows();
-    maybeAutoUpdateCheck();
+    maybeRestoreSession(config);
     return;
   }
+  enterWorkspaceView();
   renderSegmentList();
   renderContext();
   renderEditor(segments[state.current]);
@@ -10964,18 +11360,12 @@ async function bootWorkspace() {
   renderHits();
   initSplitter();
   initSegmentScrollLoader();
-  loadBuildInfo();
   resetHeaderPlaceholder();
   scheduleStatusSync(900);
   setInterval(() => { if (workspaceSource === "engine-listRows") refreshPageMeta(); }, 5000);
-  initWelcome();
-  initSettings();
-  initOverlays();
-  initEngineEvents();
   scheduleEngineRefresh(2500);
   pollEngineForRealRows();
   loadSegmentDetail(state.current);
-  maybeAutoUpdateCheck();
 }
 initHitMenu();
 bootWorkspace();

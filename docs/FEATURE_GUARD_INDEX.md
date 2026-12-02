@@ -4,6 +4,15 @@
 > 每次新增功能、修 P0/P1 bug、改长文档/写回/焦点逻辑，都要在对应行补证据。
 > P0 红线本身见 `docs/MUST_DO.md` 和 `docs/P0_GUARD_INDEX.md`。
 
+## 2026-12-03 本地（首页 / 会话恢复 / 空态，未发版）
+
+| 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
+|---|---|---|---|
+| 首页启动 | 无文档不自动弹连接页；首页可用设置/更多/检查更新；连接页只由 CTA/账号打开 | workspace-contract（homeScreen/initHome/no initWelcome(true)） | E153 |
+| 自动恢复 | 记住上次文档默认勾选；同 origin 才恢复；后台加载不抢前台；登录过期回首页；文档行到达进工作区 | workspace-contract（remember keys/engine-route/silent load） | E153 |
+| 空态 A/B | 个人库真空 vs 搜索空；QA A 打开现有规则面板；命中区 loading/empty/error+retry；检索无结果三动作 | workspace-contract（文案/按钮） | E154 |
+| QA B | 自定义规则 schema/builder 未实现，不得冒充已完成 | HANDOFF + BACKLOG | 后续 |
+
 ## 2026-12-03 本地（2.1.6 之后，待发版）
 
 | 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |

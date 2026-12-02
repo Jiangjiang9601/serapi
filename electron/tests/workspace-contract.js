@@ -710,3 +710,23 @@ assert.ok(segmentApiSrc.includes('sourceNewlineAttrs'), 'newline PM node reuses 
 assert.ok(html.includes('id="bgFileInput"') && app.includes('bgFileInput?.addEventListener') && app.includes('readAsDataURL'), 'background picker avoids the native dialog');
 
 assert.ok(app.includes('function dataUrlToBlob') && app.includes('URL.createObjectURL') && app.includes('backgroundDisplayCss'), 'background images render through a blob URL');
+
+assert.ok(html.includes('id="homeScreen"') && html.includes('id="homeConnect"')
+  && html.includes('id="homeSettings"') && html.includes('id="homeOpenLast"')
+  && app.includes('function initHome') && app.includes('function maybeRestoreSession')
+  && app.includes('function enterWorkspaceView') && !app.includes('initWelcome(true)'),
+  'boot lands on a settings-capable home surface instead of auto-opening the connection sheet');
+assert.ok(html.includes('id="rememberDocument"') && /id="rememberDocument"[^>]*checked/.test(html)
+  && app.includes('REMEMBER_DOC_KEY') && app.includes('LAST_DOC_KEY')
+  && app.includes('const hasLast = !!(last && (!server || sameOrigin(last, server)))'),
+  'remember-last-document defaults on and only auto-restores a same-origin document');
+assert.ok(main.includes('engine-route') && main.includes('options.show !== false')
+  && main.includes('silent:') && preload.includes('options.show === false')
+  && !main.includes("sendWorkspaceEvent({ type: 'engine-route', data: { kind: routeKind, url"),
+  'background restore classifies routes without sending the document URL');
+assert.ok(app.includes('导入第一个术语表') && app.includes('新增第一条词条')
+  && app.includes('先看看示例格式') && app.includes('没有匹配词条')
+  && app.includes('添加第一条检查规则') && app.includes('还没有启用检查规则')
+  && app.includes('记忆与术语读取失败') && app.includes('data-hits-retry')
+  && app.includes('缩短关键词') && app.includes('切换方向') && app.includes('清空检索'),
+  'empty states expose their requested actions and distinguish empty from failure');

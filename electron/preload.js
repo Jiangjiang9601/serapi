@@ -91,7 +91,7 @@ contextBridge.exposeInMainWorld('serapiHost', {
   perfLog: (payload) => ipcRenderer.invoke('perf:log', payload || {}),
   showEngine: () => ipcRenderer.invoke('engine:show'),
   hideEngine: () => ipcRenderer.invoke('engine:hide'),
-  loadEngine: (url) => ipcRenderer.invoke('engine:load', String(url)),
+  loadEngine: (url, options) => ipcRenderer.invoke('engine:load', String(url), { show: !(options && options.show === false) }),
   invokeEngineApi: (method, args) => ipcRenderer.invoke('engine:api', String(method), args || []),
   lintEngine: (payload) => ipcRenderer.invoke('engine:lint', payload || {}),
   sidecar: {

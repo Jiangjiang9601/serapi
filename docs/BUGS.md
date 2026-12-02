@@ -2,6 +2,15 @@
 
 记录已修复或待修复的 bug、根因类别和守卫位置。守卫必须能在同一类问题再次出现时失败。
 
+## 2026-12-03（首页/会话恢复/空态，本地未发布）
+
+| bug/需求 | 根因类别 | 守卫 |
+|---|---|---|
+| 启动直接弹连接页，更新弹窗要连上工作区才看得到 | `bootWorkspace` 无段时强制 `initWelcome(true)`，连接页遮住首页/设置/更新 | 新增 `homeScreen`；`initWelcome(false)` 只绑定；首页启动检查更新；E153 |
+| 有 cookie 也要手动连接 | 启动不读取已保存服务器/上次文档，Engine 后台不加载 | 连接页“记住上次打开的文档”默认勾选；本地 last doc；`loadEngine(show:false)` + `engine-route`；E153 |
+| 空词库/QA/命中/检索只有空白文字 | 空态没有 CTA/失败态区分；QA 无启用规则仍显示普通空文案 | 个人库导入/新增/示例；QA A CTA；命中 loading/empty/error+retry；检索缩短/切方向/清空；E154 |
+| QA 自定义规则（B） | 当前只有内置 QA 开关，无自定义规则 schema/builder | 本次只做 A；B 已登记 BACKLOG + HANDOFF |
+
 ## 2026-12-03（2.1.6 之后，本地未发布）
 
 | bug | 根因类别 | 守卫 |

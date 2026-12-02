@@ -1,4 +1,4 @@
-# Serapi 交接文件（2.0.5 主线）
+# Serapi 交接文件（2.1.6 主线）
 
 > 给新工作区/新会话用。**不要**把真实 memoQ URL、项目/文档/术语库 GUID、用户名、原文/译文、抓包样例写进本文件、提交、Issue 或 fixture。
 >
@@ -9,9 +9,20 @@
 - 项目：**Serapi**，GitHub 仓库 `Mameko230/serapi`（public）
 - 当前版本：`2.1.6`，单一来源 `serapi_shared/version.py` 的 `APP_VERSION`
 - 最新 Release/tag：`v2.1.6`（Windows portable + installer）
-- 当前 `main`：2.1.6 双客户端行内容刷新、块新鲜度与欢迎页空状态审计；含 2.1.5 更新下载与 2.1.4 写回修复（以 `git log -1` 为准）
+- 当前 `main`：2.1.6 之后本地新增首页启动、记住上次文档与空态处理（未发版，以 `git log -1` 为准）
 - 技术栈：Electron 45 宿主 + 本地 workspace + memoQ Engine BrowserView + Python stdio sidecar
 - PyQt6 / 1.x 源码：已归档到 `archive/1.x-pyqt` 分支和 `archive-1.x-pyqt-2026-12-01` tag；main 不再包含 `app/`。
+
+
+## 2026-12-03 本地改动（未发版）
+
+- **启动页**：不再自动弹出连接页；无文档时进入可操作首页，顶栏设置、更多、检查更新可用。
+- **自动恢复**：连接页“记住上次打开的文档”默认勾选；启动时按已保存服务器后台加载上次文档或服务器页。文档行到达后进入工作区；登录过期/失败回首页提示，不自动弹连接页。
+- **上次文档**：只写本机 `localStorage`，不写日志/Release；取消勾选立即清除；服务器 origin 不一致不自动恢复。
+- **空态**：个人词库（导入/新增/示例格式）、QA 规则（A：打开现有规则面板）、命中区（loading/空/失败重试）、语词检索（缩短/切方向/清空）、无文档由首页承接。
+- **QA 自定义规则构建器（B）**：本次不做，已记录 `docs/BACKLOG.md`。
+- **守卫**：`electron/tests/workspace-contract.js`、`tests/test_lint.js`、SMOKE E150–E154；当前全量离线 61/61，Electron contracts 10/10。
+- 尚未打 tag/Release；正式包真机需验证首页、cookie 自动恢复、上次文档、更新弹窗和空态。
 
 ## 当前架构
 
