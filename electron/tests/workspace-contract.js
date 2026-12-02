@@ -638,6 +638,8 @@ assert.ok(!app.includes('document.querySelector("#dictSection").hidden = !dictio
   'snapshot applies must not hide a user dictionary result');
 assert.ok(html.includes('id="dictSection"') && html.includes('在原文或译文中选中一个词'),
   'dictionary panel is visible with a selection hint');
+assert.ok(!html.includes('limit-pop-presets') && !app.includes('[data-limit-preset]'),
+  'limit presets are removed; limits are project-specific');
 console.log('WORKSPACE_CONTRACT: PASS');
 
 const segmentApiSrc = fs.readFileSync(path.join(root, '..', 'bridge', 'segment_api.js'), 'utf8');
