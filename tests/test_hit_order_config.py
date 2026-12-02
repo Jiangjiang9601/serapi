@@ -27,6 +27,11 @@ with tempfile.TemporaryDirectory() as tmp:
         bad_count = sidecar._config_update({"line_count_mode": "bad"})
         assert not bad_count.get("ok")
         assert bad_count.get("error") == "bad-line-count-mode"
+        cards = sidecar._config_update({"show_context_card": False, "show_dict_card": True})
+        assert cards.get("ok"), cards
+        assert cards["config"].get("show_context_card") is False
+        assert cards["config"].get("show_dict_card") is True
+        assert sidecar._config_get({}).get("show_dict_card") is True
     finally:
         sidecar._config_path = old_path
 

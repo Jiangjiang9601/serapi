@@ -106,7 +106,7 @@ function scheduleAmbientWork(seg, index, delay) {
 const SEGMENT_DETAIL_CACHE_TTL_MS = 15000;
 const segmentDetailCache = new Map();
 const segmentDetailInFlight = new Map();
-let uiConfig = { outer_theme: "paper", editor_theme: "follow", tag_palette: "follow", editor_font_size: 16, editor_line_style: "zebra", tag_display: "long", hit_order: "tm", line_count_mode: "all", text_tone: "standard" };
+let uiConfig = { outer_theme: "paper", editor_theme: "follow", tag_palette: "follow", editor_font_size: 16, editor_line_style: "zebra", tag_display: "long", hit_order: "tm", line_count_mode: "all", text_tone: "standard", show_context_card: true, show_dict_card: false };
 
 const FONT_SETTINGS_KEY = "serapi:fontSettings";
 const FONT_FALLBACK = {
@@ -1773,7 +1773,7 @@ function speakerTranslations(seg) {
   const seen = new Set();
   const out = [];
   for (const item of segments) {
-    if (Number(item.no) === Number(seg.no)) continue;
+    if (Number(item.no) >= Number(seg.no)) continue;
     if (contextSpeaker(item) !== speaker) continue;
     const target = String(item.tgt || "").trim();
     if (!target || seen.has(target)) continue;
@@ -1800,53 +1800,44 @@ function renderContext() {
   const seg = segments[state.current];
   if (!seg) return;
   const speaker = contextSpeaker(seg);
+  const enabled = uiConfig.show_context_card !== false;
   const currentIndex = segments.findIndex((item) => Number(item.no) === Number(seg.no));
-  const sameSpeaker = (item) => speaker && contextSpeaker(item) === speaker;
-  const before = [];
-  const after = [];
-  for (let i = currentIndex - 1; i >= 0 && before.length < 2; i -= 1) {
-    if (sameSpeaker(segments[i])) before.unshift(segments[i]);
+  const previous = [];
+  if (enabled && speaker) {
+    for (let i = currentIndex - 1; i >= 0 && previous.length < 2; i -= 1) {
+      const item = segments[i];
+      if (!item || item._virtual) continue;
+      if (contextSpeaker(item) === speaker) previous.push(item);
+    }
   }
-  for (let i = currentIndex + 1; i < segments.length && after.length < 2; i += 1) {
-    if (sameSpeaker(segments[i])) after.push(segments[i]);
-  }
-  // Fill with adjacent dialogue when the current speaker has fewer context
-  // lines; the speaker chip still tells the user which lines belong to whom.
-  for (let i = currentIndex - 1; i >= 0 && before.length < 2; i -= 1) {
-    if (!before.includes(segments[i])) before.unshift(segments[i]);
-  }
-  for (let i = currentIndex + 1; i < segments.length && after.length < 2; i += 1) {
-    if (!after.includes(segments[i])) after.push(segments[i]);
-  }
-  const cards = [];
-  const seen = new Set();
-  const add = (item, label, rel) => {
-    if (!item || seen.has(item.no)) return;
-    seen.add(item.no);
-    cards.push({ seg: item, label, rel, speaker: String(item.speaker || "").trim() });
-  };
-  before.forEach((item, i) => add(item, "前 " + (before.length - i), "before"));
-  add(seg, "当前", "current");
-  after.forEach((item, i) => add(item, "后 " + (i + 1), "after"));
-  const speakerLabel = speaker || "—";
   const chip = $("#ctxSpeaker");
-  chip.textContent = speakerLabel;
-  chip.title = speaker ? "同角色语境" : "memoQ 没有返回该段角色";
-  chip.removeAttribute("aria-label");
-  chip.classList.remove("inherited");
-  $("#contextTrack").innerHTML = cards.map((card) => {
-    const item = card.seg;
-    const src = String(item.src || "");
-    const tgt = String(item.tgt || "");
-    const speakerName = card.speaker ? `<span class="ctx-speaker">${esc(card.speaker)}</span>` : "";
-    return `<div class="ctx-item ${card.rel === "current" ? "current" : ""}" data-no="${item.no}">
-      <div class="ctx-no">${card.rel === "current" ? '<span class="ctx-current-mark"></span>' : ""}${esc(card.label)}${speakerName}</div>
-      <div class="ctx-src">${sourceInlineHtml(item, "ctx-tag")}</div>
-      ${tgt ? `<div class="ctx-tgt">${esc(tgt)}</div>` : ""}
-    </div>`;
-  }).join("");
-  $("#contextPanel").hidden = cards.length === 0;
+  if (chip) {
+    chip.textContent = speaker || "—";
+    chip.title = speaker ? "同角色前文" : "memoQ 没有返回该段角色";
+    chip.classList.remove("inherited");
+  }
+  const track = $("#contextTrack");
+  if (track) {
+    track.innerHTML = previous.map((item, index) => {
+      const label = index === 0 ? "上一句" : "上上句";
+      const src = String(item.src || "").trim();
+      const tgt = String(item.tgt || "").trim();
+      return `<div data-no="${item.no}">
+        <span>${label}</span>
+        <b>${esc(src || "—")}${tgt ? `<small>${esc(tgt)}</small>` : ""}</b>
+      </div>`;
+    }).join("");
+  }
+  $("#contextPanel").hidden = !enabled || !speaker || previous.length === 0;
   renderSpeakerTranslations(seg);
+}
+
+function applyWorkspaceCardVisibility() {
+  const dict = document.querySelector("#dictSection");
+  if (dict) dict.hidden = !uiConfig.show_dict_card;
+  const context = document.querySelector("#contextPanel");
+  if (context && (!uiConfig.show_context_card || !segments.length)) context.hidden = true;
+  if (uiConfig.show_context_card && segments.length) renderContext();
 }
 
 function tokensToRuns(tokens) {
@@ -2905,9 +2896,14 @@ function renderEditor(seg) {
     { lines: (seg.tgtLines || []).length, tags: Array.isArray(seg.tgtTags) ? seg.tgtTags.length : 0 });
   if (seg._focusOnRender && !seg._detailLoading && segments[state.current] === seg) {
     seg._focusOnRender = false;
+    const atLastLine = !!seg._focusAtLastLine;
+    seg._focusAtLastLine = false;
     requestAnimationFrame(() => {
       const live = segments[state.current];
-      if (live && String(live.key) === String(seg.key)) focusTargetLine(0, true);
+      if (!live || String(live.key) !== String(seg.key)) return;
+      const rows = document.querySelectorAll("#codePane .code-row");
+      const line = atLastLine ? Math.max(0, rows.length - 1) : 0;
+      focusTargetLine(line, !atLastLine);
     });
   }
 }
@@ -4655,13 +4651,21 @@ function applyQaFocus() {
   row.classList.add("current", "qa-focus");
   const target = row.querySelector(".target-text");
   const source = row.querySelector(".source-text");
-  const ranges = target ? rangesForQaMatch(target, qaFocus.match) : [];
-  const sourceRanges = source ? rangesForQaMatch(source, qaFocus.match) : [];
+  const side = qaFocus.side === "source" ? "source" : (qaFocus.side === "target" ? "target" : "");
+  const primary = side === "source" ? source : target;
+  const secondary = side === "source" ? target : source;
+  let ranges = primary ? rangesForQaMatch(primary, qaFocus.match) : [];
+  let highlightName = side === "source" ? "qa-source-focus" : "qa-focus";
+  if (!ranges.length && secondary) {
+    // Missing number/term naturally has a range only on the source side. If the
+    // preferred side has no match, keep the row visible and try the other side.
+    ranges = rangesForQaMatch(secondary, qaFocus.match);
+    highlightName = side === "source" ? "qa-focus" : "qa-source-focus";
+  }
   document.body.classList.add("qa-focus-mode");
   if (window.CSS && CSS.highlights && typeof Highlight !== "undefined") {
     try {
-      if (ranges.length) CSS.highlights.set("qa-focus", new Highlight(...ranges));
-      if (sourceRanges.length) CSS.highlights.set("qa-source-focus", new Highlight(...sourceRanges));
+      if (ranges.length) CSS.highlights.set(highlightName, new Highlight(...ranges));
     } catch (_) {}
   }
 }
@@ -4676,6 +4680,7 @@ function focusQA(index) {
     index: Number(index),
     line: Math.max(0, Number(q.line) || 0),
     match: String(q.match || ""),
+    side: String(q.side || (q.ruleKey === "terms" || q.ruleKey === "digits" ? "source" : "")),
   };
   state.currentLine = qaFocus.line;
   applyQaFocus();
@@ -4714,10 +4719,21 @@ function qaIssuesFromLint(result) {
     msg: w.message || "",
     line: Math.max(0, Number(w.line) || 0),
     match: String(w.match || ""),
+    side: String(w.side || ""),
+    number: String(w.number || ""),
+    sourceTerm: String(w.sourceTerm || ""),
+    targetTerm: String(w.targetTerm || ""),
+    lineText: String(w.lineText || ""),
     tagLabel: w.tagLabel || w.tagValue || "",
     tagNo: w.tagNo || "",
     tagMissing: !!w.tagMissing,
   }));
+}
+
+function qaTermsFromHits() {
+  return (Array.isArray(hits) ? hits : [])
+    .filter((hit) => hit && hit.type === "TB" && hit.src && hit.tgt)
+    .map((hit) => ({ source: String(hit.src), target: String(hit.tgt) }));
 }
 
 function scheduleLiveQaLint(seg, delay) {
@@ -4738,7 +4754,7 @@ function scheduleLiveQaLint(seg, delay) {
         options: config.options,
         source: sourceTokensFromRuns(live),
         target: buildTargetTokensFromDom(),
-        terms: [],
+        terms: qaTermsFromHits(),
         lineLimit: Number(projectQa.lineLimit) || 0,
         rowLimit: Number(projectQa.rowLimit) || 0,
         maxLines: Number(projectQa.maxLines) || 0,
@@ -4944,6 +4960,7 @@ async function loadHitsForSegment(seg, index, options) {
     state.selectedHit = 0;
     renderHits();
     scheduleTermHighlights();
+    if (segments[state.current] === seg) scheduleLiveQaLint(seg, 0);
     scheduleHitsAutoRefresh(seg, index, cacheKey);
     // Show cached TM/TB immediately, then always revalidate on selection.
     // Native memoQ re-queries the active row when the cursor moves; a 60s
@@ -5008,11 +5025,13 @@ async function loadHitsForSegment(seg, index, options) {
       state.selectedHit = 0;
       renderHits();
       scheduleTermHighlights();
+      scheduleLiveQaLint(seg, 0);
     } else if (segments[index] === seg && state.current === index) {
       hits = nextHits;
       state.selectedHit = 0;
       renderHits();
       scheduleTermHighlights();
+      scheduleLiveQaLint(seg, 0);
     }
   } catch (_) {
     const entry = hitsCache.get(cacheKey);
@@ -5035,9 +5054,11 @@ function applyPreviewContext(rows) {
     const seg = segments.find((item) => Number(item.no) === Number(row.rowNo));
     if (!seg) continue;
     if (row.maxLen) seg.maxLen = Number(row.maxLen) || 0;
+    if (row.speaker) seg.speaker = String(row.speaker);
     if (Array.isArray(row.previewTextLines)) seg.previewTextLines = row.previewTextLines;
   }
   renderSegmentInfoExtras();
+  if (segments[state.current]) renderContext();
 }
 
 async function loadContextForSegment(seg, index) {
@@ -5122,10 +5143,11 @@ function dictSetView(term, reading, meaning, source) {
   if (readingEl) readingEl.textContent = String(reading || "");
   if (meaningEl) meaningEl.textContent = String(meaning || "");
   if (sourceEl) sourceEl.textContent = String(source || "本地词典");
-  section.hidden = false;
+  section.hidden = !uiConfig.show_dict_card;
 }
 
 async function lookupSelectedWord(word) {
+  if (!uiConfig.show_dict_card) return;
   const lookupText = String(word || "").trim();
   if (!lookupText) return;
   if (lookupText) rememberAssetQuery(lookupText);
@@ -7088,7 +7110,10 @@ async function loadSegmentDetail(index) {
     // The detail endpoint only runs once per segment. TM/TB and the preview
     // table must still refresh when the translator comes back to this row; the
     // caches make both instant.
-    if (segments[state.current] === seg) loadHitsForSegment(seg, index);
+    if (segments[state.current] === seg) {
+      loadHitsForSegment(seg, index);
+      scheduleLiveQaLint(seg, 0);
+    }
     loadContextForSegment(seg, index);
     return;
   }
@@ -7184,27 +7209,7 @@ async function loadSegmentDetail(index) {
     // part of the visible info panel.
     loadHitsForSegment(seg, index).catch(() => {});
     loadContextForSegment(seg, index);
-    if (!localEditing && host.lintEngine) {
-      const config = await ensureQaConfig();
-      const projectQa = tagProfileSettings || {};
-      const lint = await host.lintEngine({
-        rules: config.rules,
-        options: config.options,
-        source: raw.value.srcTokens || [],
-        target: raw.value.tokens || [],
-        terms: [],
-        lineLimit: Number(projectQa.lineLimit) || 0,
-        rowLimit: Number(projectQa.rowLimit) || 0,
-        maxLines: Number(projectQa.maxLines) || 0,
-        compareSourceLines: !!projectQa.compareSourceLines,
-        compareSourceMaxLine: !!projectQa.compareSourceMaxLine,
-        weighted: projectQa.weighted !== false,
-      });
-      if (lint && lint.ok && lint.result && lint.result.ok) {
-        qaIssues = qaIssuesFromLint(lint.result);
-        seg.qa = qaIssues.length;
-      }
-    }
+    scheduleLiveQaLint(seg, 0);
     // Metadata/QA are background work now. Defer the full list repaint so it
     // cannot sit in the same task as the first editable frame on long docs.
     setTimeout(() => {
@@ -7287,6 +7292,9 @@ function selectSegment(no, source) {
   // first keystroke.
   applyTermHighlights();
   renderEditor(chosen);
+  qaIssues = [];
+  renderQA();
+  if (chosen) scheduleLiveQaLint(chosen, 320);
   scheduleAmbientWork(chosen, idx, 0);
   scheduleSegmentListRender(60);
   $("#statusNote").textContent = `第 ${segments[idx].no} 段 · ${statusLabel(segments[idx].status)}`;
@@ -8481,6 +8489,10 @@ function applyUiConfig(config) {
     line_count_mode: config.line_count_mode === "over" ? "over" : "all",
     text_tone: ["standard", "strong", "high"].includes(config.text_tone)
       ? config.text_tone : (uiConfig.text_tone || "standard"),
+    show_context_card: config.show_context_card === undefined
+      ? (uiConfig.show_context_card !== false) : config.show_context_card !== false,
+    show_dict_card: config.show_dict_card === undefined
+      ? (uiConfig.show_dict_card === true) : config.show_dict_card === true,
   };
   document.body.classList.remove(
     "dark", "theme-blue", "theme-violet", "theme-warm",
@@ -8506,6 +8518,7 @@ function applyUiConfig(config) {
     editor.classList.add("editor-theme-" + resolvedEditor);
   }
   renderSettingsState();
+  applyWorkspaceCardVisibility();
   if (typeof segments !== "undefined" && segments.length) renderEditor(segments[state.current]);
 }
 
@@ -8749,7 +8762,11 @@ function moveTargetCaret(delta) {
   if (!next) return false;
   const target = next.querySelector(".target-text");
   if (!target) return false;
-  placeCaretInTarget(target, caretTextOffset(active));
+  // Cross-row movement must land on the destination visual line, not preserve
+  // the old text offset (which usually means offset 0 and "jumps" to the first
+  // wrapped line). Up -> last visual line; down -> first visual line.
+  const offset = delta < 0 ? String(target.textContent || "").length : 0;
+  placeCaretInTarget(target, offset);
   return true;
 }
 
@@ -8819,6 +8836,7 @@ document.addEventListener("keydown", (event) => {
   const next = adjacentVisibleSegment(delta);
   if (next) {
     next._focusOnRender = true;
+    next._focusAtLastLine = delta < 0;
     selectSegment(next.no, "auto-advance");
   }
 }, true);
@@ -9467,6 +9485,10 @@ function renderSettingsState() {
   fillSettingsWordLimits(currentSettings);
   const autoClose = document.querySelector("#engineAutoClose");
   if (autoClose) autoClose.checked = engineAutoCloseEnabled();
+  const showContextCard = document.querySelector("#showContextCard");
+  if (showContextCard) showContextCard.checked = uiConfig.show_context_card !== false;
+  const showDictCard = document.querySelector("#showDictCard");
+  if (showDictCard) showDictCard.checked = uiConfig.show_dict_card === true;
   const tbLangs = document.querySelector("#tbShowLanguages");
   if (tbLangs) tbLangs.checked = !!tbDetailPrefs.languages;
   const tbDefs = document.querySelector("#tbShowDefinitions");
@@ -9669,6 +9691,12 @@ function initSettings() {
   });
   document.querySelectorAll("#textTone button").forEach((btn) => {
     btn.addEventListener("click", () => saveUiConfig({ text_tone: btn.dataset.texttone }));
+  });
+  document.querySelector("#showContextCard")?.addEventListener("change", (event) => {
+    saveUiConfig({ show_context_card: !!(event.target && event.target.checked) });
+  });
+  document.querySelector("#showDictCard")?.addEventListener("change", (event) => {
+    saveUiConfig({ show_dict_card: !!(event.target && event.target.checked) });
   });
   document.querySelectorAll("#lineStyle button").forEach((btn) => {
     btn.addEventListener("click", () => saveUiConfig({ editor_line_style: btn.dataset.line }));

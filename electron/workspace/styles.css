@@ -161,8 +161,9 @@ body.platform-win.is-fullscreen .app { padding-top: 12px; }
 ::highlight(punct-full) {
   background-color: transparent;
   color: rgba(47, 143, 122, .82);
-  text-decoration: overline solid rgba(47, 143, 122, .72);
+  text-decoration: underline solid rgba(47, 143, 122, .72);
   text-decoration-thickness: 1.3px;
+  text-underline-offset: 4px;
 }
 ::highlight(punct-half) {
   background-color: rgba(196, 124, 74, .10);
@@ -1901,14 +1902,107 @@ body.dark ::highlight(serapi-target-memory) { background-color: rgba(143, 212, 1
 body.text-tone-strong {
   --body: #332e28;
   --muted: #5c5245;
-  --faint: #7c7264;
+  --faint: #6b6255;
 }
 body.text-tone-high {
   --ink: #141210;
   --body: #24201c;
   --muted: #443c33;
-  --faint: #5f564b;
+  --faint: #564e43;
 }
+/* Dark surfaces need lighter secondary text, not the light-mode values above. */
+body.dark.text-tone-strong { --muted: #b8afa2; --faint: #9a9184; }
+body.dark.text-tone-high { --muted: #c9c0b3; --faint: #aaa193; }
+
+/* Readable warm-neutral baseline: faint is for labels, not body copy. */
+:root { --muted: #655d52; --faint: #746b5f; }
+body.dark { --muted: #b0a79a; --faint: #948b7f; }
+
+/* Segment info is now always the top card in the center column. */
+.center > .info-promoted {
+  flex: 0 0 auto; margin: 0; padding: 10px 14px 8px;
+  border: 1px solid rgba(255,255,255,.7); border-radius: 18px;
+  background: var(--panel-soft); box-shadow: var(--shadow);
+  backdrop-filter: blur(18px); max-height: 188px; overflow: hidden;
+}
+body.has-window-bg .center > .info-promoted {
+  background: rgba(248,244,237,.82); backdrop-filter: blur(22px) saturate(1.04);
+}
+body.bg-edge-only .center > .info-promoted { background: var(--panel-soft); backdrop-filter: none; }
+body.perf-lite .center > .info-promoted { backdrop-filter: none !important; }
+.center > .info-promoted.collapsed { max-height: 44px; }
+.info-promoted .info-head { padding: 0 0 5px; border: 0; }
+.info-promoted .info-body {
+  display: block; overflow-y: auto; overflow-x: hidden; padding: 2px 4px 2px 0;
+  max-height: 148px; scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--line) 75%, transparent) transparent;
+}
+.info-promoted .info-extras,
+.info-promoted .info-preview-lines {
+  display: block; margin: 0; padding: 0; border: 0; background: transparent;
+  max-height: none; overflow: visible;
+}
+.info-promoted .info-extras > div,
+.info-promoted .info-preview-lines > div {
+  display: grid; grid-template-columns: minmax(120px, 30%) minmax(0, 1fr);
+  gap: 12px; align-items: start; padding: 5px 2px;
+  border-top: 1px dashed var(--line-soft); border-radius: 0; background: transparent;
+  white-space: normal;
+}
+.info-promoted .info-extras > div:first-child,
+.info-promoted .info-preview-lines > div:first-child { border-top: 0; }
+.info-promoted .info-extras span,
+.info-promoted .info-preview-lines span {
+  color: var(--muted); font-size: 10px; line-height: 1.45; overflow-wrap: anywhere;
+}
+.info-promoted .info-extras b,
+.info-promoted .info-preview-lines b {
+  color: var(--ink); font-size: 11px; font-weight: 500; line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.info-promoted .info-summary { color: var(--muted); }
+
+/* Context moved to the bottom of the right rail; only previous same-speaker lines. */
+.context-rail {
+  flex: 0 0 auto; min-height: 0; max-height: 230px; overflow: hidden;
+  padding-top: 8px; padding-bottom: 8px; border-top: 1px solid var(--line-soft);
+}
+.context-rail.collapsed { max-height: 38px; }
+.context-rail.collapsed .context-rows,
+.context-rail.collapsed .context-speaker-tm { display: none; }
+.context-rail .context-head { padding: 0 0 3px; }
+.context-rail .speaker-chip { font-size: 9px; }
+.context-rows { margin-top: 2px; overflow-y: auto; max-height: 168px; scrollbar-width: thin; }
+.context-rows > div {
+  display: grid; grid-template-columns: 58px minmax(0, 1fr);
+  gap: 8px; align-items: start; padding: 6px 0;
+  border-top: 1px dashed var(--line-soft);
+}
+.context-rows > div:first-child { border-top: 0; }
+.context-rows span { color: var(--muted); font-size: 10px; line-height: 1.5; }
+.context-rows b {
+  color: var(--body); font-size: 10px; font-weight: 500; line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.context-rows small { display: block; margin-top: 2px; color: var(--muted); font-size: 9px; font-weight: 400; }
+
+/* Term highlight: color wash, not a dotted underline. */
+::highlight(serapi-term-src) {
+  background-color: rgba(31, 111, 92, .13);
+  text-decoration: none;
+}
+::highlight(serapi-term-tgt) {
+  background-color: rgba(31, 111, 92, .17);
+  text-decoration: none;
+}
+body.dark ::highlight(serapi-term-src) { background-color: rgba(143, 212, 192, .16); }
+body.dark ::highlight(serapi-term-tgt) { background-color: rgba(143, 212, 192, .22); }
+
+/* Selection wash must stay above term/punctuation highlights without recoloring them. */
+::selection { background: rgba(37, 99, 235, .22); color: inherit; }
+
+/* Fix the old undefined token in segment info values. */
+.info-preview-lines b { color: var(--ink); }
 
 #segList {
   scrollbar-width: thin;

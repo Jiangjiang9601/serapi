@@ -35,6 +35,10 @@ ret = L.analyze({ source: [txt('1950年6月3日、誕生')], target: [txt('1953�
   rules: { digits: true } });
 assert.ok(ret.warnings.some((w) => w.rule === 'digits' && w.number === '1950' && w.match === '1950'));
 assert.ok(ret.warnings.some((w) => w.rule === 'digits' && w.number === '1953' && w.match === '1953'));
+assert.ok(ret.warnings.some((w) => w.rule === 'digits' && w.side === 'source' && w.match === '1950'),
+  'missing source numbers carry the source side for focus/highlight');
+assert.ok(ret.warnings.some((w) => w.rule === 'digits' && w.side === 'target' && w.match === '1953'),
+  'extra target numbers carry the target side for focus/highlight');
 
 // 3) Tag 差额
 ret = L.analyze({ source: [tag('2', 'open', 'i'), txt('x'), tag('2', 'close', 'i')],
@@ -100,6 +104,10 @@ ret = L.analyze({ source: [txt('攻撃力')], target: [txt('武力')],
   terms: [{ source: '攻撃力', target: '攻击力' }], rules: { terms: true } });
 assert.strictEqual(ret.warnings.length, 1, ret.warnings);
 assert.strictEqual(ret.warnings[0].rule, 'terms');
+assert.strictEqual(ret.warnings[0].side, 'source');
+assert.strictEqual(ret.warnings[0].match, '攻撃力');
+assert.strictEqual(ret.warnings[0].sourceTerm, '攻撃力');
+assert.strictEqual(ret.warnings[0].targetTerm, '攻击力');
 
 // 6) 行长 / 行数
 ret = L.analyze({ source: [txt('x')], target: [txt('123456')],

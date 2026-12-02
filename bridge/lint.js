@@ -188,6 +188,14 @@
       if (extra) for (var k in extra) if (extra[k] !== undefined) w[k] = extra[k];
       warnings.push(w);
     }
+    function firstLine(lines, needle) {
+      var text = String(needle || '');
+      if (!text) return 0;
+      for (var i = 0; i < (lines || []).length; i++) {
+        if (String(lines[i] || '').indexOf(text) >= 0) return i;
+      }
+      return 0;
+    }
 
     /* 1. 数字一致性：按多重集合比较，保留原文/译文各自缺失与多余。 */
     if (enabled('digits')) {
@@ -200,11 +208,19 @@
       tgtNums.forEach(function (x) { tgtCount[x] = (tgtCount[x] || 0) + 1; });
       Object.keys(srcCount).forEach(function (num) {
         var need = srcCount[num] - (tgtCount[num] || 0);
-        if (need > 0) add('digits', 0, '原文数字 “' + num + '” 在译文中缺少 ' + need + ' 处', { number: num, match: num });
+        if (need > 0) {
+          var srcLine = firstLine(srcLines, num);
+          add('digits', srcLine, '原文数字 “' + num + '” 在译文中缺少 ' + need + ' 处',
+              { number: num, match: num, side: 'source', lineText: srcLines[srcLine] });
+        }
       });
       Object.keys(tgtCount).forEach(function (num) {
         var extra = tgtCount[num] - (srcCount[num] || 0);
-        if (extra > 0) add('digits', 0, '译文多出数字 “' + num + '” ' + extra + ' 处', { number: num, match: num });
+        if (extra > 0) {
+          var tgtLine = firstLine(tgtLines, num);
+          add('digits', tgtLine, '译文多出数字 “' + num + '” ' + extra + ' 处',
+              { number: num, match: num, side: 'target', lineText: tgtLines[tgtLine] });
+        }
       });
     }
 
@@ -274,7 +290,10 @@
         var key = sTerm + '\u0000' + tTerm;
         if (seen[key]) continue;
         seen[key] = 1;
-        add('terms', 0, '术语未采用：' + sTerm + ' → ' + tTerm, { sourceTerm: sTerm, targetTerm: tTerm });
+        var termLine = firstLine(srcLines, sTerm);
+        add('terms', termLine, '术语未采用：' + sTerm + ' → ' + tTerm,
+            { sourceTerm: sTerm, targetTerm: tTerm, match: sTerm, side: 'source',
+              lineText: srcLines[termLine] });
       }
     }
 

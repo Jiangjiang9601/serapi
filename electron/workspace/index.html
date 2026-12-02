@@ -115,14 +115,18 @@
     </section>
 
     <section class="center">
-      <div class="panel context" id="contextPanel">
-        <div class="context-head"><div class="eyebrow">语境</div><span class="speaker-chip" id="ctxSpeaker">アリス</span><span class="spacer"></span><button class="text-btn" id="ctxToggle">收起</button></div>
-        <div class="context-track" id="contextTrack"></div>
-        <div class="context-speaker-tm" id="ctxSpeakerTm" hidden>
-          <div class="ctx-tm-head"><span>角色既往译法</span><b id="ctxTmCount"></b></div>
-          <div class="ctx-tm-list" id="ctxTmList"></div>
+      <section class="info-section info-promoted" id="infoSection" hidden>
+        <div class="section-head info-head">
+          <button class="section-toggle" id="infoToggleRail" type="button" aria-expanded="true" aria-controls="infoBody">
+            <span>段信息</span><span class="info-summary" id="infoSummary"></span><span class="section-chevron" aria-hidden="true">▾</span>
+          </button>
+          <span class="section-note">只读</span>
         </div>
-      </div>
+        <div class="info-body" id="infoBody">
+          <div class="info-extras" id="infoExtras"></div>
+          <div class="info-preview-lines" id="infoPreviewLines" hidden></div>
+        </div>
+      </section>
 
       <section class="panel editor" aria-label="翻译编辑器">
         <div class="editor-head">
@@ -182,20 +186,16 @@
         <div class="hit-detail" id="hitDetail" aria-live="polite"></div>
       </section>
 
-      <section class="rail-section info-section" id="infoSection">
-        <div class="section-head info-head">
-          <button class="section-toggle" id="infoToggleRail" type="button" aria-expanded="true" aria-controls="infoBody">
-            <span>段信息</span><span class="info-summary" id="infoSummary"></span><span class="section-chevron" aria-hidden="true">▾</span>
-          </button>
-          <span class="section-note">只读</span>
-        </div>
-        <div class="info-body" id="infoBody">
-          <div class="info-extras" id="infoExtras"></div>
-          <div class="info-preview-lines" id="infoPreviewLines" hidden></div>
+      <section class="rail-section context-rail" id="contextPanel" hidden>
+        <div class="context-head"><div class="eyebrow">语境</div><span class="speaker-chip" id="ctxSpeaker">—</span><span class="spacer"></span><button class="text-btn" id="ctxToggle">收起</button></div>
+        <div class="context-rows" id="contextTrack"></div>
+        <div class="context-speaker-tm" id="ctxSpeakerTm" hidden>
+          <div class="ctx-tm-head"><span>角色既往译法</span><b id="ctxTmCount"></b></div>
+          <div class="ctx-tm-list" id="ctxTmList"></div>
         </div>
       </section>
 
-      <section class="rail-section dict-section" id="dictSection">
+      <section class="rail-section dict-section" id="dictSection" hidden>
         <div class="section-head"><span>词典</span><span class="section-note">个人库优先 · 不含 TB</span></div>
         <div class="dict-card" id="dictCard">
           <div class="dict-top"><span class="dict-term" id="dictTerm">—</span><span class="dict-reading" id="dictReading"></span><span class="dict-source">本地词典</span></div>
@@ -539,6 +539,14 @@
             <div class="segmented" id="textTone">
               <button data-texttone="standard">标准</button><button data-texttone="strong">加深</button><button data-texttone="high">高对比</button>
             </div>
+          </div>
+          <div class="setting-row" id="settingContextCard">
+            <div><div class="setting-title">语境卡片</div><div class="setting-note">仅显示同角色的上一句和上上句；无明确说话人时自动隐藏</div></div>
+            <label class="settings-check"><input id="showContextCard" type="checkbox" checked> 显示</label>
+          </div>
+          <div class="setting-row" id="settingDictCard">
+            <div><div class="setting-title">词典卡片</div><div class="setting-note">关闭后不占右栏；Ctrl+D 仍可打开完整词典</div></div>
+            <label class="settings-check"><input id="showDictCard" type="checkbox"> 显示</label>
           </div>
           <div class="setting-row" id="settingTagDisplay">
             <div><div class="setting-title">Tag 显示</div><div class="setting-note">短显 / 长显</div></div>

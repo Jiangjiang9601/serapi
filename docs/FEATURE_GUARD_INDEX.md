@@ -4,6 +4,18 @@
 > 每次新增功能、修 P0/P1 bug、改长文档/写回/焦点逻辑，都要在对应行补证据。
 > P0 红线本身见 `docs/MUST_DO.md` 和 `docs/P0_GUARD_INDEX.md`。
 
+## 本地未发布（QA/布局/高亮）
+
+| 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
+|---|---|---|---|
+| 方向键跨行 | ↑ 到上一行最后视觉行，↓ 到下一行第一视觉行；跨段同样 | workspace-contract（`const offset = delta < 0` / `_focusAtLastLine`） | E130 |
+| QA 切段刷新 | 切段后 320ms 重算，缓存 detail 也重算；术语规则使用当前 TB 命中 | workspace-contract（`scheduleLiveQaLint` / `qaTermsFromHits`） | E130 |
+| QA 定位 | 数字/术语带 line/side/match；缺失数字高亮原文，多余数字高亮译文；无 match 仍有行高亮 | `tests/test_lint.js`、workspace-contract（side/focus） | E130 |
+| 段信息/语境布局 | 段信息固定顶部；语境在右栏下方，只显示同角色上一句/上上句；无说话人隐藏 | workspace-contract（info/context 顺序、previous） | E131 |
+| 词典开关 | 默认关闭；设置可开启；关闭不占右栏且不自动查询 | workspace-contract（show_dict_card） | E131 |
+| 标点/术语/选区 | 术语底色、全角标点下划线、半角暖色底、选区蓝色叠加 | workspace-contract（term/punct CSS） | E132 |
+| 文字对比度 | 默认三级灰阶达到可读阈值；dark/strong/high 不反相 | workspace-contract（text-tone/dark） | E131 |
+
 ## 2.1.2 新增/变更（强制重发）
 
 | 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |

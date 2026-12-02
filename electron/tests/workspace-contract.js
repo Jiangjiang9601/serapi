@@ -64,7 +64,10 @@ assert.ok(app.includes('drawer.classList.toggle("wide"') && html.includes('simil
 assert.ok(html.includes('id="textTone"') && app.includes('text_tone'), 'text contrast setting is wired');
 assert.ok(app.includes('text-tone-strong') && app.includes('text-tone-high'), 'text contrast presets apply body classes');
 assert.ok(html.indexOf('class="rail-section qa-section"') < html.indexOf('class="rail-section hits-section"'), 'QA stays above memory hits');
-assert.ok(html.indexOf('class="rail-section hits-section"') < html.indexOf('class="rail-section info-section"'), 'memory hits stay above segment info');
+assert.ok(html.indexOf('id="infoSection"') < html.indexOf('class="panel editor"'),
+  'segment info is fixed above the editor, not competing with rail hits');
+assert.ok(html.indexOf('class="rail-section hits-section"') < html.indexOf('class="rail-section context-rail"'),
+  'memory hits stay above the rail context card');
 const similarPatternsJs = fs.readFileSync(path.join(root, 'workspace', 'similar-patterns.js'), 'utf8');
 assert.ok(similarPatternsJs.includes('patternSignature') || similarPatternsJs.includes('signature'), 'pattern signature helper present');
 assert.ok(similarPatternsJs.includes('signatureSimilarity'), 'pattern similarity helper present');
@@ -273,6 +276,22 @@ assert.ok(app.includes('settings.hidden = true') && app.includes('positionTour()
   'replay returns to the workspace and the spotlight positions without a slide transition');
 assert.ok(app.includes('if (event.key === "Escape" && !layer.hidden)'),
   'the onboarding tour closes with Escape as documented');
+assert.ok(html.includes('id="showContextCard"') && html.includes('id="showDictCard"')
+  && app.includes('show_context_card') && app.includes('show_dict_card')
+  && app.includes('applyWorkspaceCardVisibility'),
+  'context and dictionary cards have persisted visibility toggles (dictionary defaults off)');
+assert.ok(app.includes('const offset = delta < 0 ? String(target.textContent || "").length : 0')
+  && app.includes('seg._focusAtLastLine'),
+  'ArrowUp across rows lands on the previous row last visual line');
+assert.ok(app.includes('scheduleLiveQaLint(chosen, 320)')
+  && app.includes('terms: qaTermsFromHits()')
+  && app.includes('scheduleLiveQaLint(seg, 0)'),
+  'QA reruns on segment switch and receives the latest TB hits');
+assert.ok(html.includes('class="rail-section context-rail"') && app.indexOf('const previous = []') >= 0
+  && !app.includes('after.forEach((item, i) => add(item, "后 "')
+  && app.includes('if (row.speaker) seg.speaker = String(row.speaker)')
+  && app.includes('renderContext();'),
+  'context shows only previous same-speaker rows, with preview speaker propagated');
 assert.ok(preload.includes('downloadUpdate') && preload.includes('onUpdateProgress')
   && main.includes('host:download-update') && main.includes('sha256') && html.includes('updateProgress'),
   'updates download, verify SHA256 and install silently with visible progress');
@@ -287,9 +306,10 @@ assert.ok(main.includes('cacheFresh && !force') && main.includes('Do not let it 
   'the update cache is a network-failure fallback, not a release-delay cache');
 assert.ok(app.includes('if (drawer && drawer.hidden) return;'),
   'closed similar drawer does not build pattern candidates during a jump');
-assert.ok(app.includes('rangeOverlapsTerm') && css.includes('text-decoration: overline solid')
-  && css.includes('background-color: rgba(196, 124, 74, .10)'),
-  'full/half punctuation use distinct shape channels and are suppressed inside term ranges');
+assert.ok(app.includes('rangeOverlapsTerm') && css.includes('text-decoration: underline solid')
+  && css.includes('background-color: rgba(196, 124, 74, .10)')
+  && css.includes('::highlight(serapi-term-tgt)'),
+  'full punctuation moves to underline, half keeps its warm wash, terms use a color wash');
 assert.ok(html.includes('hitOrder') && app.includes('hit_order'), 'TM/TB order is configurable');
 assert.ok(app.includes('updateEditorLimitHint') && app.includes('over-limit'), 'over-limit lines get inline feedback');
 assert.ok(app.includes('paneSelectionMemory') && app.includes('selectionchange')
@@ -455,8 +475,9 @@ assert.ok(fs.existsSync(path.join(root, 'workspace', 'similar.js'))
 assert.ok(css.includes('.similar-section') && css.includes('.similar-diff-remove'),
   'similar-sentence candidates/diff are styled');
 assert.ok(app.includes('function applyQaFocus') && app.includes('rangesForQaMatch')
-  && app.includes('CSS.highlights.set("qa-focus"') && app.includes('qa-source-focus'),
-  'QA clicks jump to the row and highlight matching source/target text without rewriting the editor');
+  && app.includes('CSS.highlights.set(highlightName') && app.includes('qa-source-focus')
+  && app.includes('side: String(q.side'),
+  'QA clicks jump to the warning side and highlight the matching source/target text');
 assert.ok(app.includes('function scheduleLiveQaLint') && app.includes('qaIssuesFromLint'),
   'QA reruns against the live editor after input');
 assert.ok(app.includes('qa-focus-mode') && css.includes('body.qa-focus-mode ::highlight(serapi-term-src)')
