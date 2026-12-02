@@ -76,6 +76,8 @@ assert.ok(html.includes('rail-reading-layer') && app.includes('scheduleBackgroun
 assert.ok(css.includes('.segments::before') && css.includes('.editor::before')
   && css.includes('--editor-scrim-top') && app.includes('editor-scrim-top'),
   'left segments and editor get their own luminance-adaptive reading layers');
+assert.ok(app.includes('seg._previewRetry') && app.includes('loadContextForSegment(seg, index).catch'),
+  'the first segment retries preview context once so its info is not lost');
 assert.ok(html.indexOf('class="rail-section hits-section"') < html.indexOf('class="rail-section context-rail"'),
   'memory hits stay above the rail context card');
 const similarPatternsJs = fs.readFileSync(path.join(root, 'workspace', 'similar-patterns.js'), 'utf8');

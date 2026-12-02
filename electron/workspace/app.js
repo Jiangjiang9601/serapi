@@ -5080,6 +5080,16 @@ async function loadContextForSegment(seg, index) {
     if (started && started.ok && started.value && Array.isArray(started.value.rows)) {
       applyPreviewContext(started.value.rows);
     }
+    // The first preview request can be issued while the Engine page is still
+    // settling; its push event may arrive before the workspace listener is
+    // installed. Retry once from the bridge cache so the first segment's info
+    // is visible without forcing the user to switch away and back.
+    if (!previewRows[Number(seg.no)] && !seg._previewRetry) {
+      seg._previewRetry = true;
+      setTimeout(() => {
+        if (segments[state.current] === seg) loadContextForSegment(seg, index).catch(() => {});
+      }, 700);
+    }
   } catch (_) {}
 }
 
