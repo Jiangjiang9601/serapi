@@ -48,6 +48,8 @@
   --glass-scrim-rgb: 248, 244, 237;
   --glass-scrim-top: .42;
   --glass-scrim-bottom: .30;
+  --editor-scrim-top: .40;
+  --editor-scrim-bottom: .28;
 }
 
 * { box-sizing: border-box; }
@@ -1903,6 +1905,38 @@ body.dark ::highlight(serapi-target-memory) { background-color: rgba(143, 212, 1
 .similar-scan-status { color: var(--muted); font-size: 11px; }
 
 /* Glass readability: a feathered reading layer behind rail/info content only. */
+/* Same reading layer for the left segments panel and the editor. Keep the
+   panel edges transparent; only the content area gets the feathered scrim. */
+.segments { position: relative; }
+.segments::before,
+.editor::before {
+  content: ""; position: absolute; z-index: 0; inset: 7px; border-radius: 13px;
+  pointer-events: none; display: none;
+  background: linear-gradient(180deg,
+    rgba(var(--glass-scrim-rgb), var(--glass-scrim-top)),
+    rgba(var(--glass-scrim-rgb), var(--glass-scrim-bottom)));
+  border: 1px solid rgba(255,255,255,.22);
+  backdrop-filter: blur(8px) saturate(1.04);
+}
+.editor::before {
+  background: linear-gradient(180deg,
+    rgba(var(--glass-scrim-rgb), var(--editor-scrim-top)),
+    rgba(var(--glass-scrim-rgb), var(--editor-scrim-bottom)));
+}
+body.has-window-bg:not(.bg-edge-only) .segments::before,
+body.has-window-bg:not(.bg-edge-only) .editor::before { display: block; }
+body.bg-edge-only .segments::before,
+body.bg-edge-only .editor::before { display: none; }
+body.perf-lite .segments::before,
+body.perf-lite .editor::before { backdrop-filter: none; }
+.segments > .panel-head,
+.segments > .seg-list,
+.segments > .seg-foot,
+.editor > .editor-head,
+.editor > .editor-body,
+.editor > .editor-limit-summary,
+.editor > .editor-foot { position: relative; z-index: 1; }
+
 .rail { position: relative; }
 .rail-reading-layer {
   position: absolute; z-index: 0; inset: 7px; border-radius: 13px;

@@ -73,6 +73,9 @@ assert.ok(html.includes('rail-reading-layer') && app.includes('scheduleBackgroun
   && app.includes('p90') && app.includes('refreshGlassScrim')
   && css.includes('--glass-scrim-top') && css.includes('body.has-window-bg:not(.bg-edge-only) .rail-reading-layer'),
   'glass readability samples background luminance and paints a feathered reading layer');
+assert.ok(css.includes('.segments::before') && css.includes('.editor::before')
+  && css.includes('--editor-scrim-top') && app.includes('editor-scrim-top'),
+  'left segments and editor get their own luminance-adaptive reading layers');
 assert.ok(html.indexOf('class="rail-section hits-section"') < html.indexOf('class="rail-section context-rail"'),
   'memory hits stay above the rail context card');
 const similarPatternsJs = fs.readFileSync(path.join(root, 'workspace', 'similar-patterns.js'), 'utf8');

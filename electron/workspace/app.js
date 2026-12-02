@@ -9133,14 +9133,22 @@ let backgroundLumaSeq = 0;
 
 function refreshGlassScrim() {
   const cfg = windowBackgroundConfig || DEFAULT_WINDOW_BG_CONFIG;
-  const alpha = Math.max(0.08, Math.min(1, Number(cfg.panelOpacity || 86) / 100));
   const base = backgroundLumaTone === "dark" ? 0.58
     : (backgroundLumaTone === "mixed" ? 0.46 : 0.36);
-  const boost = Math.max(-0.08, Math.min(0.20, (0.55 - alpha) * 0.45));
-  const top = Math.max(0.30, Math.min(0.72, base + boost + 0.04));
-  const bottom = Math.max(0.22, Math.min(0.62, top - 0.10));
-  document.documentElement.style.setProperty("--glass-scrim-top", top.toFixed(3));
-  document.documentElement.style.setProperty("--glass-scrim-bottom", bottom.toFixed(3));
+  const scrimFor = (opacity, offset) => {
+    const alpha = Math.max(0.08, Math.min(1, Number(opacity || 86) / 100));
+    const boost = Math.max(-0.08, Math.min(0.20, (0.55 - alpha) * 0.45));
+    const top = Math.max(0.30, Math.min(0.72, base + boost + offset));
+    const bottom = Math.max(0.22, Math.min(0.62, top - 0.10));
+    return { top, bottom };
+  };
+  const panel = scrimFor(cfg.panelOpacity, 0.04);
+  const editor = scrimFor(cfg.editorOpacity, 0.06);
+  const style = document.documentElement.style;
+  style.setProperty("--glass-scrim-top", panel.top.toFixed(3));
+  style.setProperty("--glass-scrim-bottom", panel.bottom.toFixed(3));
+  style.setProperty("--editor-scrim-top", editor.top.toFixed(3));
+  style.setProperty("--editor-scrim-bottom", editor.bottom.toFixed(3));
   document.body.dataset.bgLuma = backgroundLumaTone;
 }
 
