@@ -500,3 +500,10 @@ memoQ WebTrans 新版术语 API 的 DELETE 端点返回 HTTP 405；Serapi UI 已
 - 修复前：`has-window-bg` 为 true 但 `--window-bg-image` 为空，大 data URL 被 CSS 丢弃；
 - 修复后：背景通过短 `blob:file:///...` URL 应用，强度 100、面板/编辑器 0.2 从 host 配置恢复；
 - 待重开/替换图片真机复测。
+
+## 2026-12-02 · Electron 2.1.6（待真机）
+
+- 离线：`tests/run_all.py --full` 61/61；Electron contracts 10/10。
+- 新增守卫：`tests/test_row_refresh.js`、`workspace-contract`（远端内容事件、块 TTL、TM 失效、欢迎页空状态）。
+- E148 双客户端远端编辑/确认：◐ 已实现，待真实双客户端与长文档；未验证前不写“双端实时已通过”。
+- E149 欢迎页连接状态/空占位：◐ 已实现，待正式包无连接/连接/失败三态复测。

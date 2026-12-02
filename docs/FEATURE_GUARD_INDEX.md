@@ -4,6 +4,15 @@
 > 每次新增功能、修 P0/P1 bug、改长文档/写回/焦点逻辑，都要在对应行补证据。
 > P0 红线本身见 `docs/MUST_DO.md` 和 `docs/P0_GUARD_INDEX.md`。
 
+## 2.1.6 协作刷新与空状态（待真机）
+
+| 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
+|---|---|---|---|
+| 远端行内容刷新 | WebTrans/另一客户端改段后，已加载行按 rowId 更新正文/状态；不整表重渲、不激活 Engine 行 | `tests/test_row_refresh.js`；workspace-contract（row-content-updated / applyRemoteSegment） | E148 |
+| 块新鲜度 | 已加载块 4s TTL；远端事件命中块标 stale；进入视口拉新；dirty 行不被覆盖 | workspace-contract（`VIRTUAL_BLOCK_TTL_MS` / dirty merge guard） | E148 |
+| 远端确认 TM | 远端确认失效 hits cache；当前确认行立即重查；其他行懒刷新，不刷全文 | workspace-contract（`scheduleRemoteHitsInvalidation`） | E148 |
+| 欢迎页连接状态 | 无连接显示“memoQ 未连接”；不显示假段号、假计数、演示行 | workspace-contract（`connState` / 静态计数器 / demo key） | E149 |
+
 ## 本地未发布（工具栏/字体）
 
 | 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |

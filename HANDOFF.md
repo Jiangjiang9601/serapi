@@ -7,9 +7,9 @@
 ## 身份与状态
 
 - 项目：**Serapi**，GitHub 仓库 `Mameko230/serapi`（public）
-- 当前版本：`2.1.5`，单一来源 `serapi_shared/version.py` 的 `APP_VERSION`
-- 最新 Release/tag：`v2.1.5`（Windows portable + installer）
-- 当前 `main`：2.1.5 更新下载路径修复；含 2.1.4 写回行对齐、动效规范与工作区打磨（以 `git log -1` 为准）
+- 当前版本：`2.1.6`，单一来源 `serapi_shared/version.py` 的 `APP_VERSION`
+- 最新 Release/tag：`v2.1.6`（Windows portable + installer）
+- 当前 `main`：2.1.6 双客户端行内容刷新、块新鲜度与欢迎页空状态审计；含 2.1.5 更新下载与 2.1.4 写回修复（以 `git log -1` 为准）
 - 技术栈：Electron 45 宿主 + 本地 workspace + memoQ Engine BrowserView + Python stdio sidecar
 - PyQt6 / 1.x 源码：已归档到 `archive/1.x-pyqt` 分支和 `archive-1.x-pyqt-2026-12-01` tag；main 不再包含 `app/`。
 

@@ -2,6 +2,15 @@
 
 记录已修复或待修复的 bug、根因类别和守卫位置。守卫必须能在同一类问题再次出现时失败。
 
+## 2026-12-02（2.1.6）
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| WebTrans/另一客户端编辑后，工作区正文不刷新 | Engine 行观察器跳过编辑器正文；工作区只同步状态；已加载块永久缓存 | `row_status.js` 观察正文/文本节点 + `row-content-updated` 单行事件；工作区按 rowId patch；`tests/test_row_refresh.js` + `workspace-contract`；SMOKE E148 |
+| 已加载块滚回看到旧内容 | `virtualLoadedBlocks` 永久有效 | 4s 新鲜度 TTL + 远端事件 stale + 进入视口刷新；本地 dirty 行不覆盖；`workspace-contract`；SMOKE E148 |
+| 远端确认后 TM 命中停留旧缓存 | 确认事件未失效前端 hits / Engine raw hits | 远端确认递增 epoch、清缓存、debounce invalidateHits；当前确认行立即重查，其他行懒刷新；`workspace-contract`；SMOKE E148 |
+| 欢迎页显示“memoQ 已连接”、假段号/演示计数 | `index.html` 静态占位与硬编码连接状态 | 初始 `memoQ 未连接` + `connState` 动态更新；段号/计数/检查/命中/跳转占位清零；`workspace-contract`；SMOKE E149 |
+
 ## 2026-12-02（2.1.3 观察，待批量修复）
 
 | bug | 根因类别 | 守卫/复现 |
