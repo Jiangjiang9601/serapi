@@ -508,14 +508,14 @@ memoQ WebTrans 新版术语 API 的 DELETE 端点返回 HTTP 405；Serapi UI 已
 - E148 双客户端远端编辑/确认：◐ 已实现，待真实双客户端与长文档；未验证前不写“双端实时已通过”。
 - E149 欢迎页连接状态/空占位：◐ 已实现，待正式包无连接/连接/失败三态复测。
 
-## 2026-12-03 · 2.1.6 之后本地改动（待真机）
+## 2026-12-03 · 2.1.7（待真机）
 
 - 离线：`tests/run_all.py --full` 61/61；Electron contracts 10/10。
 - 术语高亮：输入后 target-only 重算，35ms 合并；E150 待真机。
 - QA 缺术语：最长源术语优先，短词覆盖抑制，NFKC/大小写/英文词边界；E151 待真机。
 - 详细版引导：14 步，图标+功能名，默认详细版，可切简洁版；E152 待真机。
 
-## 2026-12-03 · 首页/会话恢复/空态（本地未发版，待真机）
+## 2026-12-03 · 2.1.7 首页/会话恢复/空态（待真机）
 
 - 离线：`tests/run_all.py --full` 61/61；Electron contracts 10/10。
 - E153 首页启动/自动恢复：◐ 已实现；本地 fixture 验证无配置首页、路由 server/login/文档、设置/连接入口；真实 cookie/重启恢复待正式包。
@@ -528,3 +528,8 @@ memoQ WebTrans 新版术语 API 的 DELETE 端点返回 HTTP 405；Serapi UI 已
 - 路由实例（本地 HTTP fixture）：后台 `server` 路由 → 首页“已连接”；`login` 路由 → “登录已过期”且连接指示不再误报绿色；`document` 路由写入本机 last-document，首页出现“打开上次文档”。
 - fixture 工作区：详细版引导 `1 / 14`，动作组步骤 6 个图标；切简洁版 `2 / 4`；再回详细版；QA 全部关闭显示“还没有启用检查规则”；命中区失败 UI 显示重试/打开 memoQ；语词检索无结果显示缩短/切换方向/清空检索。
 - 既有 `source-smoke` 在纯 fixture 下仍失败 headerLanguage/engineReady/engineLanguages（fixture 没有真实 Engine bridge/pageMeta），不是本轮回归；真实 Engine 版本仍待正式包冒烟。
+### 2026-12-03 2.1.7 本地打包冒烟
+
+- 本地成功构建：`electron/dist/Serapi 2.1.7.exe`（portable）与 `electron/dist/Serapi-Setup-2.1.7.exe`（installer）；`verify-clean-package` 通过。
+- 解包版 `win-unpacked/Serapi.exe --no-sandbox` 以隔离数据目录启动：首页显示、连接页不自动弹、设置/连接/返回正常，记住上次文档默认勾选，更新状态“已是最新版本 2.1.7”。
+- 仅验证空配置首页与打包完整性；真实 memoQ cookie 恢复、正式安装包升级和 E150–E154 仍待真机。
