@@ -6,8 +6,11 @@
 
 | bug | 根因类别 | 守卫/复现 |
 |---|---|---|
-| TB 详情偶尔抖动 | `term-context` / `term-detail` 等异步事件会重新调用 `renderHits` / `renderHitDetail`，整块 `innerHTML` 重建；sticky 头和滚动位置可能被重置。待定位是否重复请求或多次事件。 | 打开 TB 详情后等待术语库名称/详情异步返回，观察详情头与滚动位置跳动；SMOKE E137 |
-| TB 详情头不符合项目风格 | `.detail-head` 使用 `color-mix(panel 88%)` 的 sticky 实色条，无圆角/内层玻璃语言，和右栏玻璃卡片割裂。 | 视觉检查 TB 详情顶部条；SMOKE E137 |
+| TB 详情偶尔抖动 | `term-context` / `term-detail` 等异步事件会重新调用 `renderHits` / `renderHitDetail`，整块 `innerHTML` 重建；滚动位置可能被重置。仍待定位是否重复请求/多次事件。 | 打开 TB 详情后等待异步返回，观察滚动位置；SMOKE E137 |
+| TB 详情头不符合项目风格 | `.detail-head` 使用 sticky 实色条 | 已改为非 sticky、透明背景、底部分隔线 + 文本式“展开/收起”；待视觉复测 |
+| TB 详情展开无效 | `.hits-section` 用 grid 固定第三行，展开 class 只改 max-height，实际高度仍被父级裁切 | 改为 flex 列；展开时 `flex:1 1 auto; max-height:none`，命中列表保留 80px；E136 |
+| 快捷术语库记忆跨项目串用 | 无本项目记忆时回退到旧全局 `QUICK_TERM_KEY`，且每次 remember 都写全局 | 严格按项目 map；仅项目 key 已知且 map 为空时迁移一次旧全局值；E138 |
+| 编辑器限制摘要条像全宽白条 | 硬编码半透明背景、全宽、无圆角，忽略玻璃 token | 改为左对齐圆角提示条，使用 panel/amber token 与 16px 外边距；E139 |
 
 ## 2026-12-02（本地，未发布）
 
@@ -21,11 +24,14 @@
 | 词典卡片长期占右栏 | 无开关、查询强制显示 | 默认关闭；设置可开启；关闭时不自动查询；E131 |
 | 术语点点下划线+标点上划线难分辨 | 两种装饰叠加，低对比 | 术语改淡色底；全角标点改下划线；半角保留暖色底；选区蓝色叠加；E132 |
 | 高玻璃透明度时右栏/左栏/编辑器文字看不清 | 面板透明度低、背景图亮度变化，固定灰阶无法保证对比 | 背景缩略采样 + `data-bg-luma`；右栏/段信息/左栏/编辑器内容区加羽化阅读层；标题改 muted；E133 |
-| 首次进入文档第一段段信息不显示，切走再回来才显示 | 首次 preview-context 推送可能早于工作区监听/首屏渲染，段信息未重绘 | 首次 preview 请求无当前行缓存时 700ms 从 bridge 缓存重试一次并重绘；workspace-contract + E134 |
+| 首次进入文档第一段段信息不显示，切走再回来才显示 | `loadSegmentDetail` 首次 `readSegment` 不可用时直接 return，只加载 hits，未走 preview-context；切段路径才单独请求 | detail 不可用分支也调用 `loadContextForSegment`；保留首次缓存重试；workspace-contract + E134 |
 | 20% 透明度下状态筛选按钮几乎不可见 | 筛选行未置于阅读层之上，且 filter 用 faint | 筛选行 z-index 提升；filter 用 muted/600；E133 |
 | edge-only 时编辑器底部直角 | 编辑器背景/子层未可靠按圆角裁剪 | `.editor` 加 `clip-path: inset(0 round radius)`；支持 squircle 时用 continuous corner；E133 |
 | 高透明度下移动光标卡顿 | 大面积面板 + 阅读层叠加 backdrop-filter | 移除常驻面板/阅读层模糊，背景只预模糊一次；低透明度 `glass-low-alpha`；E135 |
-| TM/TB 详情被行高截断且贴边 | 详情是固定 grid 行，内容超出被 hidden，底部无内边距 | 详情 max-height + 内部滚动，增加展开/收起；底部 padding 14px；E136 |
+| TM/TB 详情被行高截断且贴边 | 详情是固定 grid 行，内容超出被 hidden，底部无内边距 | 改为 flex 列 + max-height/内部滚动 + 展开/收起；底部 padding 14px；E136 |
+| TM 原文/译文被省略号截断，长内容看不全 | `.detail-segments p` 一行 nowrap + hidden + ellipsis；横向滚动不符合用户阅读习惯 | 改为正常换行、完整展示、无省略号；详情保留限高/展开；展开状态 localStorage 记忆；E142 |
+| 鼠标先选原文再选译文后，点快捷术语丢第一个选区 | pointerdown 在编辑器外清空 paneSelectionMemory；pointerup 在窗格内单击也会清空 | 工具条/窗格点击保留两个选区；只有点击两者之外才清空；workspace-contract + E143 |
+| TM/TB 列表换行计数/TB 库名占行，详情被挤小 | 列表每条额外渲染 `换行 ×N`、TB 库名各占一行；详情只拿剩余空间 | 列表改为两行式：换行计数删除，TB 库名/真实 Tag 行内；详情固定约 44% 并放大字号；E145 |
 
 ## 2026-12-02（2.1.3 本地，未提交）
 

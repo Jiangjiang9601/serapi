@@ -4,6 +4,21 @@
 > 每次新增功能、修 P0/P1 bug、改长文档/写回/焦点逻辑，都要在对应行补证据。
 > P0 红线本身见 `docs/MUST_DO.md` 和 `docs/P0_GUARD_INDEX.md`。
 
+## 本地未发布（工具栏/字体）
+
+| 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
+|---|---|---|---|
+| 编辑器动作组 | 头部图标：确认/保存/复制原文/术语库书本+/快捷术语/F9 插 Tag；悬停 350ms 显示快捷键；无 Tag 不误插 | workspace-contract（`editorActions`/`next-tag`/tooltip） | E140 |
+| 界面字号 | 标准/舒适仅影响 UI 壳层/左栏/右栏/设置，不改变译文正文字号；固定行高不裁切 | workspace-contract（`ui_font_size`/`ui-font-comfortable`） | E141 |
+| 限制摘要条 | 左对齐圆角提示，不贴边、不整条压住玻璃 | workspace-contract（`editor-limit-summary`） | E139 |
+| 快捷术语库记忆 | 按项目 key 严格隔离；旧全局值只迁移一次，不能跨项目复用 | workspace-contract（`QUICK_TERM_MAP_KEY`/无全局 set） | E138 |
+| 首段段信息 | 首屏 `readSegment` 不可用时也必须请求 preview-context，不能依赖切段 | workspace-contract（detail 不可用分支 + 缓存重试） | E134 |
+| TM 详情完整内容 | 原文/译文正常换行、不省略；详情限高；展开/收起状态持久化 | workspace-contract（`detailBodyHtml`/wrap/`HIT_DETAIL_EXPANDED_KEY`） | E142 |
+| 双窗格选区 | 先选原文再选译文后，点工具条不丢任一选区 | workspace-contract（`#editorActions` 保留选区） | E143 |
+| 筛选/跳转/动作组 | 全文筛选常开、无多余筛选按钮；跳转无箭头；动作组无白框并浮在编辑器羽化层上 | workspace-contract（`filterBtn` 不存在、`editor-actions` 透明） | E144 |
+| 界面小字 | 限制/字数统计/跳转快捷键等随界面字号档位放大，保留 muted 对比 | workspace-contract（comfortable 覆盖） | E144 |
+| TM/TB 列表与详情 | 列表两行式，不再显示换行计数；TB 库名/真实 Tag 行内；详情固定约 44%、正文 13px、展开状态持久化 | workspace-contract（`hit-line`/44%/`HIT_DETAIL_EXPANDED_KEY`） | E145 |
+
 ## 本地未发布（QA/布局/高亮）
 
 | 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
