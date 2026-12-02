@@ -184,4 +184,4 @@
 | 动效规范 | 动效 token 分级；高频/长列表/输入/布局变化不动；减少动效和性能模式硬降级；弹层轻量入场 | `tests/test_motion_spec.py`；`docs/MOTION.md` | E146 |
 | 账号页返回 | 已加载工作区时，账号页可返回，不强制重新登录 | `workspace-contract`（`welcomeBack`/`syncWelcomeBack`） | E147 |
 | 译文行号真实性 | 译文行号只到真实译文行数；source-only 行只保留原文 | `workspace-contract`（`target-gap`） | E147 |
-| Tag 胶囊/深色标点 | Tag 使用独立中性胶囊底，深色下标点高亮提亮 | `workspace-contract`（tag/punct tokens） | E147 |
+| Tag 原版文字/深色对比 | 保持透明文字 tag；当前行加轻度文字分离，深色模式提亮语义色；深色标点高亮 | `workspace-contract`（tag/current-row/dark punct） | E147 |

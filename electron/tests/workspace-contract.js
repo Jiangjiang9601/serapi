@@ -537,9 +537,11 @@ assert.ok(!html.includes('PyQt6') && !html.includes('Workspace prototype')
 assert.ok(app.includes('const targetCells = hasTarget') && app.includes('target-gap')
   && app.includes('if (!hasTarget) classes.push("source-only")'),
   'target line numbers stop at the real target line count while source-only rows remain');
-assert.ok(css.includes('--tag-chip-bg') && css.includes('border: 1px solid var(--tag-chip-border')
+assert.ok(!css.includes('--tag-chip-bg') && !css.includes('--tag-chip-border')
+  && css.includes('.code-row.current .tag-pill { text-shadow: 0 1px 0 rgba(255, 255, 255,')
+  && css.includes('body.dark .tag-pill { color: #f0e8dc; background: transparent;')
   && css.includes('body.dark ::highlight(punct-full)') && css.includes('body.dark ::highlight(punct-half)'),
-  'tag capsules have a distinct chip surface and dark punctuation has a brighter channel');
+  'tags keep the original flat text style with current-row/dark contrast, and dark punctuation is brighter');
 assert.ok(css.includes('.section-head b { color: var(--faint); font-family: var(--font-ui)')
   && css.includes('.filter-info { margin-left: auto; color: var(--muted); font: 10px var(--font-ui)'),
   'user-facing counts follow the UI font setting');
