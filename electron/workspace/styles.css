@@ -318,6 +318,7 @@ body.dark.has-window-bg .editor { background: rgba(30, 34, 35, var(--editor-alph
   background: var(--panel); position: relative;
   border-radius: var(--radius-panel);
   clip-path: inset(0 round var(--radius-panel));
+  isolation: isolate;
 }
 @supports (corner-shape: squircle) {
   .editor { corner-shape: squircle; }
@@ -390,7 +391,11 @@ body.dark .line-limit.row-over { background: rgba(74, 48, 32, .72); color: #f0b2
 .col-label { display: flex; align-items: center; justify-content: space-between; padding: 0 3px 0 36px; }
 .col-label.target { padding-left: 40px; }
 .col-hint { color: var(--faint); font-weight: 400; letter-spacing: 0; text-transform: none; font-size: 9px; }
-.code-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--line) 75%, transparent) transparent; outline: none; }
+.code-scroll {
+  flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--line) 75%, transparent) transparent;
+  outline: none; border-radius: 12px; background-clip: padding-box;
+}
 .code-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
 .code-scroll::-webkit-scrollbar-track { background: transparent; }
 .code-scroll::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--line) 75%, transparent); border-radius: 999px; }
@@ -1925,7 +1930,7 @@ body.dark ::highlight(serapi-target-memory) { background-color: rgba(143, 212, 1
   background: linear-gradient(180deg,
     rgba(var(--glass-scrim-rgb), var(--glass-scrim-top)),
     rgba(var(--glass-scrim-rgb), var(--glass-scrim-bottom)));
-  border: 1px solid rgba(255,255,255,.22);
+  border: 1px solid transparent;
   backdrop-filter: blur(8px) saturate(1.04);
 }
 .editor::before {
@@ -1959,10 +1964,24 @@ body.perf-lite .editor::before { backdrop-filter: none; }
   background: linear-gradient(180deg,
     rgba(var(--glass-scrim-rgb), var(--glass-scrim-top)),
     rgba(var(--glass-scrim-rgb), var(--glass-scrim-bottom)));
-  border: 1px solid rgba(255,255,255,.22);
+  border: 1px solid transparent;
   backdrop-filter: blur(8px) saturate(1.04);
 }
 .rail > :not(.rail-reading-layer) { position: relative; z-index: 1; }
+/* When the reading layer is active, the outer border recedes and a faint
+   inner highlight keeps the glass silhouette readable. */
+body.has-window-bg:not(.bg-edge-only) .panel {
+  border-color: rgba(255,255,255,.24);
+  box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.18);
+}
+/* `has-window-bg` rules appear later than the base edge-only rule; keep the
+   edge-only editor opaque instead of letting the transparent editor surface
+   show its square code-scroll behind it. */
+body.bg-edge-only.has-window-bg .editor { background: var(--panel); }
+body.has-window-bg:not(.bg-edge-only) .center > .info-promoted {
+  border-color: rgba(255,255,255,.24);
+  box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.18);
+}
 body.has-window-bg:not(.bg-edge-only) .rail-reading-layer { opacity: 1; }
 body.bg-edge-only .rail-reading-layer { opacity: 0; }
 body.perf-lite .rail-reading-layer { backdrop-filter: none; }
@@ -1987,7 +2006,7 @@ body.perf-lite .rail-reading-layer { backdrop-filter: none; }
   background: linear-gradient(180deg,
     rgba(var(--glass-scrim-rgb), var(--glass-scrim-top)),
     rgba(var(--glass-scrim-rgb), var(--glass-scrim-bottom)));
-  border: 1px solid rgba(255,255,255,.22);
+  border: 1px solid transparent;
   backdrop-filter: blur(8px) saturate(1.04);
 }
 body.has-window-bg:not(.bg-edge-only) .center > .info-promoted::before { opacity: 1; }
@@ -2024,6 +2043,7 @@ body.dark { --muted: #b0a79a; --faint: #948b7f; }
   border: 1px solid rgba(255,255,255,.7); border-radius: 18px;
   background: var(--panel-soft); box-shadow: var(--shadow);
   backdrop-filter: blur(18px); max-height: 188px; overflow: hidden;
+  transition: background-color var(--motion), border-color var(--motion), box-shadow var(--motion);
 }
 body.has-window-bg .center > .info-promoted {
   background: rgba(248,244,237,var(--panel-alpha));
