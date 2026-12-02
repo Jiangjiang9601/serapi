@@ -731,10 +731,17 @@
 <div class="tour-layer" id="tourLayer" hidden>
   <div class="tour-hole" id="tourHole"></div>
   <div class="tour-card" id="tourCard" role="dialog" aria-modal="true" aria-labelledby="tourTitle">
-    <div class="tour-eyebrow">快速上手 <span id="tourStep">1 / 4</span></div>
-    <h2 id="tourTitle">段列表</h2>
-    <p id="tourBody">这里是文档的全部段落。点击任意段即可切换；顶部可以跳转、筛选和按状态查看进度。</p>
-    <div class="tour-actions"><button class="text-btn" id="tourSkip" type="button">跳过</button><button class="primary-btn" id="tourNext" type="button">下一步</button></div>
+    <div class="tour-eyebrow"><span id="tourMode">新手引导 · 详细版</span><span class="tour-step" id="tourStep">1 / 20</span></div>
+    <div class="tour-chapter" id="tourChapter" hidden><b>01 · 工作区</b><span>第 1 / 6 分区</span></div>
+    <h2 id="tourTitle">文档上下文：我在翻什么？</h2>
+    <p id="tourBody">顶栏显示当前项目、文件和语言方向；切换 memoQ 文档后会自动刷新。</p>
+    <ul class="tour-features" id="tourFeatures" hidden></ul>
+    <div class="tour-progress" id="tourProgress" hidden></div>
+    <div class="tour-actions">
+      <button class="tour-switch" id="tourSwitch" type="button">切换简洁版</button>
+      <button class="text-btn" id="tourSkip" type="button">跳过</button>
+      <button class="primary-btn" id="tourNext" type="button">下一步</button>
+    </div>
   </div>
 </div>
 <div class="punct-tip" id="punctTip" hidden>

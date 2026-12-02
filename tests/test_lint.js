@@ -139,4 +139,48 @@ ret = L.analyze({ source: [txt('12'), { t: 'newline' }, txt('1234')], target: [t
   rules: { digits: false, tags: false, width: false, terms: false, lineLength: true } });
 assert.ok(ret.warnings.some((w) => w.rule === 'lineLength' && w.compare === 'source-max'), ret.warnings);
 
+
+// 8) 术语最长匹配：长术语已采用时，被覆盖的短术语不再误报。
+ret = L.analyze({
+  source: [txt('攻撃力が高い')],
+  target: [txt('攻击力很高')],
+  terms: [
+    { source: '攻撃', target: '打击' },
+    { source: '攻撃力', target: '攻击力' },
+  ],
+  rules: { digits: false, tags: false, width: false, terms: true, lineLength: false },
+});
+assert.strictEqual(ret.warnings.length, 0, ret.warnings);
+
+// 8b) 长术语覆盖区间外的短术语仍按目标子串判断。
+ret = L.analyze({
+  source: [txt('攻撃力と攻撃')],
+  target: [txt('攻击力与打击')],
+  terms: [
+    { source: '攻撃', target: '打击' },
+    { source: '攻撃力', target: '攻击力' },
+  ],
+  rules: { digits: false, tags: false, width: false, terms: true, lineLength: false },
+});
+assert.strictEqual(ret.warnings.length, 0, ret.warnings);
+
+// 8c) 英文术语按词边界，不能把 capitals 里的 api 当成已采用。
+ret = L.analyze({
+  source: [txt('Use API here')],
+  target: [txt('Use capitals here')],
+  terms: [{ source: 'API', target: 'API' }],
+  rules: { digits: false, tags: false, width: false, terms: true, lineLength: false },
+});
+assert.strictEqual(ret.warnings.length, 1, ret.warnings);
+assert.strictEqual(ret.warnings[0].rule, 'terms');
+
+// 8d) 英文术语大小写和全角/半角归一化后不应误报。
+ret = L.analyze({
+  source: [txt('api')],
+  target: [txt('ＡＰＩ')],
+  terms: [{ source: 'API', target: 'API' }],
+  rules: { digits: false, tags: false, width: false, terms: true, lineLength: false },
+});
+assert.strictEqual(ret.warnings.length, 0, ret.warnings);
+
 console.log('LINT_TEST: PASS');

@@ -4,6 +4,14 @@
 > 每次新增功能、修 P0/P1 bug、改长文档/写回/焦点逻辑，都要在对应行补证据。
 > P0 红线本身见 `docs/MUST_DO.md` 和 `docs/P0_GUARD_INDEX.md`。
 
+## 2026-12-03 本地（2.1.6 之后，待发版）
+
+| 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
+|---|---|---|---|
+| 术语高亮即时性 | 译文输入/compositionend 后只重算当前译文高亮；不重建源文/列表；35ms 合并，不等待 hits 重载 | workspace-contract（`targetOnly`/`termHighlightPendingFull`/`compositionend`） | E150 |
+| QA 术语匹配 | 长源术语优先，短词被覆盖不重复报；英文按词边界；NFKC + 大小写归一；目标多译文任一存在即视为采用 | `tests/test_lint.js`（最长覆盖、区间外短词、词边界、全半角） | E151 |
+| 详细版引导 | 默认 14 步、图标+功能名、每步一句；可切回现有 4 步；切换按分区对齐；不显示实现细节文案 | workspace-contract（`DETAILED_TOUR_STEPS`/`TOUR_MODE_KEY`/`tourSwitch`/`tourFeatures`/无 350ms） | E152 |
+
 ## 2.1.6 协作刷新与空状态（待真机）
 
 | 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |

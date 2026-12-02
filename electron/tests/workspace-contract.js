@@ -122,6 +122,14 @@ assert.ok(app.includes('moveTargetCaret'), 'arrow keys navigate target lines');
 assert.ok(app.includes('tbShowLanguages'), 'TB detail display settings present');
 assert.ok(app.includes('qaRulesEdit'), 'QA rules open in a dedicated editor window');
 assert.ok(app.includes('termHighlightTerms'), 'TB terms highlight source and target');
+assert.ok(app.includes('scheduleTermHighlights({ targetOnly: true })')
+  && app.includes('termHighlightPendingFull') && app.includes('targetOnly')
+  && app.includes('compositionend'),
+  'typing refreshes target term highlights without rebuilding the whole highlight set');
+const lintSource = fs.readFileSync(path.join(root, '..', 'bridge', 'lint.js'), 'utf8');
+assert.ok(lintSource.includes('normalizeTerm') && lintSource.includes('latinBoundary')
+  && lintSource.includes('candidates.sort') && lintSource.includes('targetHas'),
+  'QA terms use normalized longest-source matching with word boundaries');
 assert.ok(app.includes('tmDiffHtml'), 'TM detail shows source diff');
 assert.ok(app.includes('termDeleteReq'), 'term delete API is wired');
 assert.ok(app.includes('appConfirm'), 'destructive actions use in-app confirmation');
@@ -298,8 +306,16 @@ assert.ok(html.includes('tourLayer') && app.includes('const TOUR_KEY') && html.i
 assert.ok(app.includes('settings.hidden = true') && app.includes('positionTour();')
   && !css.includes('transition: left .18s ease'),
   'replay returns to the workspace and the spotlight positions without a slide transition');
-assert.ok(app.includes('if (event.key === "Escape" && !layer.hidden)'),
-  'the onboarding tour closes with Escape as documented');
+assert.ok(app.includes('const DETAILED_TOUR_STEPS') && app.includes('TOUR_MODE_KEY')
+  && app.includes('switchTourMode') && html.includes('id="tourSwitch"')
+  && html.includes('id="tourFeatures"') && html.includes('id="tourChapter"')
+  && app.includes('const TOUR_ICONS') && css.includes('.tour-fi')
+  && (app.match(/chapter: "0[1-6] ·/g) || []).length === 14
+  && css.includes('.tour-features') && css.includes('.tour-chapter')
+  && !app.includes('350ms') && !html.includes('350ms'),
+  'detailed onboarding is the default, switches to the four-step tour, and keeps copy free of timing trivia');
+assert.ok(app.includes('if (event.key === "Escape")') && app.includes('advanceTour(-1)'),
+  'the onboarding tour closes with Escape and supports back/forward');
 assert.ok(html.includes('id="showContextCard"') && html.includes('id="showDictCard"')
   && app.includes('show_context_card') && app.includes('show_dict_card')
   && app.includes('applyWorkspaceCardVisibility'),

@@ -278,22 +278,119 @@
 
     /* 4. TB 术语违例：只检查带目标术语的 TB 命中；原文包含、译文不包含才报。 */
     if (enabled('terms')) {
-      var terms = input.terms || [];
-      var seen = {};
-      for (var ti = 0; ti < terms.length; ti++) {
-        var hit = terms[ti] || {};
+      var termInputs = input.terms || [];
+      function normalizeTerm(value) {
+        var text = String(value == null ? '' : value);
+        try { text = text.normalize('NFKC'); } catch (e) {}
+        return text.toLocaleLowerCase().replace(/\s+/g, ' ').trim();
+      }
+      function hasCjk(value) { return /[\u3040-\u30ff\u3400-\u9fff]/.test(value); }
+      function latinTerm(value) { return /[a-z]/i.test(value) && !hasCjk(value); }
+      function latinBoundary(haystack, at, length) {
+        var before = at === 0 || !/[a-z0-9]/.test(haystack.charAt(at - 1));
+        var after = at + length >= haystack.length || !/[a-z0-9]/.test(haystack.charAt(at + length));
+        return before && after;
+      }
+      function sourceOccurrences(haystack, needle) {
+        var out = [];
+        if (!haystack || !needle) return out;
+        if (latinTerm(needle)) {
+          var fromLatin = 0;
+          while (fromLatin <= haystack.length - needle.length) {
+            var atLatin = haystack.indexOf(needle, fromLatin);
+            if (atLatin < 0) break;
+            if (latinBoundary(haystack, atLatin, needle.length)) {
+              out.push({ start: atLatin, end: atLatin + needle.length });
+            }
+            fromLatin = atLatin + Math.max(1, needle.length);
+          }
+        } else {
+          var from = 0;
+          while (from <= haystack.length - needle.length) {
+            var at = haystack.indexOf(needle, from);
+            if (at < 0) break;
+            out.push({ start: at, end: at + needle.length });
+            from = at + Math.max(1, needle.length);
+          }
+        }
+        return out;
+      }
+      function targetHas(group, normalizedTarget) {
+        for (var gi = 0; gi < group.targets.length; gi++) {
+          var target = group.targets[gi].normalized;
+          if (latinTerm(target)) {
+            var targetFrom = 0;
+            while (targetFrom <= normalizedTarget.length - target.length) {
+              var targetAt = normalizedTarget.indexOf(target, targetFrom);
+              if (targetAt < 0) break;
+              if (latinBoundary(normalizedTarget, targetAt, target.length)) return true;
+              targetFrom = targetAt + Math.max(1, target.length);
+            }
+          } else if (normalizedTarget.indexOf(target) >= 0) {
+            return true;
+          }
+        }
+        return false;
+      }
+      var normalizedSource = normalizeTerm(srcPlain);
+      var normalizedTarget = normalizeTerm(tgtPlain);
+      var bySource = {};
+      var groups = [];
+      for (var ti = 0; ti < termInputs.length; ti++) {
+        var hit = termInputs[ti] || {};
         var sTerm = termText(hit, 'source');
         var tTerm = termText(hit, 'target');
         if (!sTerm || !tTerm) continue;
-        if (srcPlain.indexOf(sTerm) < 0) continue;
-        if (tgtPlain.indexOf(tTerm) >= 0) continue;
-        var key = sTerm + '\u0000' + tTerm;
-        if (seen[key]) continue;
-        seen[key] = 1;
-        var termLine = firstLine(srcLines, sTerm);
-        add('terms', termLine, '术语未采用：' + sTerm + ' → ' + tTerm,
-            { sourceTerm: sTerm, targetTerm: tTerm, match: sTerm, side: 'source',
-              lineText: srcLines[termLine] });
+        var normalizedSourceTerm = normalizeTerm(sTerm);
+        var normalizedTargetTerm = normalizeTerm(tTerm);
+        if (!normalizedSourceTerm || !normalizedTargetTerm) continue;
+        var group = bySource[normalizedSourceTerm];
+        if (!group) {
+          group = { source: sTerm, normalized: normalizedSourceTerm, targets: [] };
+          bySource[normalizedSourceTerm] = group;
+          groups.push(group);
+        }
+        var duplicateTarget = false;
+        for (var gt = 0; gt < group.targets.length; gt++) {
+          if (group.targets[gt].normalized === normalizedTargetTerm) { duplicateTarget = true; break; }
+        }
+        if (!duplicateTarget) group.targets.push({ display: tTerm, normalized: normalizedTargetTerm });
+      }
+      var candidates = [];
+      for (var gi2 = 0; gi2 < groups.length; gi2++) {
+        var group2 = groups[gi2];
+        var occurrences = sourceOccurrences(normalizedSource, group2.normalized);
+        for (var oi = 0; oi < occurrences.length; oi++) {
+          candidates.push({ start: occurrences[oi].start, end: occurrences[oi].end,
+                            length: occurrences[oi].end - occurrences[oi].start, group: group2 });
+        }
+      }
+      // Longest source term wins; shorter terms inside a selected span are
+      // ignored instead of being reported as a second missing term.
+      candidates.sort(function (a, b) { return b.length - a.length || a.start - b.start; });
+      var selected = [];
+      for (var ci = 0; ci < candidates.length; ci++) {
+        var candidate = candidates[ci];
+        var overlaps = false;
+        for (var si2 = 0; si2 < selected.length; si2++) {
+          if (candidate.start < selected[si2].end && candidate.end > selected[si2].start) {
+            overlaps = true;
+            break;
+          }
+        }
+        if (!overlaps) selected.push(candidate);
+      }
+      var warned = {};
+      for (var wi = 0; wi < selected.length; wi++) {
+        var picked = selected[wi];
+        if (warned[picked.group.normalized]) continue;
+        if (targetHas(picked.group, normalizedTarget)) continue;
+        warned[picked.group.normalized] = 1;
+        var targetLabels = picked.group.targets.map(function (t) { return t.display; }).join(' / ');
+        var termLine = firstLine(srcLines, picked.group.source);
+        add('terms', termLine, '术语未采用：' + picked.group.source + ' → ' + targetLabels,
+            { sourceTerm: picked.group.source, targetTerm: targetLabels,
+              match: picked.group.source, side: 'source', lineText: srcLines[termLine] });
       }
     }
 
