@@ -538,7 +538,7 @@ assert.ok(app.includes('const targetCells = hasTarget') && app.includes('target-
   && app.includes('if (!hasTarget) classes.push("source-only")'),
   'target line numbers stop at the real target line count while source-only rows remain');
 assert.ok(!css.includes('--tag-chip-bg') && !css.includes('--tag-chip-border')
-  && css.includes('.code-row.current .tag-pill { text-shadow: 0 1px 0 rgba(255, 255, 255,')
+  && css.includes('.code-row.current .tag-pill { filter: saturate(1.08) brightness(.94); }')
   && css.includes('body.dark .tag-pill { color: #f0e8dc; background: transparent;')
   && css.includes('body.dark ::highlight(punct-full)') && css.includes('body.dark ::highlight(punct-half)'),
   'tags keep the original flat text style with current-row/dark contrast, and dark punctuation is brighter');

@@ -1045,15 +1045,15 @@ body.dark .toast { background: #f1ece3; color: #171a1b; }
 .tag-pill.tag-bold { font-weight: 800; }
 .tag-pill.tag-italic { font-style: italic; }
 .tag-pill.tag-underline { text-decoration: underline; }
-/* Current-row contrast: keep the flat original, add only a light separation. */
-.code-row.current .tag-pill { text-shadow: 0 1px 0 rgba(255, 255, 255, .62); }
+/* Current-row contrast: keep the flat original; deepen the text slightly instead of adding a halo. */
+.code-row.current .tag-pill { filter: saturate(1.08) brightness(.94); }
 body.dark .tag-pill { color: #f0e8dc; background: transparent; border-color: transparent; }
 body.dark .tag-pill:hover { background: rgba(255, 255, 255, .07); }
 body.dark .tag-pill.tag-placeholder { color: #e8cfa9; background: rgba(199, 173, 134, .12); }
 body.dark .tag-pill.tag-sprite, body.dark .tag-pill.tag-item { color: #a8e6d2; background: transparent; }
 body.dark .tag-pill.tag-newline { color: #f0c58c; background: rgba(199, 173, 134, .13); }
 body.dark .tag-pill.tag-style { color: #d8b9f2; background: rgba(196, 166, 255, .10); }
-body.dark .code-row.current .tag-pill { text-shadow: 0 0 2px rgba(0, 0, 0, .55); }
+body.dark .code-row.current .tag-pill { filter: saturate(1.06) brightness(1.10); }
 
 
 /* Outer theme variants (accent only; layout is fixed). */
