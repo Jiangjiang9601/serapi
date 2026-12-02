@@ -99,8 +99,9 @@
           if (hitSrcCode && hitTgtCode) {
             try { window.__md._termLangs = { src: hitSrcCode, tgt: hitTgtCode }; } catch (e) {}
           }
+          var tbResourceName = String(h.resourceName || h.termBaseName || h.TBName || '');
           tb.push({
-            s: sTerm, t: tTerm, res: String(res || ''),
+            s: sTerm, t: tTerm, res: tbResourceName, tbName: tbResourceName,
             user: String(h.creator || ''), time: String(h.created || '').slice(0, 19),
             modifiedBy: String(h.modifier || ''),
             modifiedTime: String(h.lastModified || '').slice(0, 19),

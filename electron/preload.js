@@ -115,6 +115,13 @@ contextBridge.exposeInMainWorld('serapiHost', {
     return () => ipcRenderer.removeListener('window:state', listener);
   },
   checkUpdate: () => ipcRenderer.invoke('host:check-update'),
+  downloadUpdate: (payload) => ipcRenderer.invoke('host:download-update', payload || {}),
+  onUpdateProgress: (handler) => {
+    if (typeof handler !== 'function') return () => {};
+    const listener = (_event, payload) => handler(payload);
+    ipcRenderer.on('update:progress', listener);
+    return () => ipcRenderer.removeListener('update:progress', listener);
+  },
   projectInfo: () => ipcRenderer.invoke('host:project-info'),
   openExternal: (url) => ipcRenderer.invoke('host:open-external', String(url)),
   pickBackground: () => ipcRenderer.invoke('host:pick-background'),

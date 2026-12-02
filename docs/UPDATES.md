@@ -1,0 +1,34 @@
+# 更新流程
+
+## 目标
+
+应用每次启动 2.5 秒后自动检查更新；发现新版本直接打开更新弹窗，弹窗展示 Release Notes 的“更新摘要”。
+
+用户点击“下载并安装”后：
+
+1. 检查 GitHub Releases，包含 prerelease；
+2. 选择 `Serapi-Setup-<version>.exe`；
+3. 下载并显示进度；
+4. 校验 GitHub Release 资产摘要 `sha256:<64 hex>`；
+5. 校验通过后调用 NSIS 安装包 `/S` 静默安装，应用退出；
+6. 校验失败、缺摘要或下载失败时**不执行安装包**，回退打开 Release 页面。
+
+## 下载源
+
+- 首选官方 GitHub Release 资产（零成本）；
+- 直连失败后尝试可配置镜像：
+  - `SERAPI_UPDATE_MIRRORS=https://mirror-a/,https://mirror-b/`
+  - 未配置时尝试 `https://ghproxy.net/`、`https://gh-proxy.com/`；
+- 镜像只改变下载 URL，最终文件仍按官方 Release 的 SHA256 校验；
+- 不把安装包或校验值提交到仓库。
+
+## 代理
+
+检查更新和下载都走 Electron `net` 会话，继承系统代理/VPN；不使用裸 Node `https` 绕过代理。
+
+## 限制
+
+- 仅 Windows 自动安装；其他平台打开 Release 页面；
+- 缺 GitHub 资产摘要时不自动安装；
+- 第三方镜像是可选回退，不是官方分发；校验失败一律拒绝；
+- 安装包静默参数依赖 electron-builder NSIS 生成物，需在真实 2.0.9 包上复测。

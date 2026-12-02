@@ -24,6 +24,11 @@ raw = {
         "strictTags": True,
         "tagPlanOk": True,
     }],
+    "tb": [{
+        "s": "synthetic source term", "t": "synthetic target term",
+        "res": "Synthetic TB", "tbName": "Synthetic TB",
+        "tbGuid": "synthetic-guid", "entryId": "7",
+    }],
 }
 result = sidecar._workspace_normalize_hits({"raw": raw})
 assert result.get("ok"), result
@@ -33,4 +38,7 @@ assert hit["tgtTokens"][1]["name"] == "mq:ch"
 assert hit["tagDefs"] == [{"id": "1", "name": "mq:ch"}]
 assert hit["strictTags"] is True
 assert hit["tagPlanOk"] is True
+tb = result["hits"][1]
+assert tb["tbName"] == "Synthetic TB", tb
+assert tb["tbGuid"] == "synthetic-guid", tb
 print("SIDECAR_HIT_TOKENS_TEST: PASS")

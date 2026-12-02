@@ -96,7 +96,7 @@
                 }
               } catch (e) {}
               tb.push({ s: h.SourceDisplayText || '', t: h.TargetDisplayText || '',
-                        res: tbName, user: String(tbUser || ''),
+                        res: tbName, tbName: tbName, user: String(tbUser || ''),
                         time: String(tbTime || '').slice(0, 19),
                         modifiedBy: String(tbModifiedBy || ''),
                         modifiedTime: String(tbModifiedTime || '').slice(0, 19),

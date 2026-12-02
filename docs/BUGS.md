@@ -2,6 +2,36 @@
 
 记录已修复或待修复的 bug、根因类别和守卫位置。守卫必须能在同一类问题再次出现时失败。
 
+## 2026-12-02（2.0.9 本地，未提交）
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 长原文把左栏段行撑高，滚轮跳过目标段 | 列表预览误用编辑区 `<br>` | 左栏专用单行 preview 把换行拼成空格；段行固定 64px、无 margin；workspace-contract + SMOKE E122 |
+| 上滑滚轮回到不了上一个选区 | 程序滚动被当作用户滚动 | 区分 `segProgrammaticScrollUntil` 和 `segListUserScrollAt`；500ms 用户滚动租约；提供“回到当前段”按钮；workspace-contract + SMOKE E122 |
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 更新只在用户手动点“检查更新”时发生 | 更新入口 | 每次启动 2.5s 后自动检查；发现新版本直接打开更新弹窗；workspace-contract + SMOKE E121 |
+| 更新弹窗没有本次版本摘要 | Release 信息流 | Release body 增加“更新摘要”段，main 提取后传给弹窗；缺摘要时隐藏；`docs/RELEASE_TEMPLATE.md` + workspace-contract + SMOKE E121 |
+| Windows 仍按 Prerelease 等待 macOS | 发布流程 | workflow 直接 `prerelease:false` + `make_latest:true`；macOS 暂停；`tests/test_release_workflow.py` |
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| TB 详情显示“术语库：术语库” | 占位值被当成库名 | 未知库名不渲染该行；真实名称来自命中字段/术语库列表缓存；workspace-contract + SMOKE E120 |
+| Ctrl+Q / Ctrl+E 后右栏 TM/TB 不刷新 | 事件未失效缓存 | `term-quick-result` 和添加/编辑结果统一走 `afterTermMutation` + 工作区刷新；workspace-contract + SMOKE E120 |
+| Ctrl+K 详情信息顺序不适合人类阅读 | 信息架构 | 改为编辑者/时间/项目/TM 来源文件名的 2×2 网格，移除匹配率；workspace-contract + SMOKE E120 |
+| 打开新项目需手动切回工作区 | 导航自动化 | 文档导航时重新武装 `autoReturnArmed`，发 `engine-document-opened`，listRows 后自动切回；workspace-contract + SMOKE E120 |
+| 首次使用缺少工作区引导 | 新手体验 | 4 步高亮引导 + 设置重看入口；看过标记只写一次；workspace-contract + SMOKE E120 |
+| 设置里重看引导时仍停在设置页，且高亮框有低帧位移动画 | 引导入口/动画 | 重看前先关闭设置；移除 spotlight 位移动画，每步直接同步定位；workspace-contract + SMOKE E120 |
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| TB 命中看不出术语来自哪个库 | 数据未展示 | sidecar 增加 `tbName`；右栏列表/详情显示术语库名；`test_sidecar_hit_tokens.py` + workspace-contract + SMOKE E119 |
+| 首次 Ctrl+Q 静默写入 memoQ 主库 | 默认库回退 | 无记忆时打开术语选择；库失效时不再自动选第一个；新版指定 `tbGuid` 不再走只能写主库的 `/terms/quick-add`；SMOKE E119 待真机验证新版 QTermService 路径 |
+| 译文单个视觉行时上下键无反应 | 键盘导航 | 视觉行判断后 `moveTargetCaret` 失败时用 `adjacentVisibleSegment` 切相邻段；workspace-contract + SMOKE E119 |
+| 空格蓝点压在文字上/过低于基线 | overlay 定位 | 蓝点改为空格行高 52% 垂直居中，半角 3px、全角 5px；workspace-contract + SMOKE E119 |
+| 点击更新只打开下载页 | 更新流程 | 校验发布包 SHA256 后静默安装；直连失败才走镜像；缺摘要不执行；workspace-contract + SMOKE E119 |
+
 ## 2026-12-01（2.0.8 开发中）
 
 | bug | 根因类别 | 守卫 |

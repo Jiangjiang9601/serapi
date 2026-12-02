@@ -16,7 +16,7 @@
 
 # 发布检查清单（Release Gate）
 
-> **Windows Prerelease（2026-11-30 起）**：tag 只触发 Windows workflow，Release 默认 Prerelease；Windows 包必须构建。本轮 macOS 包不打，也不跑 mac workflow/runner。细则见 `RELEASE_WINDOWS_PRERELEASE.md`。未跑全量 N1–N24 时，必须在 Release notes 明列未覆盖项。
+> **Windows Release（2026-12-02 起）**：tag 只触发 Windows workflow，Release 直接发布为正式 release 并标记 latest；Windows 包必须构建。本轮 macOS 包不打、不等待 macOS 回执，也不跑 mac workflow/runner。细则见 `RELEASE_WINDOWS_PRERELEASE.md`。未跑全量 N1–N24 时，必须在 Release notes 明列未覆盖项。
 
 ## 1. 代码与测试
 
@@ -51,17 +51,16 @@
 
 ## 5. 发布节奏
 
-- [ ] **Windows Prerelease**：tag 只触发 Windows workflow，Release 默认 Prerelease；Windows 包必须构建
-- [ ] minor/major 仍按完整冒烟与回执执行
+- [ ] **Windows Release**：tag 只触发 Windows workflow，Release 直接发布为正式 release 并标记 latest；Windows 包必须构建
+- [ ] minor/major 仍按完整冒烟执行
 - [ ] Release notes 明列未覆盖的真机项
+- [ ] `docs/RELEASE_$ver.md` 含“更新摘要”，供应用内更新弹窗展示
 
-## 5.1 macOS 贡献者验收（不跑本仓库 runner）
+## 5.1 macOS（暂停）
 
-- [ ] tag 触发的 release workflow 只产 Windows 产物，并默认标记 **Prerelease**
-- [ ] 本轮 macOS 包不打；需要时后续由贡献者按 [RELEASE_MACOS.md](RELEASE_MACOS.md) 在本机构建并贴回执
-- [ ] 回执通过后，维护者把同一个 Release promote 为 latest（`gh release edit <tag> --prerelease=false --latest`）
-- [ ] 没有 macOS 包时不影响 Windows Prerelease；是否 promote latest 由维护者确认
-- [ ] 不在本仓库添加 `offline / macOS` 或 `build-mac` job；需要时另开 self-hosted 手动 workflow
+- [ ] 本轮 macOS 包不打；macOS 贡献者暂停，不等待 macOS 回执
+- [ ] 不在本仓库添加 `offline / macOS` 或 `build-mac` job；恢复时另评审
+- [ ] 没有 macOS 包不影响 Windows 正式 release
 
 
 ## 6. 合规

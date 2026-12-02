@@ -55,6 +55,7 @@
 - [ ] **Windows Prerelease**：tag 只跑 Windows workflow，Release 默认 Prerelease；Windows 包必须构建；本轮 macOS 包不打、不跑 mac workflow；细则见 `docs/RELEASE_WINDOWS_PRERELEASE.md`
 - [ ] minor/major 版本仍要求完整 N1–N24 冒烟通过
 - [ ] patch 未跑全量冒烟时，Release notes 必须明列未覆盖项
+- [ ] `docs/RELEASE_$ver.md` 含“更新摘要”，并同步到应用内更新弹窗
 - [ ] 不日内连发版本：每次发布 = CI + 文档 + 潜在热修的一整条 token 链，取消发布就是省钱
 
 ## 7. 跨平台纪律（2026-11-29 起）

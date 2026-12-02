@@ -16,6 +16,7 @@ const virtualBlockPromises = new Map();
 let virtualScrollTimer = 0;
 let virtualHoverTimer = 0;
 let segListUserScrollAt = 0;
+let segProgrammaticScrollUntil = 0;
 let virtualPriorityUntil = 0;
 const similarSeen = new Map();
 let similarCandidates = [];
@@ -41,6 +42,9 @@ const HITS_CACHE_TTL_MS = 60000;
 const HITS_REVALIDATE_AFTER_MS = 5000;
 const HITS_AUTO_REFRESH_MS = 20000;
 let hitsAutoRefreshTimer = 0;
+let termBaseNameByGuid = Object.create(null);
+let termBaseLookupPending = false;
+let termBaseLookupDone = false;
 let termHighlightTimer = null;
 let projectInfo = {};
 let nativeProgress = null;
@@ -813,6 +817,9 @@ async function refreshPageMeta() {
     if (previousFile && file && previousFile !== file) {
       nativeProgress = null;
       nativeCounts = null;
+      termBaseNameByGuid = Object.create(null);
+      termBaseLookupPending = false;
+      termBaseLookupDone = false;
       nativeProgressAt = 0;
       nativeProgressAttemptAt = 0;
     }
@@ -886,6 +893,7 @@ function applySnapshot(snapshot) {
   }
   updateDataSource();
   scheduleSimilarRefresh(120);
+  setTimeout(() => { try { maybeShowTour(); } catch (_) {} }, 500);
   return true;
 }
 
@@ -1330,9 +1338,10 @@ function segTagsHtml(seg) {
   }).join("");
 }
 
-function inlineRunHtml(seg, runs, fallbackText, tags, tagClass) {
+function inlineRunHtml(seg, runs, fallbackText, tags, tagClass, singleLine) {
   const cls = tagClass || "seg-tag";
   const tagList = Array.isArray(tags) ? tags : [];
+  const lineJoin = singleLine ? " " : "<br>";
   if (Array.isArray(runs) && runs.length) {
     const lines = Array.isArray(runs[0]) ? runs : [runs];
     let tagIndex = 0;
@@ -1343,8 +1352,8 @@ function inlineRunHtml(seg, runs, fallbackText, tags, tagClass) {
         return `<span class="${cls}" title="${esc(label)}">${esc(label)}</span>`;
       }
       return esc(String(run && (run.v != null ? run.v : run.text) || ""))
-        .replace(/\n/g, "<br>");
-    }).join("")).join("<br>");
+        .replace(/\n/g, lineJoin);
+    }).join("")).join(lineJoin);
   }
   let text = String(fallbackText || "");
   let tagIndex = 0;
@@ -1356,12 +1365,12 @@ function inlineRunHtml(seg, runs, fallbackText, tags, tagClass) {
   });
 }
 
-function sourceInlineHtml(seg, tagClass) {
-  return inlineRunHtml(seg, seg && seg.srcRuns, seg && seg.src, seg && seg.srcTags, tagClass);
+function sourceInlineHtml(seg, tagClass, singleLine) {
+  return inlineRunHtml(seg, seg && seg.srcRuns, seg && seg.src, seg && seg.srcTags, tagClass, singleLine);
 }
 
-function targetInlineHtml(seg, tagClass) {
-  return inlineRunHtml(seg, seg && seg.tgtRuns, seg && seg.tgt, seg && seg.tgtTags, tagClass || "seg-tag");
+function targetInlineHtml(seg, tagClass, singleLine) {
+  return inlineRunHtml(seg, seg && seg.tgtRuns, seg && seg.tgt, seg && seg.tgtTags, tagClass || "seg-tag", singleLine);
 }
 
 let segListDelegationBound = false;
@@ -1470,11 +1479,17 @@ function initSegmentScrollLoader() {
     virtualHoverTimer = setTimeout(() => loadVirtualBlock(no), 70);
   }, { passive: true });
   list.addEventListener("scroll", () => {
+    if (Date.now() > segProgrammaticScrollUntil) segListUserScrollAt = Date.now();
+    updateSegReturn();
     if (virtualRowsEnabled) { scheduleVirtualScroll(); return; }
     if (segLoadMoreInFlight) return;
     if (list.scrollTop <= 70) loadMoreSegments("up");
     else if (list.scrollTop + list.clientHeight >= list.scrollHeight - 90) loadMoreSegments("down");
   }, { passive: true });
+  document.querySelector("#segReturn")?.addEventListener("click", () => {
+    const seg = segments[state.current];
+    if (seg) revealSegmentInList(seg.no, "center");
+  });
 }
 
 let segmentListRenderTimer = 0;
@@ -1502,7 +1517,7 @@ function segmentRowHtml(s, active) {
   const qa = s.qa ? `<span class="seg-qas">● ${s.qa}</span>` : "";
   return `<div class="seg ${active ? "active" : ""}" data-no="${s.no}" data-status="${normalizeStatus(s.status)}">
     <div class="seg-no">${s.no}</div><div class="seg-indicator"></div>
-    <div class="seg-txt"><div class="seg-src">${sourceInlineHtml(s)}</div><div class="seg-tgt">${targetInlineHtml(s)}</div>
+    <div class="seg-txt"><div class="seg-src">${sourceInlineHtml(s, "seg-tag", true)}</div><div class="seg-tgt">${targetInlineHtml(s, "seg-tag", true)}</div>
       <div class="seg-meta"><span class="badge ${statusClassOf(s.status)}">${statusLabel(s.status)}</span>${qa}<span class="seg-rate">${rate}</span></div>
     </div></div>`;
 }
@@ -1594,6 +1609,19 @@ function measureSegmentWindow() {
   }
 }
 
+function updateSegReturn() {
+  const btn = document.querySelector("#segReturn");
+  const list = document.querySelector("#segList");
+  if (!btn || !list) return;
+  const seg = segments[state.current];
+  if (!seg) { btn.hidden = true; return; }
+  const row = list.querySelector(`.seg[data-no="${seg.no}"]`);
+  if (!row) { btn.hidden = false; return; }
+  const box = list.getBoundingClientRect();
+  const rect = row.getBoundingClientRect();
+  btn.hidden = rect.bottom > box.top + 4 && rect.top < box.bottom - 4;
+}
+
 function revealSegmentInList(no, block) {
   scrollSegmentListTo(no, block || "center");
   // Virtual rows can be replaced after the first paint; re-assert after the
@@ -1607,7 +1635,7 @@ function ensureSegmentVisible(no) {
   const list = document.querySelector("#segList");
   if (!list || Number(segments[state.current] && segments[state.current].no) !== Number(no)) return;
   // Never fight an intentional wheel/scrollbar gesture after selecting a row.
-  if (Date.now() - segListUserScrollAt < 280) return;
+  if (Date.now() - segListUserScrollAt < 500) return;
   const row = list.querySelector(`.seg[data-no="${no}"]`);
   if (!row) return;
   const box = list.getBoundingClientRect();
@@ -1622,7 +1650,10 @@ function scrollSegmentListTo(no, block) {
   const rows = visibleSegments();
   if (!(virtualRowsEnabled && rows.length > SEG_WINDOW_THRESHOLD)) {
     const row = listEl.querySelector(`.seg[data-no="${no}"]`);
-    if (row) row.scrollIntoView({ block: block || "nearest" });
+    if (row) {
+      segProgrammaticScrollUntil = Date.now() + 400;
+      row.scrollIntoView({ block: block || "nearest" });
+    }
     return;
   }
   const layout = segLayoutMetrics(rows);
@@ -1632,6 +1663,7 @@ function scrollSegmentListTo(no, block) {
   const target = block === "center"
     ? layout.offsets[index] - Math.max(0, (viewport - segRowHeight(no)) / 2)
     : layout.offsets[index];
+  segProgrammaticScrollUntil = Date.now() + 400;
   segWindowState = null;
   listEl.scrollTop = Math.max(0, Math.min(layout.total - viewport, target));
   renderSegmentList();
@@ -1661,6 +1693,7 @@ function renderSegmentList(options) {
     if (PERF_ON) perfAdd("renderSegmentList", performance.now() - __perfT0,
       { rows: segWindowState ? segWindowState.end - segWindowState.start : 0 });
     bindSegmentListDelegation();
+    updateSegReturn();
     return;
   }
   segWindowState = null;
@@ -1707,6 +1740,7 @@ function renderSegmentList(options) {
     : virtualRowsEnabled ? virtualTotal : rows.length;
   if (PERF_ON) perfAdd("renderSegmentList", performance.now() - __perfT0, { rows: rows.length });
   bindSegmentListDelegation();
+  updateSegReturn();
 }
 
 function formatContextText(text) {
@@ -2584,10 +2618,9 @@ function renderPunctuationView() {
       const dot = document.createElement("span");
       dot.className = "space-dot " + (ch === "　" ? "full" : "half");
       dot.style.left = `${rect.left - paneRect.left + pane.scrollLeft + rect.width / 2}px`;
-      // Sit the marker below the text baseline, not in the middle of the
-      // glyph box. Mixed Latin/CJK line boxes are tall enough that 0.64h
-      // visually collides with letters and digits.
-      dot.style.top = `${rect.top - paneRect.top + pane.scrollTop + rect.height - 3}px`;
+      // Center the marker in the space cell, but keep it tiny so it reads as
+      // an inter-word mark rather than a dot painted over a neighboring glyph.
+      dot.style.top = `${rect.top - paneRect.top + pane.scrollTop + rect.height * 0.52}px`;
       frag.appendChild(dot);
       dots += 1;
     }
@@ -3057,6 +3090,27 @@ function scheduleTermHighlights() {
   termHighlightTimer = setTimeout(applyTermHighlights, 40);
 }
 
+function termBaseDisplayName(hit) {
+  if (!hit) return "";
+  const mapped = hit.tbGuid ? termBaseNameByGuid[String(hit.tbGuid)] : "";
+  return String(hit.tbName || mapped || "").trim();
+}
+
+function requestTermBaseNames() {
+  const overlay = document.querySelector("#termOverlay");
+  if (termBaseLookupDone || termBaseLookupPending || (overlay && !overlay.hidden)) return;
+  const missing = hits.some((hit) => hit && hit.type === "TB" && hit.tbGuid
+    && !String(hit.tbName || termBaseNameByGuid[String(hit.tbGuid)] || "").trim());
+  if (!missing) return;
+  termBaseLookupPending = true;
+  termBaseLookupDone = true;
+  const req = nextTermReq();
+  try {
+    const task = window.serapiHost.invokeEngineApi("termContextReq", [req]);
+    if (task && task.catch) task.catch(() => { termBaseLookupPending = false; termBaseLookupDone = false; });
+  } catch (_) { termBaseLookupPending = false; }
+}
+
 function renderHits() {
   const list = visibleHits();
   $("#hitCount").textContent = list.length;
@@ -3080,10 +3134,12 @@ function renderHits() {
     const idx = hits.indexOf(h);
     const typeClass = `hit-type-${String(h.type || "").toLowerCase()}`;
     const rateText = h.type === "TM" ? String(h.rate || "TM") : h.type;
+    const tbLabel = h.type === "TB" ? termBaseDisplayName(h) : "";
+    const tbLine = tbLabel ? `<div class="hit-tb">${esc(tbLabel)}</div>` : "";
     return `<div class="hit ${typeClass} ${idx === state.selectedHit ? "selected" : ""}" data-index="${idx}" tabindex="0" title="Ctrl+${i + 1} 插入">
       <div class="hit-no">${i + 1}</div>
       <div class="hit-rate ${h.type === "TB" ? "tb" : (h.type === "AR" ? "ar" : "")}">${rateText}</div>
-      <div class="hit-text"><div class="hit-src">${esc(h.src)}</div><div class="hit-tgt">${esc(h.tgt)}</div>${hitTagBadge(h)}</div></div>`;
+      <div class="hit-text"><div class="hit-src">${esc(h.src)}</div><div class="hit-tgt">${esc(h.tgt)}</div>${tbLine}${hitTagBadge(h)}</div></div>`;
   }).join("") : '<div class="rail-empty">当前段没有记忆或术语命中</div>';
   $$("#hitList .hit").forEach((el) => {
     const choose = () => selectHit(Number(el.dataset.index));
@@ -3093,6 +3149,7 @@ function renderHits() {
   });
   renderHitDetail();
   scheduleTermHighlights();
+  requestTermBaseNames();
 }
 
 function rememberSimilarSegments() {
@@ -3491,6 +3548,7 @@ function renderHitDetail() {
   const typeLabel = h.type === "TB" ? "术语" : (h.type === "AR" ? "AR 增强替换" : "TM 记忆");
   const detail = h.type === "TB" ? tbDetailHtml(h) : "";
   $("#hitDetail").innerHTML = `<div class="detail-title"><span class="detail-rate">${h.type === "TB" ? "TB" : (h.type === "AR" ? "AR" : h.rate)}</span><span>${typeLabel}</span>${hitTagBadge(h)}</div>
+    ${h.type === "TB" && termBaseDisplayName(h) ? `<div class="detail-tb"><span>术语库</span><b>${esc(termBaseDisplayName(h))}</b></div>` : ""}
     <div class="detail-meta">${esc(h.meta)}</div>
     <div class="detail-segments"><div><span>原文</span><p>${esc(h.src)}</p></div><div><span>译文</span><p>${hitTargetPreview(h)}</p></div></div>
     ${h.type === "TM" ? tmDiffHtml(h) : ""}
@@ -4236,11 +4294,18 @@ async function quickAddTerm() {
     toast("Ctrl+Q：请分别在原文和译文里选中术语");
     return;
   }
-  const req = nextTermReq();
   const memory = readQuickTermMemory();
+  if (!memory || !memory.guid) {
+    // First Ctrl+Q must not guess memoQ's primary termbase. Open the normal
+    // term editor so the user explicitly chooses; a successful add remembers it.
+    toast("首次使用 Ctrl+Q：请选择要写入的术语库");
+    openTermEditor();
+    return;
+  }
+  const req = nextTermReq();
   termQuickContext = { req, source, target };
   try {
-    const reply = await window.serapiHost.invokeEngineApi("termQuickAddReq", [req, { source, target, tbGuid: memory ? memory.guid : "" }]);
+    const reply = await window.serapiHost.invokeEngineApi("termQuickAddReq", [req, { source, target, tbGuid: memory.guid }]);
     if (!reply || !reply.ok) toast("快速添加术语失败：" + String(reply && (reply.error || reply.value && reply.value.err) || "unknown"));
   } catch (err) {
     toast("快速添加术语失败：" + String(err && err.message || err));
@@ -4250,22 +4315,28 @@ async function quickAddTerm() {
 async function handleTermEvent(event) {
   const data = event.data || {};
   if (event.type === "term-context") {
-    if (!termPending || termPending.kind !== "context" || String(termPending.req) !== String(data.req)) return;
-    renderTermBases(data.items || [], data.selected || "");
+    const items = Array.isArray(data.items) ? data.items : [];
+    for (const item of items) {
+      if (item && item.guid) termBaseNameByGuid[String(item.guid)] = String(item.name || "");
+    }
+    termBaseLookupPending = false;
+    termBaseLookupDone = true;
+    if (!termPending || termPending.kind !== "context" || String(termPending.req) !== String(data.req)) {
+      if (hits.some((hit) => hit && hit.type === "TB")) renderHits();
+      return;
+    }
+    renderTermBases(items, data.selected || "");
     setTermStatus("选择术语库后点击添加。");
     return;
   }
   if (event.type === "term-pick-tb") {
     const items = Array.isArray(data.items) ? data.items : [];
     if (!items.length) { toast("没有可用的术语库"); return; }
-    const picked = String(data.selected || "").trim() || String(items[0].guid || "");
-    const pickedItem = items.find((item) => String(item.guid || "") === picked) || items[0];
-    rememberQuickTerm(picked, pickedItem && pickedItem.name);
-    const source = String(data.source || (termQuickContext && termQuickContext.source) || "");
-    const target = String(data.target || (termQuickContext && termQuickContext.target) || "");
-    const req = nextTermReq();
-    window.serapiHost.invokeEngineApi("termQuickAddReq", [req, { source, target, tbGuid: picked }])
-      .catch((err) => toast("快速添加术语失败：" + String(err && err.message || err)));
+    // A remembered library can be stale or the editor may not expose a way to
+    // target it through quick-add. Never silently fall back to the primary TB;
+    // let the user choose explicitly in the normal editor.
+    toast(data.stale ? "上次的术语库已不可用，请重新选择" : "请选择要写入的术语库");
+    openTermEditor();
     return;
   }
   if (event.type === "term-detail" || event.type === "term-entry") {
@@ -4331,8 +4402,13 @@ async function handleTermEvent(event) {
     return;
   }
   if (event.type === "term-quick-result") {
-    if (data.ok) toast("术语已添加到 memoQ" + (data.tbName ? "：" + data.tbName : ""));
-    else toast("添加术语失败：" + String(data.err || "unknown"));
+    if (data.ok) {
+      afterTermMutation();
+      refreshWorkspaceFromEngine();
+      toast("术语已添加到 memoQ" + (data.tbName ? "：" + data.tbName : ""));
+    } else {
+      toast("添加术语失败：" + String(data.err || "unknown"));
+    }
     return;
   }
   if (event.type === "term-quick-err") {
@@ -5404,10 +5480,16 @@ function renderConcordanceDetail() {
   const author = String(item.user || "").trim() || "未知作者";
   const when = String(item.time || "").trim() || "—";
   const project = String(item.project || "").trim() || "—";
-  detail.innerHTML = `<div class="cd-top"><span class="cd-kind">翻译记忆</span><span class="cd-author">由 <b>${esc(author)}</b> 留下</span></div>
+  const tmFile = String(item.doc || item.res || "").trim() || "—";
+  detail.innerHTML = `<div class="cd-top"><span class="cd-kind">翻译记忆</span><span class="cd-file">${esc(tmFile)}</span></div>
     <div class="cd-block"><div class="cd-block-head"><b>原文</b><span>${esc(item.langSrc || "源语言")}</span></div><div class="cd-copy">${src || '<span class="rail-empty">（空）</span>'}</div></div>
     <div class="cd-block"><div class="cd-block-head"><b>译文</b><span>${esc(item.langTgt || "目标语言")}</span></div><div class="cd-copy">${tgt || '<span class="rail-empty">（空）</span>'}</div></div>
-    <div class="cd-meta"><span>最后修改 <b>${esc(when)}</b></span><span>项目 <b>${esc(project)}</b></span><span>匹配 <b>${esc(item.res || "TM")}</b></span></div>
+    <div class="cd-meta-grid">
+      <div><span>编辑者</span><b>${esc(author)}</b></div>
+      <div><span>编辑时间</span><b>${esc(when)}</b></div>
+      <div><span>项目</span><b>${esc(project)}</b></div>
+      <div><span>TM 来源</span><b>${esc(tmFile)}</b></div>
+    </div>
     <div class="cd-actions"><button class="ghost-btn" data-conc-action="fragment">插入选中片段</button><button class="primary-btn" data-conc-action="all">插入整条译文</button></div>`;
   detail.querySelectorAll("[data-conc-action]").forEach((btn) => {
     btn.addEventListener("click", () => insertConcordance(btn.dataset.concAction === "fragment"));
@@ -6861,6 +6943,12 @@ if (event.type === "row-action-result") {
       showConnectError(String((event.data && event.data.message) || "memoQ 页面打不开"));
       return;
     }
+    if (event.type === "engine-document-opened") {
+      // memoQ is opening (or switching to) a document. Refresh immediately;
+      // the host auto-returns to the workspace once listRows is available.
+      scheduleEngineRefresh(180);
+      return;
+    }
     if (event.type === "bridge-ready" || event.type === "rows-updated" || event.type === "row-changed") {
       const evRows = event.data && Array.isArray(event.data.rowIds) ? event.data.rowIds : [];
             if (event.type === "bridge-ready") freshStatusAvailable = null;
@@ -7164,6 +7252,7 @@ function selectSegment(no, source) {
   scheduleSegmentListRender(60);
   $("#statusNote").textContent = `第 ${segments[idx].no} 段 · ${statusLabel(segments[idx].status)}`;
   scrollSegmentListTo(no, "nearest");
+  updateSegReturn();
   // Delayed window/height measurements can move the active row outside the
   // viewport after the initial scroll. Re-assert only for an explicit
   // selection, never while the user is freely scrolling.
@@ -7744,6 +7833,19 @@ function applyFilterFocus(options) {
 }
 
 // 自动跳段/快捷键导航只走当前可见列表：过滤状态下不会跳到被过滤掉的段。
+function adjacentVisibleSegment(delta) {
+  const current = segments[state.current];
+  if (!current) return null;
+  if (filterIsActive) {
+    const pos = filterHits.indexOf(Number(current.no));
+    if (pos < 0) return null;
+    const nextNo = filterHits[pos + delta];
+    return nextNo ? (segments.find((item) => Number(item.no) === Number(nextNo)) || null) : null;
+  }
+  const next = segments[state.current + delta];
+  return next && !next.locked ? next : null;
+}
+
 function nextVisibleSegmentFrom(startIndex) {
   if (filterIsActive) {
     const currentNo = segments[startIndex] ? Number(segments[startIndex].no) : 0;
@@ -8645,7 +8747,14 @@ document.addEventListener("keydown", (event) => {
     if (delta < 0 && visual.line > 0) return;
   }
   event.preventDefault();
-  moveTargetCaret(delta);
+  if (moveTargetCaret(delta)) return;
+  // One-visual-line targets at a segment boundary: let the arrow continue to
+  // the adjacent segment instead of swallowing the keypress.
+  const next = adjacentVisibleSegment(delta);
+  if (next) {
+    next._focusOnRender = true;
+    selectSegment(next.no, "auto-advance");
+  }
 }, true);
 
 const ENGINE_AUTO_CLOSE_KEY = "serapi:engineAutoClose";
@@ -8731,6 +8840,61 @@ function deferUpdateReminder() {
   toast("已设置 24 小时后再提醒");
 }
 
+function updateProgressUi(data) {
+  const box = document.querySelector("#updateProgress");
+  const text = document.querySelector("#updateProgressText");
+  const pct = document.querySelector("#updateProgressPct");
+  const bar = document.querySelector("#updateProgressBar");
+  if (!box) return;
+  const phase = String(data && data.phase || "");
+  const percent = Math.max(0, Math.min(100, Number(data && data.percent) || 0));
+  box.hidden = false;
+  if (text) {
+    text.textContent = phase === "verified" ? "校验通过，准备安装…"
+      : phase === "installing" ? "正在启动安装程序…"
+        : phase === "source" ? "正在连接下载源…"
+          : phase === "download" ? "正在下载安装包…"
+            : "准备下载…";
+  }
+  if (pct) pct.textContent = `${percent}%`;
+  if (bar) bar.style.width = `${percent}%`;
+}
+
+async function startUpdateDownload(update) {
+  const host = window.serapiHost;
+  const installer = update && update.installer;
+  const button = document.querySelector("#updateDownload");
+  if (!host || !host.downloadUpdate || !installer) return;
+  if (button) { button.disabled = true; button.textContent = "开始下载…"; }
+  updateProgressUi({ phase: "starting", percent: 0 });
+  try {
+    const result = await host.downloadUpdate({
+      version: update.latest,
+      url: installer.url,
+      digest: installer.digest,
+    });
+    if (!result || !result.ok) {
+      updateProgressUi({ phase: "failed", percent: 0 });
+      if (button) { button.disabled = false; button.textContent = "重试下载"; }
+      toast("检查失败：" + String(result && result.error || "download-failed"));
+      return;
+    }
+    if (button) { button.disabled = true; button.textContent = "正在安装…"; }
+    updateProgressUi({ phase: "installing", percent: 100 });
+  } catch (err) {
+    if (button) { button.disabled = false; button.textContent = "重试下载"; }
+    toast("检查失败：" + String(err && err.message || err));
+  }
+}
+
+function initUpdateProgress() {
+  if (initUpdateProgress.bound) return;
+  initUpdateProgress.bound = true;
+  if (window.serapiHost && window.serapiHost.onUpdateProgress) {
+    window.serapiHost.onUpdateProgress(updateProgressUi);
+  }
+}
+
 function closeUpdateOverlay() {
   const overlay = document.querySelector("#updateOverlay");
   if (overlay) overlay.hidden = true;
@@ -8743,10 +8907,23 @@ function openUpdateOverlay(update, manual) {
   const current = document.querySelector("#updateCurrent");
   const latest = document.querySelector("#updateLatest");
   const summary = document.querySelector("#updateSummary");
+  const notes = document.querySelector("#updateNotes");
   if (title) title.textContent = `发现新版本 ${update.latest || ""}`.trim();
   if (current) current.textContent = `当前 ${update.current || ""}`.trim();
   if (latest) latest.textContent = `最新 ${update.latest || ""}`.trim();
-  if (summary) summary.textContent = "下载并安装后即可使用新功能与修复。下载在系统浏览器中进行。";
+  if (summary) {
+    summary.textContent = update.installer && update.installer.digest
+      ? "点击“下载并安装”后自动下载、校验 SHA256，并调用 Windows 安装程序静默安装。"
+      : "当前版本缺少可校验的安装包，将打开 GitHub Release 页面。";
+  }
+  if (notes) {
+    const text = String(update.notes || "").trim();
+    notes.hidden = !text;
+    notes.textContent = text;
+    notes.scrollTop = 0;
+  }
+  const progress = document.querySelector("#updateProgress");
+  if (progress) progress.hidden = true;
   overlay.hidden = false;
   const bind = (selector, handler) => {
     const el = document.querySelector(selector);
@@ -8761,12 +8938,17 @@ function openUpdateOverlay(update, manual) {
     setUpdateState(`新版本 ${update.latest || ""} 已跳过`);
   });
   bind("#updateDownload", async () => {
-    try {
-      const opened = window.serapiHost && window.serapiHost.openExternal
-        ? await window.serapiHost.openExternal(update.url)
-        : false;
-      if (!opened) toast("无法打开下载页，请稍后重试");
-    } catch (_) { toast("无法打开下载页，请稍后重试"); }
+    const installer = update.installer;
+    if (!installer || !installer.url || !installer.digest) {
+      try {
+        const opened = window.serapiHost && window.serapiHost.openExternal
+          ? await window.serapiHost.openExternal(update.url)
+          : false;
+        if (!opened) toast("无法打开下载页，请稍后重试");
+      } catch (_) { toast("无法打开下载页，请稍后重试"); }
+      return;
+    }
+    startUpdateDownload(update);
   });
   overlay.onclick = (event) => { if (event.target === overlay) closeUpdateOverlay(); };
   if (manual) closeSettingsOnUpdateOpen();
@@ -8810,12 +8992,9 @@ async function runUpdateCheck(manual) {
 }
 
 function maybeAutoUpdateCheck() {
-  try {
-    const last = Number(localStorage.getItem(UPDATE_LAST_KEY) || 0);
-    if (Date.now() - last < 24 * 60 * 60 * 1000) return;
-    if (Date.now() < updateDeferUntil()) return;
-  } catch (_) {}
-  setTimeout(() => { runUpdateCheck(false).catch(() => {}); }, 7000);
+  // Check once on every launch. The update overlay itself is the prompt; user
+  // skip/defer choices are still honored by runUpdateCheck(false).
+  setTimeout(() => { runUpdateCheck(false).catch(() => {}); }, 2500);
 }
 
 const WINDOW_BG_KEY = "serapi:windowBackground";
@@ -9249,10 +9428,130 @@ async function saveUiConfig(patch) {
   } catch (_) {}
 }
 
+const TOUR_KEY = "serapi:onboardingTourSeen";
+const TOUR_STEPS = [
+  { target: ".panel.segments", title: "段列表", body: "这里是文档的全部段落。点击任意段即可切换；顶部可以跳转、筛选和按状态查看进度。" },
+  { target: ".editor", title: "编辑区", body: "左侧原文只读，右侧译文可直接编辑。Ctrl+Enter 写回并确认，Ctrl+S 只保存。" },
+  { target: "#rail", title: "检查与记忆", body: "右栏集中显示 QA、TM/TB 命中和术语库来源；Ctrl+K 可以检索翻译记忆上下文。" },
+  { target: "#moreBtn", title: "更多与设置", body: "字体、标点显形、新手引导和版本更新都在这里。设置会保存在本机。" },
+];
+let tourIndex = 0;
+
+function tourSeen() {
+  try { return localStorage.getItem(TOUR_KEY) === "1"; } catch (_) { return true; }
+}
+
+function markTourSeen() {
+  try { localStorage.setItem(TOUR_KEY, "1"); } catch (_) {}
+}
+
+function positionTour() {
+  const layer = document.querySelector("#tourLayer");
+  const hole = document.querySelector("#tourHole");
+  const card = document.querySelector("#tourCard");
+  if (!layer || layer.hidden || !hole || !card) return;
+  const step = TOUR_STEPS[tourIndex];
+  const target = step && document.querySelector(step.target);
+  let rect = target ? target.getBoundingClientRect() : null;
+  if (!rect || rect.width < 4 || rect.height < 4) {
+    rect = { left: 24, top: 92, width: Math.max(320, window.innerWidth - 48), height: 220 };
+  }
+  const pad = 8;
+  const left = Math.max(4, rect.left - pad);
+  const top = Math.max(4, rect.top - pad);
+  const width = Math.min(window.innerWidth - 8, Math.max(40, rect.width + pad * 2));
+  const height = Math.min(window.innerHeight - 8, Math.max(40, rect.height + pad * 2));
+  hole.style.left = `${left}px`;
+  hole.style.top = `${top}px`;
+  hole.style.width = `${width}px`;
+  hole.style.height = `${height}px`;
+  const cardWidth = card.offsetWidth || 350;
+  const cardHeight = card.offsetHeight || 190;
+  const below = top + height + 14;
+  const cardTop = below + cardHeight < window.innerHeight - 16
+    ? below : Math.max(16, top - cardHeight - 14);
+  const cardLeft = Math.max(16, Math.min(rect.left, window.innerWidth - cardWidth - 16));
+  card.style.left = `${cardLeft}px`;
+  card.style.top = `${cardTop}px`;
+}
+
+function renderTourStep() {
+  const layer = document.querySelector("#tourLayer");
+  if (!layer) return;
+  const step = TOUR_STEPS[tourIndex];
+  if (!step) { finishTour(); return; }
+  document.querySelector("#tourStep").textContent = `${tourIndex + 1} / ${TOUR_STEPS.length}`;
+  document.querySelector("#tourTitle").textContent = step.title;
+  document.querySelector("#tourBody").textContent = step.body;
+  document.querySelector("#tourNext").textContent = tourIndex === TOUR_STEPS.length - 1 ? "完成" : "下一步";
+  // Position synchronously so the card/spotlight never slide from the previous
+  // step. There is deliberately no CSS transition here.
+  positionTour();
+}
+
+function finishTour() {
+  const layer = document.querySelector("#tourLayer");
+  if (layer) layer.hidden = true;
+  markTourSeen();
+}
+
+function startTour(force) {
+  if (!segments.length) {
+    if (force) toast("先打开一个文档，再查看新手引导");
+    return;
+  }
+  const layer = document.querySelector("#tourLayer");
+  if (!layer) return;
+  tourIndex = 0;
+  layer.hidden = false;
+  renderTourStep();
+}
+
+function maybeShowTour() {
+  if (tourSeen() || !segments.length) return;
+  const layer = document.querySelector("#tourLayer");
+  if (layer && !layer.hidden) return;
+  const welcome = document.querySelector("#welcome");
+  if (welcome && !welcome.hidden) return;
+  startTour(false);
+}
+
+function initTour() {
+  const layer = document.querySelector("#tourLayer");
+  if (!layer || initTour.bound) return;
+  initTour.bound = true;
+  layer.addEventListener("click", (event) => {
+    if (event.target.closest("#tourCard")) return;
+    tourIndex += 1;
+    if (tourIndex >= TOUR_STEPS.length) finishTour();
+    else renderTourStep();
+  });
+  document.querySelector("#tourSkip")?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    finishTour();
+  });
+  document.querySelector("#tourNext")?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    tourIndex += 1;
+    if (tourIndex >= TOUR_STEPS.length) finishTour();
+    else renderTourStep();
+  });
+  window.addEventListener("resize", () => { if (!layer.hidden) positionTour(); });
+  document.querySelector("#replayTour")?.addEventListener("click", () => {
+    // Replay always starts from the workspace, not from a settings dialog that
+    // would cover the first target and make the spotlight look displaced.
+    const settings = document.querySelector("#settings");
+    if (settings) settings.hidden = true;
+    startTour(true);
+  });
+}
+
 function initSettings() {
   const overlay = document.querySelector("#settings");
   if (!overlay) return;
+  initUpdateProgress();
   initFontSettings();
+  initTour();
   applyInfoCollapsed(infoSectionCollapsed());
   document.querySelector("#infoToggleRail")?.addEventListener("click", toggleInfoSection);
   document.querySelector("#infoToggleIcon")?.addEventListener("click", toggleInfoSection);

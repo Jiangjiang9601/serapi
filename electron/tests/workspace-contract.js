@@ -12,8 +12,11 @@ const tabstripHtml = fs.readFileSync(path.join(root, 'tabstrip', 'index.html'), 
 const allow = JSON.parse(fs.readFileSync(path.join(root, 'engine-api-allowlist.json'), 'utf8'));
 const autoreplace = fs.readFileSync(path.join(root, 'workspace', 'autoreplace.js'), 'utf8');
 const termsAdd = fs.readFileSync(path.join(root, '..', 'bridge', 'terms_add.js'), 'utf8');
+const termsApi = fs.readFileSync(path.join(root, '..', 'bridge', 'terms_api.js'), 'utf8');
 const sidecar = fs.readFileSync(path.join(root, 'sidecar.py'), 'utf8');
 const bridge = fs.readFileSync(path.join(root, '..', 'bridge', 'bridge.js'), 'utf8');
+const main = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
+const preload = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
 
 assert.ok(app.includes('function insertHit('), 'hit insertion wired');
 assert.ok(app.includes('function openConcordance('), 'concordance overlay wired');
@@ -221,8 +224,38 @@ assert.ok(html.includes('punctTipToggle') && app.includes('punctTipEnabled'),
 assert.ok(app.includes('function caretVisualLineInfo') && app.includes('visual.line < visual.total - 1'),
   'ArrowUp/Down stays inside wrapped visual lines before moving to another row');
 assert.ok(app.includes('function ensureSegmentVisible') && app.includes('segListUserScrollAt')
-  && app.includes('revealSegmentInList') && app.includes('rect.height - 3'),
-  'selection/jump keeps the active row visible and space markers sit below the glyph box');
+  && app.includes('revealSegmentInList') && app.includes('rect.height * 0.52'),
+  'selection/jump keeps the active row visible and space markers center in the text line');
+assert.ok(app.includes('tbName') && app.includes('hit-tb') && app.includes('detail-tb'),
+  'TB hits show their termbase name in the list and detail');
+assert.ok(app.includes('首次使用 Ctrl+Q') && app.includes('if (!memory || !memory.guid)')
+  && app.includes('term-pick-tb'),
+  'first Ctrl+Q asks for a termbase instead of silently using the primary TB');
+assert.ok(termsApi.includes('/entries/create') && termsAdd.includes('/entries/create')
+  && termsApi.includes('__legacyTermQuickAdd'),
+  'new-editor term add targets the selected TB through the REST create endpoint');
+assert.ok(app.includes('function adjacentVisibleSegment') && app.includes('moveTargetCaret(delta)'),
+  'single-visual-line target arrows fall through to the adjacent segment');
+assert.ok(app.includes('term-quick-result') && app.includes('afterTermMutation();')
+  && app.includes('refreshWorkspaceFromEngine();'),
+  'Ctrl+Q add invalidates and refreshes the current TM/TB column');
+assert.ok(app.includes('singleLine') && app.includes('sourceInlineHtml(s, "seg-tag", true)')
+  && app.includes('targetInlineHtml(s, "seg-tag", true)') && css.includes('height: 64px'),
+  'left segment list never renders source line breaks and keeps a fixed row height');
+assert.ok(app.includes('segProgrammaticScrollUntil') && app.includes('function updateSegReturn'),
+  'programmatic scroll is distinguished from user scroll and off-screen selection can be restored');
+assert.ok(html.includes('tourLayer') && app.includes('const TOUR_KEY') && html.includes('replayTour')
+  && main.includes('engine-document-opened') && app.includes('engine-document-opened'),
+  'first-run tour has a settings replay entry and document opens auto-load the workspace');
+assert.ok(app.includes('settings.hidden = true') && app.includes('positionTour();')
+  && !css.includes('transition: left .18s ease'),
+  'replay returns to the workspace and the spotlight positions without a slide transition');
+assert.ok(preload.includes('downloadUpdate') && preload.includes('onUpdateProgress')
+  && main.includes('host:download-update') && main.includes('sha256') && html.includes('updateProgress'),
+  'updates download, verify SHA256 and install silently with visible progress');
+assert.ok(app.includes('function maybeAutoUpdateCheck') && app.includes('Check once on every launch')
+  && html.includes('updateNotes') && main.includes('releaseSummary') && main.includes('notes: releaseSummary'),
+  'update checks run on every launch and the popup shows the release summary');
 assert.ok(app.includes('if (drawer && drawer.hidden) return;'),
   'closed similar drawer does not build pattern candidates during a jump');
 assert.ok(app.includes('rangeOverlapsTerm') && css.includes('text-decoration: overline solid')
@@ -245,7 +278,8 @@ assert.ok(app.includes('requestAnimationFrame(updateSplitHandle)') && app.includ
 assert.ok(app.includes('languageName(srcLang)') && app.includes('col-label.source'), 'source/target language labels follow page metadata');
 assert.ok(app.includes('Plain selection/auto-advance must never focus') && app.includes('detail = await readDetail();'), 'selecting/auto-advancing reads rows before any Engine activation');
 assert.ok(app.includes('const rows = Array.from(document.querySelectorAll("#codePane .code-row"))') && app.includes('moveTargetCaret'), 'Arrow keys move between paired code rows');
-assert.ok(app.includes('concordanceHighlightHtml') && app.includes('ci-hit') && app.includes('cd-author'), 'concordance highlights the query and shows the TM author');
+assert.ok(app.includes('concordanceHighlightHtml') && app.includes('ci-hit') && app.includes('cd-meta-grid')
+  && app.includes('cd-file') && !app.includes('匹配 <b>'), 'concordance prioritizes editor/time/project/TM file over match rate');
 assert.ok(html.includes('concordance-body') && html.includes('concordance-detail') && html.includes('concordanceDirection'), 'concordance uses the approved split results/detail layout');
 assert.ok(app.includes('concordanceTokenHtml') && app.includes('renderTagPill(run, tagRuleFor(run.token))'), 'concordance tags reuse the editor tag rendering');
 assert.ok(app.includes('openAssetCapture();') && !app.includes('else lookupCurrentWord();'), 'Ctrl+D captures a personal asset instead of dictionary lookup');

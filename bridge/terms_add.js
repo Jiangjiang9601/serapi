@@ -24,6 +24,58 @@
         return value.Entry;
       });
     }
+    function termCreateNew(req, tbGuid, source, target, params) {
+      var doc = String((deps.docBase && deps.docBase()) || '');
+      if (!doc) return Promise.reject(new Error('文档 API 路径未找到'));
+      var trans = doc.replace('/api/editor/', '/api/translation/');
+      var h = deps.headers ? deps.headers() : {};
+      return deps.fetch(trans + '/info', { headers: h }).then(function (r) {
+        return r.json();
+      }).then(function (info) {
+        var src = String((info.project && info.project.sourceLang &&
+                          info.project.sourceLang.code) || '');
+        var tgt = String((info.document && info.document.targetLang &&
+                          info.document.targetLang.code) || '');
+        if (!src || !tgt) throw new Error('未能识别文档语言');
+        var fd = new FormData();
+        fd.append('Languages[' + src + '][Definition]', String(params.sourceDefinition || ''));
+        fd.append('Languages[' + tgt + '][Definition]', String(params.targetDefinition || ''));
+        [["Languages[" + src + "][Terms][0][Id]", "1"],
+         ["Languages[" + src + "][Terms][0][Term]", source],
+         ["Languages[" + src + "][Terms][0][IsForbidden]", "false"],
+         ["Languages[" + src + "][Terms][0][Matching]", "half"],
+         ["Languages[" + src + "][Terms][0][CaseSensitivity]", "permissive"],
+         ["Languages[" + src + "][Terms][0][Context]", ""],
+         ["Languages[" + tgt + "][Terms][0][Id]", "1"],
+         ["Languages[" + tgt + "][Terms][0][Term]", target],
+         ["Languages[" + tgt + "][Terms][0][IsForbidden]", "false"],
+         ["Languages[" + tgt + "][Terms][0][Matching]", "half"],
+         ["Languages[" + tgt + "][Terms][0][CaseSensitivity]", "permissive"],
+         ["Languages[" + tgt + "][Terms][0][Context]", ""]].forEach(function (pair) {
+          fd.append(pair[0], pair[1]);
+        });
+        return deps.fetch(doc + '/resources/termbases/' + encodeURIComponent(tbGuid)
+          + '/entries/create', {
+          method: 'POST', credentials: 'same-origin', headers: h, body: fd,
+        });
+      }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.text().then(function (txt) {
+          try {
+            var body = JSON.parse(txt || '{}');
+            if (body && body.Success === false) {
+              throw new Error(body.ErrorMessage || body.ErrorDetails || 'memoQ 拒绝添加术语');
+            }
+          } catch (e) {
+            if (e && String(e.message || '').indexOf('HTTP ') === 0) throw e;
+          }
+          deps.push('term-add-result', {
+            req: req, ok: true, source: source, target: target, tbGuid: tbGuid,
+          });
+        });
+      });
+    }
+
     function termAddReq(req, params) {
       params = params || {};
       var source = String(params.source || '').trim();
@@ -31,8 +83,14 @@
       var tbGuid = String(params.tbGuid || '');
       if (!source || !target || !tbGuid) return deps.fail('term-add-result', req, '原文、译文和术语库均为必填');
       try {
+        if (deps.detect() === 'new' && deps.newTermRest && !window.__md.__legacyTermAdd) {
+          // 新版文档级 REST 能指定术语库；不能再用只能写主库的 quick-add。
+          termCreateNew(req, tbGuid, source, target, params)
+            .catch(function (e) { deps.fail('term-add-result', req, e.message || e); });
+          return { ok: true };
+        }
         if (deps.detect() === 'new') {
-          // 新版编辑器用文档级 quick-add；旧 QTermService 只作旧版兼容。
+          // 旧 bridge 兼容：没有 newTermRest 时才退回主库 quick-add。
           var doc = String((deps.docBase && deps.docBase()) || '');
           var trans = doc.replace('/api/editor/', '/api/translation/');
           var hdr = deps.headers ? deps.headers() : {};

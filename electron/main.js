@@ -3,7 +3,7 @@
 // The engine View is only attached when requested; later steps load the real
 // memoQ URL and inject the existing bridge.
 
-const { app, BrowserWindow, BrowserView, ipcMain, session, Tray, Menu, nativeImage, globalShortcut, dialog, shell, nativeTheme } = require('electron');
+const { app, BrowserWindow, BrowserView, ipcMain, session, Tray, Menu, nativeImage, globalShortcut, dialog, shell, nativeTheme, net: electronNet } = require('electron');
 function installSafeConsole() {
   for (const level of ['log', 'info', 'warn', 'error', 'debug']) {
     const original = console[level] ? console[level].bind(console) : () => {};
@@ -47,6 +47,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const net = require('node:net');
 const https = require('node:https');
+const crypto = require('node:crypto');
+const { spawn } = require('node:child_process');
 
 // Lightweight, opt-in performance diagnostics. No document text, URLs or GUIDs
 // are logged: only durations, counts, process CPU/memory and long-task numbers.
@@ -730,6 +732,7 @@ function createViews() {
   } catch (_) {}
   engine.webContents.on('did-finish-load', () => {
     engineLastLoadOk = true;
+    noteEngineNavigation(engine.webContents.getURL());
     maybeFinishSmoke();
     scheduleSessionCookiePromotion(engine.webContents.session, 600);
   });
@@ -844,10 +847,19 @@ function createViews() {
     const tab = activeEngineTab();
     if (tab && title) { tab.title = String(title).slice(0, 80); broadcastTabs(); }
   });
-  engine.webContents.on('did-navigate', (_event, url) => {
+  const noteEngineNavigation = (url) => {
     const tab = activeEngineTab();
     if (tab && /^https?:/.test(String(url || ''))) { tab.url = String(url); broadcastTabs(); }
-  });
+    // Every navigation re-arms the one-shot auto-return. When memoQ moves from
+    // the task list into a document, the next successful listRows brings the
+    // workspace forward again instead of requiring the user to click back.
+    if (/\/memoqweb\/editor\/projects\/[^/]+\/docs\//i.test(String(url || ''))) {
+      autoReturnArmed = true;
+      sendWorkspaceEvent({ type: 'engine-document-opened' });
+    }
+  };
+  engine.webContents.on('did-navigate', (_event, url) => noteEngineNavigation(url));
+  engine.webContents.on('did-navigate-in-page', (_event, url) => noteEngineNavigation(url));
   const initialTab = addEngineTab(ENGINE_URL, 'memoQ', true);
   initialTab.view = engine;
   engine.__serapiTabId = initialTab.id;
@@ -1759,50 +1771,201 @@ function compareVersions(a, b) {
   return 0;
 }
 
-function fetchLatestRelease() {
+function fetchReleases() {
   return new Promise((resolve, reject) => {
-    const req = https.get({
-      hostname: 'api.github.com',
-      path: '/repos/Mameko230/serapi/releases/latest',
-      headers: { 'User-Agent': 'Serapi-Electron/' + app.getVersion(), Accept: 'application/vnd.github+json' },
-      timeout: 12000,
-    }, (res) => {
-      let data = '';
-      res.on('data', (chunk) => { data += chunk; });
+    let settled = false;
+    const done = (err, value) => {
+      if (settled) return;
+      settled = true;
+      if (err) reject(err); else resolve(value);
+    };
+    try {
+      const req = electronNet.request({
+        method: 'GET',
+        url: 'https://api.github.com/repos/Mameko230/serapi/releases?per_page=20',
+      });
+      req.setHeader('User-Agent', 'Serapi-Electron/' + app.getVersion());
+      req.setHeader('Accept', 'application/vnd.github+json');
+      req.on('error', done);
+      req.on('response', (res) => {
+        let data = '';
+        res.on('data', (chunk) => { data += chunk; });
+        res.on('end', () => {
+          try {
+            const parsed = JSON.parse(data);
+            if (!Array.isArray(parsed)) throw new Error('bad-release-list');
+            done(null, { status: res.statusCode, data: parsed });
+          } catch (err) { done(err); }
+        });
+      });
+      req.end();
+    } catch (err) { done(err); }
+  });
+}
+
+function latestRelease(releases) {
+  return (Array.isArray(releases) ? releases : [])
+    .filter((release) => release && !release.draft && release.tag_name)
+    .sort((a, b) => compareVersions(String(b.tag_name).replace(/^v/i, ''), String(a.tag_name).replace(/^v/i, '')))[0] || null;
+}
+
+function updateInstaller(release) {
+  const assets = Array.isArray(release && release.assets) ? release.assets : [];
+  const asset = assets.find((item) => /^Serapi-Setup-[\d.]+\.exe$/i.test(String(item && item.name || '')));
+  if (!asset) return null;
+  const digest = String(asset.digest || '').trim().toLowerCase();
+  return {
+    name: String(asset.name || ''),
+    url: String(asset.browser_download_url || ''),
+    size: Number(asset.size) || 0,
+    digest: /^sha256:[0-9a-f]{64}$/.test(digest) ? digest : '',
+  };
+}
+
+function releaseSummary(body) {
+  const raw = String(body || '').trim();
+  const marked = raw.match(/##\s*更新摘要\s*\n([\s\S]*?)(?=\n##\s|$)/i);
+  const text = (marked ? marked[1] : raw)
+    .replace(/^#{1,6}\s*/gm, '')
+    .replace(/^[-*+]\s+/gm, '· ')
+    .replace(/[*_`>]/g, '')
+    .trim();
+  return text.slice(0, 1800);
+}
+
+function updateMirrorUrls(url) {
+  const configured = String(process.env.SERAPI_UPDATE_MIRRORS || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const defaults = ['https://ghproxy.net/', 'https://gh-proxy.com/'];
+  const out = [];
+  for (const prefix of configured.length ? configured : defaults) {
+    const normalized = prefix.endsWith('/') ? prefix : prefix + '/';
+    out.push(normalized + String(url || ''));
+  }
+  return Array.from(new Set(out));
+}
+
+function downloadUpdateFile(source, target, sender) {
+  return new Promise((resolve, reject) => {
+    let request = null;
+    let settled = false;
+    let received = 0;
+    let lastSent = 0;
+    const finish = (err, value) => {
+      if (settled) return;
+      settled = true;
+      try { if (request) request.abort(); } catch (_) {}
+      if (err) reject(err); else resolve(value);
+    };
+    try {
+      request = electronNet.request({ method: 'GET', url: source, redirect: 'follow' });
+    } catch (err) { finish(err); return; }
+    request.on('error', finish);
+    request.on('response', (res) => {
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        finish(new Error('HTTP ' + res.statusCode));
+        return;
+      }
+      const total = Number(res.headers['content-length']) || 0;
+      const out = fs.createWriteStream(target);
+      const hash = crypto.createHash('sha256');
+      out.on('error', finish);
+      res.on('data', (chunk) => {
+        received += chunk.length;
+        hash.update(chunk);
+        out.write(chunk);
+        const now = Date.now();
+        if (sender && !sender.isDestroyed() && now - lastSent > 250) {
+          lastSent = now;
+          sender.send('update:progress', {
+            phase: 'download', source,
+            received, total,
+            percent: total ? Math.min(100, Math.round(received / total * 100)) : 0,
+          });
+        }
+      });
+      res.on('error', finish);
       res.on('end', () => {
-        try {
-          const parsed = JSON.parse(data);
-          resolve({ status: res.statusCode, data: parsed });
-        } catch (err) { reject(err); }
+        out.end(() => {
+          if (sender && !sender.isDestroyed()) {
+            sender.send('update:progress', {
+              phase: 'download', source, received, total,
+              percent: total ? 100 : 0,
+            });
+          }
+          finish(null, hash.digest('hex'));
+        });
       });
     });
-    req.on('timeout', () => { req.destroy(new Error('timeout')); });
-    req.on('error', reject);
+    request.end();
   });
+}
+
+async function downloadAndInstallUpdate(sender, payload) {
+  const version = String(payload && payload.version || '').replace(/[^0-9.]/g, '');
+  const url = String(payload && payload.url || '');
+  const expected = String(payload && payload.digest || '').toLowerCase().replace(/^sha256:/, '');
+  let parsed = null;
+  try { parsed = new URL(url); } catch (_) {}
+  const allowedHosts = new Set(['github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com']);
+  if (!version || !parsed || parsed.protocol !== 'https:' || !allowedHosts.has(parsed.hostname)) {
+    return { ok: false, error: 'invalid-update' };
+  }
+  if (!/^[0-9a-f]{64}$/.test(expected)) return { ok: false, error: 'missing-digest' };
+  const target = path.join(app.getPath('temp'), `Serapi-Setup-${version}.exe`);
+  try { if (fs.existsSync(target)) fs.unlinkSync(target); } catch (_) {}
+  const sources = [url, ...updateMirrorUrls(url)];
+  let lastError = '';
+  for (const source of sources) {
+    try {
+      if (sender && !sender.isDestroyed()) {
+        sender.send('update:progress', { phase: 'source', source, percent: 0 });
+      }
+      const hash = await downloadUpdateFile(source, target, sender);
+      if (!hash || hash !== expected) throw new Error('checksum-mismatch');
+      if (sender && !sender.isDestroyed()) sender.send('update:progress', { phase: 'verified', percent: 100 });
+      if (process.platform !== 'win32') return { ok: false, error: 'unsupported-platform' };
+      const child = spawn(target, ['/S'], { detached: true, stdio: 'ignore', windowsHide: true });
+      child.unref();
+      if (sender && !sender.isDestroyed()) sender.send('update:progress', { phase: 'installing', percent: 100 });
+      setTimeout(() => { try { app.quit(); } catch (_) {} }, 500);
+      return { ok: true, installing: true };
+    } catch (err) {
+      lastError = String(err && err.message || err).slice(0, 120);
+      try { if (fs.existsSync(target)) fs.unlinkSync(target); } catch (_) {}
+    }
+  }
+  return { ok: false, error: lastError || 'download-failed' };
 }
 
 async function checkForUpdates(showDialog) {
   try {
-    const { status, data } = await fetchLatestRelease();
-    if (status !== 200 || !data || !data.tag_name) {
-      throw new Error('HTTP ' + status);
-    }
-    const latest = String(data.tag_name).replace(/^v/i, '');
+    const { status, data } = await fetchReleases();
+    if (status !== 200) throw new Error('HTTP ' + status);
+    const release = latestRelease(data);
+    if (!release) throw new Error('no-release');
+    const latest = String(release.tag_name).replace(/^v/i, '');
     const current = String(app.getVersion());
     const newer = compareVersions(latest, current) > 0;
+    const installer = updateInstaller(release);
     const result = {
       ok: true, current, latest, newer,
-      url: String(data.html_url || 'https://github.com/Mameko230/serapi/releases/latest'),
+      url: String(release.html_url || 'https://github.com/Mameko230/serapi/releases/latest'),
+      installer,
+      notes: releaseSummary(release.body),
     };
     if (showDialog) {
       const detail = newer
-        ? `当前版本 ${current}，最新版本 ${latest}。\n是否打开下载页？`
+        ? `当前版本 ${current}，最新版本 ${latest}。\n是否下载并安装？`
         : `当前版本 ${current} 已是最新（远端 ${latest}）。`;
       const answer = await dialog.showMessageBox(win, {
         type: 'info', title: 'Serapi 更新', message: newer ? '发现新版本' : '已是最新版本',
-        detail, buttons: newer ? ['打开下载页', '稍后'] : ['确定'], defaultId: 0, cancelId: 1,
+        detail, buttons: newer ? ['下载并安装', '稍后'] : ['确定'], defaultId: 0, cancelId: 1,
       });
-      if (newer && answer.response === 0) shell.openExternal(result.url).catch(() => {});
+      if (newer && answer.response === 0) {
+        downloadAndInstallUpdate(win && win.webContents, {
+          version: latest, url: installer && installer.url, digest: installer && installer.digest,
+        }).catch(() => {});
+      }
     }
     return result;
   } catch (err) {
@@ -1817,6 +1980,7 @@ async function checkForUpdates(showDialog) {
 }
 
 ipcMain.handle('host:check-update', () => checkForUpdates(false));
+ipcMain.handle('host:download-update', (event, payload) => downloadAndInstallUpdate(event.sender, payload));
 const BACKGROUND_IMAGE_PATH = path.join(USER_DATA_DIR, 'background-image');
 const BACKGROUND_META_PATH = path.join(USER_DATA_DIR, 'background-meta.json');
 

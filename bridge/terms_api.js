@@ -80,6 +80,60 @@
       }
       return { src: src, tgt: tgt };
     }
+    function termCreateNew(req, tb, source, target, srcLang, tgtLang) {
+      var doc = String((deps.docBase && deps.docBase()) || '');
+      if (!doc) return Promise.reject(new Error('文档 API 路径未找到'));
+      var trans = doc.replace('/api/editor/', '/api/translation/');
+      var h = deps.headers ? deps.headers() : {};
+      return deps.fetch(trans + '/info', { headers: h }).then(function (r) {
+        return r.json();
+      }).then(function (info) {
+        var src = String(srcLang || (info && info.project && info.project.sourceLang
+          && info.project.sourceLang.code) || '');
+        var tgt = String(tgtLang || (info && info.document && info.document.targetLang
+          && info.document.targetLang.code) || '');
+        if (!src || !tgt) throw new Error('未能识别文档语言');
+        var fd = new FormData();
+        // Same form shape as the native Create term base entry dialog.
+        [["Languages[" + src + "][Definition]", ""],
+         ["Languages[" + tgt + "][Definition]", ""],
+         ["Languages[" + src + "][Terms][0][Id]", "1"],
+         ["Languages[" + src + "][Terms][0][Term]", source],
+         ["Languages[" + src + "][Terms][0][IsForbidden]", "false"],
+         ["Languages[" + src + "][Terms][0][Matching]", "half"],
+         ["Languages[" + src + "][Terms][0][CaseSensitivity]", "permissive"],
+         ["Languages[" + src + "][Terms][0][Context]", ""],
+         ["Languages[" + tgt + "][Terms][0][Id]", "1"],
+         ["Languages[" + tgt + "][Terms][0][Term]", target],
+         ["Languages[" + tgt + "][Terms][0][IsForbidden]", "false"],
+         ["Languages[" + tgt + "][Terms][0][Matching]", "half"],
+         ["Languages[" + tgt + "][Terms][0][CaseSensitivity]", "permissive"],
+         ["Languages[" + tgt + "][Terms][0][Context]", ""]].forEach(function (pair) {
+          fd.append(pair[0], pair[1]);
+        });
+        return deps.fetch(doc + '/resources/termbases/' + encodeURIComponent(tb.guid)
+          + '/entries/create', {
+          method: 'POST', credentials: 'same-origin', headers: h, body: fd,
+        });
+      }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.text().then(function (txt) {
+          try {
+            var body = JSON.parse(txt || '{}');
+            if (body && body.Success === false) {
+              throw new Error(body.ErrorMessage || body.ErrorDetails || 'memoQ 拒绝添加术语');
+            }
+          } catch (e) {
+            if (e && String(e.message || '').indexOf('HTTP ') === 0) throw e;
+          }
+          deps.push('term-quick-result', {
+            req: req, ok: true, quick: true, tbGuid: tb.guid, tbName: tb.name,
+            source: source, target: target,
+          });
+        });
+      });
+    }
+
     function termQuickAddEntry(req, tb, source, target, srcLang, tgtLang, prj) {
       return deps.post('QTermService/GetEmptyMetaList', {
         tbGuid: tb.guid, projectGuid: prj,
@@ -441,8 +495,10 @@
         if (kind !== 'old' && kind !== 'new') {
           return deps.fail('term-quick-err', req, '快速添加术语仅新版/旧版支持');
         }
-        if (kind === 'new' && !window.__md.__legacyTermQuickAdd && deps.docBase) {
-          // 新版编辑器有自己的快捷添加端点：自动选主术语库并用文档真实语言码。
+        if (kind === 'new' && !window.__md.__legacyTermQuickAdd && deps.docBase
+            && !String(params.tbGuid || '').trim()) {
+          // 新版编辑器的 /terms/quick-add 只能落到主术语库。只有调用方没有
+          // 指定术语库时才走它；指定了库必须走下面的显式 TB 路径。
           return termQuickAddNew(req, source, target);
         }
         var core = null, prj = '', srcLang = '', tgtLang = '';
@@ -486,9 +542,12 @@
             });
             return;
           }
-          // 优先使用术语库模板里的真实语言层 code；显式传入的语言码（测试/旧版）
-          // 仍由 termQuickAddEntry 覆盖，DOM lang 兜底时 src/tgt 为空。
-          return termQuickAddEntry(req, chosen, source, target, srcLang, tgtLang, prj)
+          // 新版编辑器用文档级 REST 创建端点，才能真正指定术语库；
+          // 旧版仍走 QTermService 模板。
+          var addTask = (kind === 'new' && deps.newTermRest && !window.__md.__legacyTermQuickAdd)
+            ? termCreateNew(req, chosen, source, target, srcLang, tgtLang)
+            : termQuickAddEntry(req, chosen, source, target, srcLang, tgtLang, prj);
+          return addTask
             .then(function () {
               if (core) {
                 core.lastUsedTBGuid = chosen.guid;

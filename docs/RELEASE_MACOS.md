@@ -1,6 +1,8 @@
 # macOS 验证与 Prerelease 发布流程
 
-> 目的：macOS 不再占用本仓库的 GitHub runner；Windows CI 保持必需，macOS 由贡献者在本机验证。维护者确认后，把同一个 Prerelease promote 为 latest。
+> **2026-12-02 起暂停**：Windows 直接发正式 release，不再等待 macOS 回执；macOS 贡献者暂停，恢复前不要按本文件构建/上传。
+
+> 目的：macOS 不再占用本仓库的 GitHub runner；Windows CI 保持必需，macOS 由贡献者在本机验证。
 
 ## 1. 打 tag 后发生什么
 
