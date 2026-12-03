@@ -28,6 +28,36 @@
 | 远端确认后 TM 命中停留旧缓存 | 确认事件未失效前端 hits / Engine raw hits | 远端确认递增 epoch、清缓存、debounce invalidateHits；当前确认行立即重查，其他行懒刷新；`workspace-contract`；SMOKE E148 |
 | 欢迎页显示“memoQ 已连接”、假段号/演示计数 | `index.html` 静态占位与硬编码连接状态 | 初始 `memoQ 未连接` + `connState` 动态更新；段号/计数/检查/命中/跳转占位清零；`workspace-contract`；SMOKE E149 |
 
+## 2026-12-03（2.1.7 本地，第三批）
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 设置总从外观页打开 | `openSettings` 固定传 `appearance`，标签切换未持久化 | 记录 `serapi:lastSettingsSection`；openSettings 无目标时恢复，点击标签即写；E151 |
+
+## 2026-12-03（2.1.7 本地，第二批）
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| TB/TM 详情创建信息与更新信息重复 | 主 meta 继续拼 creator/time，更新行又拼一次 | normalization 输出 res/creator/created/modified；主行只显示来源，历史行显示更新/创建；编辑者与时间同字号；E148 |
+| Ctrl+K 文件名/元数据字体小且 mono | `.cd-file` 固定 mono 9px，`.cd-top/.cd-meta-grid` 9px | 挂 `--font-ui`，10.5–11px，行高 1.5；舒适档再放大；E149 |
+| 切换文档必须先回引擎页 | 无工作区入口 | 顶部“切换文档”替换当前 Engine tab 打开任务列表；未保存弹窗，记住选择；E150 |
+| 英文字体无法独立设置 | 字体按语言共享，原文/译文混排无法靠单一语言键 | 新增全局 Latin 字体，置于 `--font-src/--font-tgt` 字体栈首位；E149 |
+
+## 2026-12-03（2.1.7 本地）
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 术语高亮原文不亮，点 TM/TB 后才亮 | hits 到达后 renderEditor/renderSegmentList 替换了 DOM，旧的 CSS Highlight Range 指向已脱离节点；只有后续 renderHits 重算才恢复 | 每次 renderEditor/renderSegmentList 后重新 scheduleTermHighlights（full），workspace-contract + E147 |
+| 术语底色太淡 | source .13 / target .17 在玻璃和低对比度下不可见 | source .23 / target .27，dark 同步增强；选区仍保持更高层 `.28` 蓝色叠加，互不改写；E147 |
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 已存在术语仍显示泛化失败 | REST create/quick-add 的 `Success:false` 被 try/catch 吞掉；HTTP 409 只成 HTTP 文本 | create 响应保留错误体，识别 duplicate 后统一“术语已存在”；`test_term_duplicate.js` + workspace-contract |
+| TB 更新时间/编辑者不刷新 | 命中 normalization 只保留创建者/创建时间，丢失 modifiedBy/time；命中 raw cache 60s，切段也复用 | sidecar 输出 modifiedBy/time，详情显示“更新”行；选择/输入强制 invalidateHits 当前行；`test_sidecar_hit_tokens.py` |
+| 方向键切行后当前行出屏 | `placeCaretInTarget`/`focusTargetLine` 只移动光标，不调整 `#codePane` scrollTop | 新增 `revealCodeRow`，跨行/聚焦后滚到可视区；workspace-contract + E146 |
+| 设置检查更新不显示当前版本 | 版本只写顶栏 buildInfo，未进设置行 | `#settingsVersion` 由 `loadBuildInfo` 填 `v2.1.7`；workspace-contract + E146 |
+| 编辑当前行后 101% TM 不更新 | 命中只在切段/写回/术语变更后刷新，输入不触发；raw cache 仍未失效 | 输入 700ms 防抖 refresh，强制 invalidateHits 当前行；workspace-contract + E146 |
+
 ## 2026-12-02（2.1.3 观察，待批量修复）
 
 | bug | 根因类别 | 守卫/复现 |

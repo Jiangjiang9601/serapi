@@ -116,15 +116,16 @@
           method: 'POST', credentials: 'same-origin', headers: h, body: fd,
         });
       }).then(function (r) {
-        if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.text().then(function (txt) {
-          try {
-            var body = JSON.parse(txt || '{}');
-            if (body && body.Success === false) {
-              throw new Error(body.ErrorMessage || body.ErrorDetails || 'memoQ 拒绝添加术语');
+          var body = {};
+          try { body = JSON.parse(txt || '{}') || {}; } catch (e) { body = {}; }
+          if (!r.ok || body.Success === false) {
+            var err = String(body.ErrorMessage || body.ErrorDetails || '').trim();
+            if (!err) err = r.status === 409 ? '术语已存在' : ('HTTP ' + r.status);
+            if (/already\s+exists?|already\s+present|duplicate|exists?\s+already|term.*exist|已存在|既に存在|már\s+létezik/i.test(err)) {
+              err = '术语已存在';
             }
-          } catch (e) {
-            if (e && String(e.message || '').indexOf('HTTP ') === 0) throw e;
+            throw new Error(err);
           }
           deps.push('term-quick-result', {
             req: req, ok: true, quick: true, tbGuid: tb.guid, tbName: tb.name,
@@ -469,11 +470,15 @@
           }),
         }).then(function (r2) {
           return r2.text().then(function (txt) {
-            if (!r2.ok) throw new Error('HTTP ' + r2.status + ' ' + txt.slice(0, 120));
-            try { var body = JSON.parse(txt || '{}'); if (body.Success === false) {
-              throw new Error(body.ErrorMessage || body.ErrorDetails || '术语添加失败');
-            } } catch (e) {
-              if (e && String(e.message || '').indexOf('HTTP ') === 0) throw e;
+            var body = {};
+            try { body = JSON.parse(txt || '{}') || {}; } catch (e) { body = {}; }
+            if (!r2.ok || body.Success === false) {
+              var err = String(body.ErrorMessage || body.ErrorDetails || '').trim();
+              if (!err) err = r2.status === 409 ? '术语已存在' : ('HTTP ' + r2.status);
+              if (/already\s+exists?|already\s+present|duplicate|exists?\s+already|term.*exist|已存在|既に存在|már\s+létezik/i.test(err)) {
+                err = '术语已存在';
+              }
+              throw new Error(err);
             }
             deps.push('term-quick-result', {
               req: req, ok: true, tbGuid: '', tbName: '主术语库',

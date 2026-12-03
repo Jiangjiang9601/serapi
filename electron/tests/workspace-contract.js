@@ -272,6 +272,9 @@ assert.ok(app.includes('tbName') && app.includes('hit-tb') && app.includes('deta
 assert.ok(app.includes('首次使用 Ctrl+Q') && app.includes('if (!memory || !memory.guid)')
   && app.includes('term-pick-tb'),
   'first Ctrl+Q asks for a termbase instead of silently using the primary TB');
+assert.ok(termsAdd.includes('术语已存在') && termsAdd.includes('already\\s+exists?')
+  && app.includes('termAddErrorText') && app.includes('return "术语已存在"'),
+  'duplicate term responses collapse to the friendly 术语已存在 message');
 assert.ok(termsApi.includes('/entries/create') && termsAdd.includes('/entries/create')
   && termsApi.includes('__legacyTermQuickAdd'),
   'new-editor term add targets the selected TB through the REST create endpoint');
@@ -471,6 +474,10 @@ assert.ok(app.includes('function applyWindowBackgroundConfig'), 'background tuni
 assert.ok(app.includes('LEGACY_OUTER_THEMES') && app.includes('TAG_PALETTES'), 'old theme values migrate to paired themes');
 assert.ok(css.includes('body.theme-graphite') && css.includes('.editor-theme-graphite'), 'paired dark outer/editor tokens exist');
 assert.ok(css.includes('::highlight(serapi-term-src)') && !css.includes('text-decoration: underline 1px'), 'TB highlights use background only');
+assert.ok(app.includes('source ranges are not left pointing at replaced DOM nodes')
+  && css.includes('rgba(31, 111, 92, .23)') && css.includes('rgba(31, 111, 92, .27)')
+  && css.includes('::selection') && css.includes('rgba(37, 99, 235, .28)'),
+  'source/target term washes are reapplied after render and stay stronger than the selection layer');
 assert.ok(css.includes('.row-divider { width: 1px; background: transparent;'), 'the resizer owns the only column divider line');
 assert.ok(css.includes('body.has-window-bg .panel'), 'workspace panels become translucent only with a custom background');
 assert.ok(app.includes('function segmentSearchText'), 'segment filter searches source, target, speaker and tag values');
@@ -631,6 +638,38 @@ assert.ok(app.includes('seg._userEdited = true'),
 assert.ok(!html.includes('infoSpeaker') && !html.includes('infoContext')
   && !html.includes('infoLocked') && !html.includes('infoComments'),
   'segment info no longer renders role/context/comments/lock rows');
+assert.ok(sidecar.includes('"modifiedBy"') && sidecar.includes('"modifiedTime"')
+  && sidecar.includes('"creator"') && sidecar.includes('"created"')
+  && app.includes('detailHistoryHtml') && app.includes('detail-created')
+  && app.includes('invalidate || force || !background')
+  && app.includes('scheduleHitsRefresh(seg, "edit", 700)'),
+  'TB/TM detail history is normalized and hit cache is revalidated on edit/selection');
+assert.ok(html.includes('id="switchDocBtn"') && html.includes('id="switchDocOverlay"')
+  && app.includes('function performSwitchDocument') && app.includes('SWITCH_DOC_CHOICE_KEY')
+  && app.includes('homeConfig = config || homeConfig || {}')
+  && !app.includes('origin + "/memoqweb/editor/"')
+  && app.includes('“保存草稿并退出”只保存到本机'),
+  'document switch uses the configured memoQ root and guards unsaved drafts');
+assert.ok(html.includes('id="latinFont"') && app.includes('LATIN_FONT_CHOICES')
+  && app.includes('fontSettings.latin') && app.includes('latinFace + cssFontFamily')
+  && app.includes('Microsoft YaHei UI Light') && app.includes('DengXian Light'),
+  'global Latin font and light Chinese font choices are wired');
+assert.ok(css.includes('#concordanceOverlay:not([hidden]) > .overlay-card { animation: none !important; }')
+  && app.includes('openConcordance('),
+  'Ctrl+K opens without the slow overlay/card entrance animation');
+assert.ok(css.includes('.cd-file') && css.includes('font: 11px/1.5 var(--font-ui)')
+  && !css.includes('.cd-file { max-width: 62%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-family: var(--font-mono); }'),
+  'Ctrl+K metadata uses UI font tokens and readable size');
+assert.ok(app.includes('function revealCodeRow') && app.includes('revealCodeRow(row)')
+  && app.includes('placeCaretInTarget') && app.includes('focusTargetLine'),
+  'arrow navigation reveals the new editor row in the code scroller');
+assert.ok(html.includes('id="settingsVersion"') && app.includes('#settingsVersion')
+  && css.includes('.settings-version'),
+  'settings check-update row shows the current version');
+assert.ok(app.includes('SETTINGS_SECTION_KEY') && app.includes('lastSettingsSection')
+  && app.includes('SETTINGS_SECTION_FOR_ID[highlightId] || lastSettingsSection()')
+  && app.includes('localStorage.setItem(SETTINGS_SECTION_KEY, section)'),
+  'settings reopens on the last visited tab');
 assert.ok(sidecar.includes('"tgtTokens"') && sidecar.includes('"tagDefs"'),
   'TM token/tag definitions survive sidecar normalization');
 assert.ok(app.includes('hitTagBadge') && app.includes('mapHitTokensToSource')

@@ -28,6 +28,7 @@ raw = {
         "s": "synthetic source term", "t": "synthetic target term",
         "res": "Synthetic TB", "tbName": "Synthetic TB",
         "tbGuid": "synthetic-guid", "entryId": "7",
+        "modifiedBy": "synthetic-editor", "modifiedTime": "2026-12-03T09:00:00Z",
     }],
 }
 result = sidecar._workspace_normalize_hits({"raw": raw})
@@ -41,4 +42,6 @@ assert hit["tagPlanOk"] is True
 tb = result["hits"][1]
 assert tb["tbName"] == "Synthetic TB", tb
 assert tb["tbGuid"] == "synthetic-guid", tb
+assert tb["modifiedBy"] == "synthetic-editor", tb
+assert tb["modifiedTime"] == "2026-12-03T09:00:00Z", tb
 print("SIDECAR_HIT_TOKENS_TEST: PASS")

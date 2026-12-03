@@ -30,6 +30,32 @@
 | 远端确认 TM | 远端确认失效 hits cache；当前确认行立即重查；其他行懒刷新，不刷全文 | workspace-contract（`scheduleRemoteHitsInvalidation`） | E148 |
 | 欢迎页连接状态 | 无连接显示“memoQ 未连接”；不显示假段号、假计数、演示行 | workspace-contract（`connState` / 静态计数器 / demo key） | E149 |
 
+## 2026-12-03（2.1.7 本地，第三批）
+
+| 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
+|---|---|---|---|
+| 设置标签记忆 | 最后一次标签写入 localStorage；下次无目标打开恢复；指定设置跳转优先 | workspace-contract（`SETTINGS_SECTION_KEY`/`lastSettingsSection`） | E151 |
+
+## 2026-12-03（2.1.7 本地，第二批）
+
+| 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
+|---|---|---|---|
+| 详情历史 | 主行不重复创建者/时间；更新/创建行同字号；TM/TB 一致 | workspace-contract（`detailHistoryHtml`/sidecar creator） | E148 |
+| 文档切换 | 顶部按钮替换当前 Engine tab；未保存弹窗三选一；记住选择；不新增 tab | workspace-contract（`switchDocBtn`/`SWITCH_DOC_CHOICE_KEY`） | E150 |
+| Ctrl+K 字体 | 文件名/元数据走 UI font token，字号与行高可读 | workspace-contract（`.cd-file` 11px/UI） | E149 |
+| 字体选择 | Light 中文字体、全局 Latin 字体；Latin 只插字体栈首 | workspace-contract（`latinFont`/`LATIN_FONT_CHOICES`） | E149 |
+
+## 2026-12-03（2.1.7 本地）
+
+| 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
+|---|---|---|---|
+| 重复术语提示 | 已存在时显示“术语已存在”，不能显示泛化失败/成功 | `tests/test_term_duplicate.js`、workspace-contract | E146 |
+| TB 刷新 | 详情展示 modifiedBy/time；选择/编辑强制刷新当前行 hits | `tests/test_sidecar_hit_tokens.py`、workspace-contract | E146 |
+| 方向键滚动 | 跨行/聚焦后当前行仍在 `#codePane` 可视区 | workspace-contract（`revealCodeRow`） | E146 |
+| 检查更新版本 | 设置检查更新右侧显示 `v<APP_VERSION>` | workspace-contract（`settingsVersion`） | E146 |
+| 编辑后的 TM 命中 | 输入 700ms 后刷新当前行命中并保留旧列表直到新结果 | workspace-contract（`scheduleHitsRefresh(seg, "edit"`） | E146 |
+| 术语高亮 | 每次编辑器/列表重建 DOM 后重新应用 source+target ranges；底色 .23/.27，选区 .28 仍分离 | workspace-contract（render 后 schedule + 色值） | E147 |
+
 ## 本地未发布（工具栏/字体）
 
 | 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |

@@ -123,12 +123,38 @@ const FONT_FALLBACK = {
   en: '"Segoe UI", "Noto Sans", Arial, sans-serif',
   ui: '"Microsoft YaHei UI", "Segoe UI", "Yu Gothic UI", system-ui, sans-serif',
 };
-let fontSettings = { ui: "", byLang: {} };
+let fontSettings = { ui: "", latin: "", byLang: {} };
 let fontSettingsBound = false;
+const LATIN_FONT_CHOICES = [
+  ["", "跟随当前语言字体"],
+  ["Segoe UI", "Segoe UI"],
+  ["Arial", "Arial"],
+  ["Calibri", "Calibri"],
+  ["Inter", "Inter"],
+  ["Roboto", "Roboto"],
+  ["Helvetica Neue", "Helvetica Neue"],
+  ["Times New Roman", "Times New Roman"],
+  ["Georgia", "Georgia"],
+  ["Cambria", "Cambria"],
+  ["__custom__", "自定义英文字体…"],
+];
 const FONT_CHOICES = [
   ["", "跟随项目语言"],
   ["Microsoft YaHei UI", "微软雅黑 UI"],
+  ["Microsoft YaHei UI Light", "微软雅黑 UI Light"],
   ["Microsoft YaHei", "微软雅黑"],
+  ["Microsoft YaHei Light", "微软雅黑 Light"],
+  ["DengXian", "等线"],
+  ["DengXian Light", "等线 Light"],
+  ["STXihei", "华文细黑"],
+  ["Source Han Sans SC", "思源黑体"],
+  ["Noto Sans CJK SC", "Noto Sans CJK SC"],
+  ["Sarasa Gothic SC", "更纱黑体"],
+  ["LXGW Neo XiHei", "霞鹜新晰黑"],
+  ["MiSans", "MiSans"],
+  ["HarmonyOS Sans SC", "HarmonyOS Sans SC"],
+  ["Alibaba PuHuiTi", "阿里巴巴普惠体"],
+  ["OPPO Sans", "OPPO Sans"],
   ["Yu Gothic UI", "Yu Gothic UI"],
   ["Yu Gothic", "Yu Gothic"],
   ["Meiryo", "Meiryo"],
@@ -171,7 +197,7 @@ function readFontSettings() {
           }
         }
       }
-      fontSettings = { ui: String(raw.ui || ""), byLang: merged };
+      fontSettings = { ui: String(raw.ui || ""), latin: String(raw.latin || ""), byLang: merged };
     }
   } catch (_) {}
 }
@@ -203,8 +229,10 @@ function applyFontSettings() {
   const targetLang = currentFontLang("target");
   const sourceFallback = FONT_FALLBACK[sourceLang] || FONT_FALLBACK.ui;
   const targetFallback = FONT_FALLBACK[targetLang] || FONT_FALLBACK.ui;
-  root.style.setProperty("--font-src", cssFontFamily(fontValueFor("source"), sourceFallback));
-  root.style.setProperty("--font-tgt", cssFontFamily(fontValueFor("target"), targetFallback));
+  const latin = String(fontSettings.latin || "").trim();
+  const latinFace = latin ? (latin.includes(",") ? latin : `"${latin.replace(/"/g, "")}"`) + ", " : "";
+  root.style.setProperty("--font-src", latinFace + cssFontFamily(fontValueFor("source"), sourceFallback));
+  root.style.setProperty("--font-tgt", latinFace + cssFontFamily(fontValueFor("target"), targetFallback));
   syncFontInputs();
 }
 
@@ -216,19 +244,22 @@ function fontLanguageTitle(role) {
   return role === "source" ? "原文字体" : "译文字体";
 }
 
-function fillFontSelect(select) {
+function fillFontSelect(select, choices, emptyLabel) {
   if (!select || select.dataset.ready) return;
   select.dataset.ready = "1";
-  select.innerHTML = FONT_CHOICES.map(([value, label]) =>
-    `<option value="${esc(value)}">${esc(value === "" && select.id === "uiFont" ? "系统默认" : label)}</option>`).join("");
+  const list = Array.isArray(choices) ? choices : FONT_CHOICES;
+  const empty = emptyLabel || (select.id === "uiFont" ? "系统默认" : "跟随项目语言");
+  select.innerHTML = list.map(([value, label]) =>
+    `<option value="${esc(value)}">${esc(value === "" ? empty : label)}</option>`).join("");
 }
 
-function setFontControl(selectId, customId, value) {
+function setFontControl(selectId, customId, value, choices, emptyLabel) {
   const select = document.querySelector(selectId);
   const custom = document.querySelector(customId);
   if (!select || !custom) return;
-  fillFontSelect(select);
-  const known = FONT_CHOICES.some(([v]) => v && v !== "__custom__" && v === value);
+  const list = Array.isArray(choices) ? choices : FONT_CHOICES;
+  fillFontSelect(select, list, emptyLabel);
+  const known = list.some(([v]) => v && v !== "__custom__" && v === value);
   select.value = value && !known ? "__custom__" : (value || "");
   custom.hidden = select.value !== "__custom__";
   custom.value = select.value === "__custom__" ? value : "";
@@ -236,6 +267,7 @@ function setFontControl(selectId, customId, value) {
 
 function syncFontInputs() {
   setFontControl("#uiFont", "#uiFontCustom", fontSettings.ui || "");
+  setFontControl("#latinFont", "#latinFontCustom", fontSettings.latin || "", LATIN_FONT_CHOICES, "跟随当前语言字体");
   setFontControl("#sourceFont", "#sourceFontCustom", fontValueFor("source"));
   setFontControl("#targetFont", "#targetFontCustom", fontValueFor("target"));
   const sourceTitle = document.querySelector("#sourceFontTitle");
@@ -280,6 +312,7 @@ function initFontSettings() {
     });
   };
   bind("#uiFont", "#uiFontCustom", (value) => { fontSettings.ui = value; });
+  bind("#latinFont", "#latinFontCustom", (value) => { fontSettings.latin = value; });
   bind("#sourceFont", "#sourceFontCustom", (value) => {
     const key = currentFontLang("source");
     if (value) fontSettings.byLang[key] = value;
@@ -867,6 +900,8 @@ async function loadBuildInfo() {
       el.textContent = `Serapi ${info.version} · ${local.toLocaleString("zh-CN", { hour12: false })}`;
       el.title = `app.asar mtime: ${stamp}`;
     }
+    const versionEl = document.querySelector("#settingsVersion");
+    if (versionEl && info && info.version) versionEl.textContent = `v${info.version}`;
   } catch (_) {}
 }
 
@@ -1900,6 +1935,7 @@ function renderSegmentList(options) {
       { rows: segWindowState ? segWindowState.end - segWindowState.start : 0 });
     bindSegmentListDelegation();
     updateSegReturn();
+    scheduleTermHighlights();
     return;
   }
   segWindowState = null;
@@ -1947,6 +1983,7 @@ function renderSegmentList(options) {
   if (PERF_ON) perfAdd("renderSegmentList", performance.now() - __perfT0, { rows: rows.length });
   bindSegmentListDelegation();
   updateSegReturn();
+  scheduleTermHighlights();
 }
 
 function formatContextText(text) {
@@ -2204,6 +2241,21 @@ function renderRuns(lineRuns) {
   }
   return out;
 }
+function revealCodeRow(row) {
+  const scroller = document.querySelector("#codePane");
+  if (!row || !scroller) return;
+  const rowRect = row.getBoundingClientRect();
+  const boxRect = scroller.getBoundingClientRect();
+  const margin = 8;
+  const rowTop = rowRect.top - boxRect.top + scroller.scrollTop;
+  const rowBottom = rowTop + rowRect.height;
+  if (rowTop < scroller.scrollTop + margin) {
+    scroller.scrollTop = Math.max(0, rowTop - margin);
+  } else if (rowBottom > scroller.scrollTop + scroller.clientHeight - margin) {
+    scroller.scrollTop = rowBottom - scroller.clientHeight + margin;
+  }
+}
+
 function focusTargetLine(lineIndex, atStart = true) {
   const target = document.querySelector(`#codePane .code-row[data-line="${lineIndex}"] .target-text`);
   if (!target) return;
@@ -2219,6 +2271,8 @@ function focusTargetLine(lineIndex, atStart = true) {
   const sel = window.getSelection();
   sel.removeAllRanges();
   sel.addRange(range);
+  const row = target.closest(".code-row");
+  requestAnimationFrame(() => revealCodeRow(row));
 }
 
 function insertTargetLineBreak(target) {
@@ -3060,6 +3114,9 @@ function renderEditor(seg) {
     if (!(event && event.isComposing)) scheduleTermHighlights({ targetOnly: true });
     saveDraftSoon(seg);
     scheduleLiveQaLint(seg, 320);
+    // TM/TB rates can change after the target edit. Keep the list responsive:
+    // debounce, keep old rows visible, and invalidate the Engine row cache.
+    if (!(event && event.isComposing)) scheduleHitsRefresh(seg, "edit", 700);
     if (PERF_ON) perfAdd("input", performance.now() - __perfT0,
       { lines: targetRows.length, composing: !!(event && event.isComposing) });
   }));
@@ -3090,6 +3147,9 @@ function renderEditor(seg) {
       focusTargetLine(line, !atLastLine);
     });
   }
+  // Hits can arrive before or after renderEditor. Re-apply after each render so
+  // source ranges are not left pointing at replaced DOM nodes.
+  scheduleTermHighlights();
 }
 
 function previewInfoLines(seg) {
@@ -3806,6 +3866,51 @@ function detailBodyHtml(value) {
   return esc(String(value == null ? "" : value)).replace(/\r?\n/g, '<span class="tm-newline" title="换行">↵</span>');
 }
 
+function displayTimestamp(value) {
+  return String(value || "").replace("T", " ").replace(/Z$/, "").slice(0, 19);
+}
+
+function detailMetaParts(h) {
+  const result = {
+    res: String((h && h.res) || "").trim(),
+    creator: String((h && h.creator) || "").trim(),
+    created: String((h && h.created) || "").trim(),
+    modifiedBy: String((h && h.modifiedBy) || "").trim(),
+    modifiedTime: String((h && h.modifiedTime) || "").trim(),
+  };
+  // Compatibility with hits normalized before structured metadata existed.
+  if (!result.creator && !result.created && h && h.meta) {
+    const parts = String(h.meta).split(" · ").map((s) => s.trim()).filter(Boolean);
+    const timeIndex = parts.findIndex((part) => /^\d{4}-\d{2}-\d{2}(?:[T ]|$)/.test(part));
+    if (timeIndex >= 0) {
+      result.created = parts[timeIndex];
+      if (timeIndex > 0) result.creator = parts[timeIndex - 1];
+      if (timeIndex > 1) result.res = parts[0];
+    }
+  }
+  return result;
+}
+
+function detailHistoryHtml(h) {
+  const info = detailMetaParts(h);
+  const created = displayTimestamp(info.created);
+  const createdBy = info.creator;
+  const updated = displayTimestamp(info.modifiedTime);
+  const updatedBy = info.modifiedBy;
+  const hasUpdated = !!(updated || updatedBy);
+  const hasCreated = !!(created || createdBy);
+  const createdDiffers = !hasUpdated || created !== updated || createdBy !== updatedBy;
+  if (!hasUpdated && !hasCreated) return "";
+  let html = '<div class="detail-history">';
+  if (hasUpdated) {
+    html += `<div class="detail-updated"><span>更新</span><b>${esc(updated || "—")}</b>${updatedBy ? `<span>· ${esc(updatedBy)}</span>` : ""}</div>`;
+  }
+  if (hasCreated && createdDiffers) {
+    html += `<div class="detail-created"><span>创建</span><b>${esc(created || "—")}</b>${createdBy ? `<span>· ${esc(createdBy)}</span>` : ""}</div>`;
+  }
+  return html + "</div>";
+}
+
 function renderHitDetail() {
   const h = hits[state.selectedHit];
   const host = $("#hitDetail");
@@ -3815,7 +3920,12 @@ function renderHitDetail() {
   const detail = h.type === "TB" ? tbDetailHtml(h) : "";
   host.innerHTML = `<div class="detail-head"><div class="detail-title"><span class="detail-rate">${h.type === "TB" ? "TB" : (h.type === "AR" ? "AR" : h.rate)}</span><span>${typeLabel}</span>${hitTagBadge(h)}</div><button class="detail-toggle" id="hitDetailToggle" type="button">${hitDetailExpanded ? "收起" : "展开"}</button></div>
     ${h.type === "TB" && termBaseDisplayName(h) ? `<div class="detail-tb"><span>术语库</span><b>${esc(termBaseDisplayName(h))}</b></div>` : ""}
-    <div class="detail-meta">${esc(h.meta)}</div>
+    ${(() => {
+      const info = detailMetaParts(h);
+      const primary = info.res || (!info.creator && !info.created && !info.modifiedBy && !info.modifiedTime ? h.meta : "");
+      return primary && primary !== termBaseDisplayName(h) ? `<div class="detail-meta">${esc(primary)}</div>` : "";
+    })()}
+    ${detailHistoryHtml(h)}
     <div class="detail-segments"><div><span>原文</span><p>${detailBodyHtml(h.src)}</p></div><div><span>译文</span><p>${hitTargetPreview(h)}</p></div></div>
     ${h.type === "TM" ? tmDiffHtml(h) : ""}
     ${detail}
@@ -4406,6 +4516,14 @@ document.addEventListener("pointerdown", (event) => {
   clearPaneSelections();
 }, true);
 
+function termAddErrorText(raw, fallback) {
+  const text = String(raw || fallback || "unknown").trim();
+  if (/术语已存在|already\s+exists?|already\s+present|duplicate|exists?\s+already|term.*exist|已存在|既に存在|már\s+létezik/i.test(text)) {
+    return "术语已存在";
+  }
+  return "添加失败：" + text;
+}
+
 function setTermStatus(text, error) {
   const el = document.querySelector("#termStatus");
   if (!el) return;
@@ -4544,11 +4662,11 @@ async function submitTermAdd() {
   try {
     const reply = await window.serapiHost.invokeEngineApi("termAddReq", [req, params]);
     if (!reply || !reply.ok) {
-      setTermStatus("添加失败：" + String(reply && (reply.error || reply.value && reply.value.err) || "unknown"), true);
+      setTermStatus(termAddErrorText(reply && (reply.error || reply.value && reply.value.err)), true);
       termPending = null;
     }
   } catch (err) {
-    setTermStatus("添加失败：" + String(err && err.message || err), true);
+    setTermStatus(termAddErrorText(err && err.message), true);
     termPending = null;
   }
 }
@@ -4667,7 +4785,7 @@ async function handleTermEvent(event) {
       toast("术语已写入 memoQ 术语库");
       refreshWorkspaceFromEngine();
     } else {
-      setTermStatus("添加失败：" + String(data.err || "memoQ 拒绝添加"), true);
+      setTermStatus(termAddErrorText(data.err, "memoQ 拒绝添加"), true);
       termPending = null;
     }
     return;
@@ -4678,12 +4796,12 @@ async function handleTermEvent(event) {
       refreshWorkspaceFromEngine();
       toast("术语已添加到 memoQ" + (data.tbName ? "：" + data.tbName : ""));
     } else {
-      toast("添加术语失败：" + String(data.err || "unknown"));
+      toast(termAddErrorText(data.err));
     }
     return;
   }
   if (event.type === "term-quick-err") {
-    toast("添加术语失败：" + String(data.err || "unknown"));
+    toast(termAddErrorText(data.err));
   }
   if (event.type === "term-delete") {
     if (!termDeletePending || String(termDeletePending.req) !== String(data.req)) return;
@@ -5145,8 +5263,10 @@ function scheduleHitsRefresh(seg, reason, delay) {
   hitsRefreshTimers.set(timerKey, setTimeout(() => {
     hitsRefreshTimers.delete(timerKey);
     if (segments[index] !== seg || state.current !== index) return;
-    // Keep the old hits visible while the fresh request is in flight.
-    loadHitsForSegment(seg, index, { background: true, force: true }).catch(() => {});
+    // Keep the old hits visible while the fresh request is in flight, but drop
+    // the Engine's raw-hit cache for this row: external TB edits and memoQ's
+    // recomputed TM rates must be visible on the next selection.
+    loadHitsForSegment(seg, index, { background: true, force: true, invalidate: true }).catch(() => {});
   }, Math.max(0, Number(delay) || 0)));
 }
 
@@ -5217,6 +5337,7 @@ async function loadHitsForSegment(seg, index, options) {
   if (!seg || !seg.key) return;
   const background = !!(options && options.background);
   const force = !!(options && options.force);
+  const invalidate = !!(options && options.invalidate);
   const cacheKey = hitsCacheKeyFor(seg);
   const cached = hitsCache.get(cacheKey);
   if (cached && !force && Date.now() - cached.at < HITS_CACHE_TTL_MS && !background) {
@@ -5254,6 +5375,9 @@ async function loadHitsForSegment(seg, index, options) {
         await host.invokeEngineApi("invalidateHits", []);
         hitsBridgeDirty = false;
       } catch (_) {}
+    }
+    if (invalidate || force || !background) {
+      try { await host.invokeEngineApi("invalidateHits", [seg.no]); } catch (_) {}
     }
     // Hits are fetched by rowId; never activate the Engine row just to read
     // TM/TB. Activation can flash the host and rewrite row status in memoQ.
@@ -6559,6 +6683,27 @@ document.querySelector("#concordanceClose")?.addEventListener("click", closeConc
   document.querySelector("#confirmOk")?.addEventListener("click", () => finishConfirm(true));
   document.querySelector("#confirmOverlay")?.addEventListener("click", (event) => {
     if (event.target === event.currentTarget) finishConfirm(false);
+  });
+  document.querySelector("#switchDocBtn")?.addEventListener("click", requestSwitchDocument);
+  document.querySelector("#switchDocCancel")?.addEventListener("click", closeSwitchDocDialog);
+  document.querySelector("#switchDocSave")?.addEventListener("click", () => {
+    if (document.querySelector("#switchDocRemember")?.checked) rememberSwitchDocChoice("save");
+    closeSwitchDocDialog();
+    performSwitchDocument("save");
+  });
+  document.querySelector("#switchDocDiscard")?.addEventListener("click", () => {
+    if (document.querySelector("#switchDocRemember")?.checked) rememberSwitchDocChoice("discard");
+    closeSwitchDocDialog();
+    performSwitchDocument("discard");
+  });
+  document.querySelector("#switchDocOverlay")?.addEventListener("click", (event) => {
+    if (event.target === event.currentTarget) closeSwitchDocDialog();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !document.querySelector("#switchDocOverlay")?.hidden) {
+      event.preventDefault();
+      closeSwitchDocDialog();
+    }
   });
   document.querySelectorAll("#concordanceOverlay, #helpOverlay, #assetCaptureOverlay, #assetsPanelOverlay, #tagRulesOverlay, #termOverlay").forEach((overlay) => {
     overlay.addEventListener("click", (e) => { if (e.target === overlay) overlay.hidden = true; });
@@ -9013,6 +9158,85 @@ function finishConfirm(value) {
   if (resolve) resolve(!!value);
 }
 
+const SWITCH_DOC_CHOICE_KEY = "serapi:switchDocumentChoice";
+let switchDocBusy = false;
+
+function switchDocTargetUrl() {
+  const configured = String((homeConfig && homeConfig.memoq_url) || "").trim();
+  if (configured) return configured;
+  try {
+    const current = new URL(String(currentDocumentUrl || ""));
+    return current.origin + "/memoqweb";
+  } catch (_) { return ""; }
+}
+
+function dirtySegmentsForSwitch() {
+  return segments.filter((seg) => seg && !seg._virtual && (seg._dirty || seg._userEdited));
+}
+
+function saveDraftsForSwitch() {
+  const current = segments[state.current];
+  for (const seg of dirtySegmentsForSwitch()) {
+    if (seg === current) saveDraft(seg, draftLinesFromDom(), buildTargetTokensFromDom());
+    else saveDraft(seg, Array.isArray(seg.tgtLines) ? seg.tgtLines : [String(seg.tgt || "")], null);
+  }
+}
+
+function rememberSwitchDocChoice(choice) {
+  try { localStorage.setItem(SWITCH_DOC_CHOICE_KEY, String(choice || "")); } catch (_) {}
+}
+
+function rememberedSwitchDocChoice() {
+  try {
+    const value = localStorage.getItem(SWITCH_DOC_CHOICE_KEY);
+    return value === "save" || value === "discard" ? value : "";
+  } catch (_) { return ""; }
+}
+
+async function performSwitchDocument(mode) {
+  if (switchDocBusy) return;
+  const url = switchDocTargetUrl();
+  if (!url) { toast("没有可用的 memoQ 地址，请先连接服务器"); return; }
+  switchDocBusy = true;
+  const button = document.querySelector("#switchDocBtn");
+  if (button) button.disabled = true;
+  try {
+    if (mode === "save") saveDraftsForSwitch();
+    else if (mode === "discard") {
+      for (const seg of dirtySegmentsForSwitch()) clearDraft(seg);
+    }
+    const loaded = await window.serapiHost.loadEngine(url, { show: true });
+    if (!loaded || !loaded.ok) toast("打开任务列表失败");
+  } catch (_) {
+    toast("打开任务列表失败");
+  } finally {
+    switchDocBusy = false;
+    if (button) button.disabled = false;
+  }
+}
+
+function closeSwitchDocDialog() {
+  const overlay = document.querySelector("#switchDocOverlay");
+  if (overlay) overlay.hidden = true;
+}
+
+function requestSwitchDocument() {
+  const dirty = dirtySegmentsForSwitch();
+  if (!dirty.length) { performSwitchDocument(""); return; }
+  const remembered = rememberedSwitchDocChoice();
+  if (remembered) { performSwitchDocument(remembered); return; }
+  const overlay = document.querySelector("#switchDocOverlay");
+  if (!overlay) return;
+  const body = document.querySelector("#switchDocBody");
+  if (body) {
+    body.textContent = `当前文档有 ${dirty.length} 段未保存的本地草稿。`
+      + "“保存草稿并退出”只保存到本机，不会写回服务器；强制退出会放弃这些本地草稿。";
+  }
+  const remember = document.querySelector("#switchDocRemember");
+  if (remember) remember.checked = false;
+  overlay.hidden = false;
+}
+
 function closeHitMenu() {
   const menu = document.querySelector("#hitMenu");
   if (menu) menu.hidden = true;
@@ -9151,6 +9375,8 @@ function placeCaretInTarget(el, offset) {
   el.focus();
   markTargetLine(el.closest(".code-row"));
   savedTargetRange = range.cloneRange();
+  const row = el.closest(".code-row");
+  requestAnimationFrame(() => revealCodeRow(row));
 }
 
 function caretVisualLineInfo(target) {
@@ -9848,13 +10074,25 @@ const SETTINGS_SECTION_FOR_ID = {
   updateState: "about", settingUpdate: "about",
 };
 
+const SETTINGS_SECTION_KEY = "serapi:lastSettingsSection";
+const SETTINGS_SECTIONS = ["appearance", "editor", "memory", "quality", "background", "about"];
+
+function lastSettingsSection() {
+  try {
+    const value = String(localStorage.getItem(SETTINGS_SECTION_KEY) || "");
+    return SETTINGS_SECTIONS.includes(value) ? value : "appearance";
+  } catch (_) { return "appearance"; }
+}
+
 function showSettingsSection(name) {
-  const panel = document.querySelector(`[data-settings-panel="${name}"]`);
+  const section = SETTINGS_SECTIONS.includes(String(name || "")) ? String(name) : "appearance";
+  const panel = document.querySelector(`[data-settings-panel="${section}"]`);
   if (!panel) return;
   document.querySelectorAll("[data-settings-panel]").forEach((el) => { el.hidden = el !== panel; });
   document.querySelectorAll("#settingsNav [data-settings-section]").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.settingsSection === name);
+    btn.classList.toggle("active", btn.dataset.settingsSection === section);
   });
+  try { localStorage.setItem(SETTINGS_SECTION_KEY, section); } catch (_) {}
 }
 
 function readSettingsWordLimits() {
@@ -10569,7 +10807,7 @@ function openSettings(highlightId) {
   renderSettingsState();
   initQaSettings();
   clearSettingHighlight();
-  showSettingsSection(SETTINGS_SECTION_FOR_ID[highlightId] || "appearance");
+  showSettingsSection(SETTINGS_SECTION_FOR_ID[highlightId] || lastSettingsSection());
   if (highlightId) {
     setTimeout(() => {
       const row = document.getElementById(highlightId);
@@ -11339,6 +11577,10 @@ async function bootWorkspace() {
   await loadWorkspaceSnapshot();
   await refreshTagProfile(true);
   const config = await initWelcome(false);
+  // initWelcome already read the persisted config. Keep it available in the
+  // workspace branch too, so "切换文档" uses the configured memoQ root instead
+  // of guessing a /memoqweb/editor/ route.
+  homeConfig = config || homeConfig || {};
   initSettings();
   initOverlays();
   initEngineEvents();

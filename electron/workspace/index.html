@@ -25,6 +25,9 @@
       </button>
     </div>
     <div class="actions" role="toolbar" aria-label="Tools">
+      <button class="icon-btn" id="switchDocBtn" title="切换文档">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M6 3h9l3 3v9H6z"/><path d="M4 7v12h12"/><path d="m14 10 3 3-3 3M10 13h7"/></svg>
+      </button>
       <button class="icon-btn" title="个人资产 / 词典（Ctrl+D）" data-action="资产">
         <svg class="icon" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v18H6.5A2.5 2.5 0 0 1 4 18.5z"/><path d="M8 7h8M8 11h6"/></svg>
       </button>
@@ -540,6 +543,18 @@
     </div>
   </div>
 </div>
+<div class="confirm" id="switchDocOverlay" hidden>
+  <div class="confirm-card switch-doc-card" role="dialog" aria-modal="true" aria-labelledby="switchDocTitle">
+    <div class="confirm-title" id="switchDocTitle">切换文档</div>
+    <div class="confirm-body" id="switchDocBody">当前文档还有未保存的本地草稿。切换前要保存草稿吗？</div>
+    <label class="switch-doc-remember"><input type="checkbox" id="switchDocRemember"> 记住我的选择</label>
+    <div class="confirm-actions switch-doc-actions">
+      <button class="ghost-btn" id="switchDocCancel">取消</button>
+      <button class="danger-btn" id="switchDocDiscard">强制退出</button>
+      <button class="primary-btn" id="switchDocSave">保存草稿并退出</button>
+    </div>
+  </div>
+</div>
 <div class="hit-menu" id="hitMenu" hidden>
   <button data-hit-action="edit">编辑术语</button>
   <button data-hit-action="copy-src">复制原文</button>
@@ -618,6 +633,10 @@
           <div class="setting-row">
             <div><div class="setting-title">界面字体</div><div class="setting-note">留空使用系统默认；可选择常用字体或自定义</div></div>
             <div class="font-control"><select class="settings-select" id="uiFont"></select><input class="settings-text font-custom" id="uiFontCustom" placeholder="输入本机字体名" autocomplete="off" spellcheck="false" hidden></div>
+          </div>
+          <div class="setting-row">
+            <div><div class="setting-title">英文字体</div><div class="setting-note">原文/译文中的英文共用；留空跟随当前语言字体</div></div>
+            <div class="font-control"><select class="settings-select" id="latinFont"></select><input class="settings-text font-custom" id="latinFontCustom" placeholder="输入英文字体名" autocomplete="off" spellcheck="false" hidden></div>
           </div>
           <div class="setting-row">
             <div><div class="setting-title" id="sourceFontTitle">原文字体</div><div class="setting-note" id="sourceFontNote">留空跟随项目原文语言</div></div>
@@ -731,7 +750,7 @@
           <div class="settings-section-head"><div><div class="eyebrow">ABOUT</div><h2>快捷键与更新</h2></div><p>键位说明与版本更新。</p></div>
           <div class="setting-row">
             <div><div class="setting-title">版本更新</div><div class="setting-note" id="updateState">尚未检查</div></div>
-            <div class="settings-inline"><button class="ghost-btn" id="updateCheck">检查更新</button><button class="text-btn" id="updateSkip">跳过此版本</button></div>
+            <div class="settings-inline"><button class="ghost-btn" id="updateCheck">检查更新</button><button class="text-btn" id="updateSkip">跳过此版本</button><span class="settings-version" id="settingsVersion">v—</span></div>
           </div>
           <div class="setting-row">
             <div><div class="setting-title">新手引导</div><div class="setting-note">重新查看工作区各区域的快速上手提示</div></div>

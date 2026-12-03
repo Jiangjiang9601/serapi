@@ -503,6 +503,11 @@ def _workspace_normalize_hits(params):
         out.append({
             "type": "TM",
             "rate": ("%d%%" % rate) if rate is not None else "TM",
+            "res": str(hit.get("res") or "").strip()[:160],
+            "creator": str(hit.get("user") or "").strip()[:120],
+            "created": str(hit.get("time") or "").strip()[:40],
+            "modifiedBy": str(hit.get("modifiedBy") or "").strip()[:120],
+            "modifiedTime": str(hit.get("modifiedTime") or "").strip()[:40],
             "src": str(hit.get("srcDisp") or hit.get("src") or "").strip()[:240],
             "tgt": str(hit.get("tgtDecorated") or hit.get("tgt") or "").strip()[:240],
             "srcPlain": str(hit.get("srcPlain") or "").strip()[:240],
@@ -522,6 +527,9 @@ def _workspace_normalize_hits(params):
         out.append({
             "type": "TB",
             "rate": "术语",
+            "res": str(hit.get("res") or hit.get("tbName") or "").strip()[:160],
+            "creator": str(hit.get("user") or "").strip()[:120],
+            "created": str(hit.get("time") or "").strip()[:40],
             "src": str(hit.get("s") or hit.get("src") or "").strip()[:240],
             "tgt": str(hit.get("t") or hit.get("tgt") or "").strip()[:240],
             "meta": " · ".join(
@@ -530,6 +538,8 @@ def _workspace_normalize_hits(params):
             "tbName": str(hit.get("tbName") or hit.get("TBName") or "").strip()[:160],
             "tbGuid": str(hit.get("tbGuid") or hit.get("TBGuid") or "").strip(),
             "entryId": str(hit.get("entryId") or hit.get("EntryId") or "").strip(),
+            "modifiedBy": str(hit.get("modifiedBy") or hit.get("modifier") or "").strip()[:120],
+            "modifiedTime": str(hit.get("modifiedTime") or hit.get("lastModified") or "").strip()[:40],
             "readOnly": bool(hit.get("readOnly") or hit.get("ReadOnlyTb")),
         })
     return {"ok": True, "hits": out[:60]}
