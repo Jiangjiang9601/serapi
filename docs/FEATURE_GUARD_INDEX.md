@@ -30,6 +30,13 @@
 | 远端确认 TM | 远端确认失效 hits cache；当前确认行立即重查；其他行懒刷新，不刷全文 | workspace-contract（`scheduleRemoteHitsInvalidation`） | E148 |
 | 欢迎页连接状态 | 无连接显示“memoQ 未连接”；不显示假段号、假计数、演示行 | workspace-contract（`connState` / 静态计数器 / demo key） | E149 |
 
+## 2026-12-03（2.1.9 后本地，第十三批）
+
+| 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
+|---|---|---|---|
+| 更新资产校验 | Release body 的 `installer:` 行必须保留；Atom 缺 digest 时用 API assets | workspace-contract + 发布后检查 | E163 |
+| 更新弹窗 | 有 digest 才显示直接下载安装，否则回退 Release 页 | workspace-contract | E163 |
+
 ## 2026-12-03（2.1.9 后本地，第十二批）
 
 | 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |

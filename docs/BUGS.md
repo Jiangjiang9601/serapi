@@ -28,6 +28,12 @@
 | 远端确认后 TM 命中停留旧缓存 | 确认事件未失效前端 hits / Engine raw hits | 远端确认递增 epoch、清缓存、debounce invalidateHits；当前确认行立即重查，其他行懒刷新；`workspace-contract`；SMOKE E148 |
 | 欢迎页显示“memoQ 已连接”、假段号/演示计数 | `index.html` 静态占位与硬编码连接状态 | 初始 `memoQ 未连接` + `connState` 动态更新；段号/计数/检查/命中/跳转占位清零；`workspace-contract`；SMOKE E149 |
 
+## 2026-12-03（2.1.9 后本地，第十三批）
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 更新弹窗称“缺少可校验的安装包” | 2.2.0 Release body 被手工同步为人类可读 hash，覆盖了 CI 的 `installer:` 机器行；旧客户端 Atom 解析不到资产 | Release body 已补机器行；updater 在 Atom 无 digest 时回退 API asset digest；E163 |
+
 ## 2026-12-03（2.1.9 后本地，第十二批）
 
 | bug | 根因类别 | 守卫 |

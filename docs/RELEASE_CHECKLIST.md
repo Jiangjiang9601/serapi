@@ -55,6 +55,7 @@
 - [ ] minor/major 仍按完整冒烟执行
 - [ ] Release notes 明列未覆盖的真机项
 - [ ] `docs/RELEASE_$ver.md` 含“更新摘要”，供应用内更新弹窗展示
+- [ ] 若发布后手动编辑 Release body，必须保留 `installer: ... SHA256 ...` 的机器可读 checksum 行，否则旧客户端无法校验安装包
 
 ## 5.1 macOS（暂停）
 

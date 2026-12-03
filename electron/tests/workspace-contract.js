@@ -380,6 +380,10 @@ assert.ok(main.includes('fetchReleaseFeed') && main.includes('releases.atom')
   && main.includes('fetchLatestRelease') && main.includes('UPDATE_CACHE_PATH')
   && main.includes('retryAt') && preload.includes('checkUpdate: (options)'),
   'updates use feed-first cache and expose rate-limit reset details');
+assert.ok(main.includes('if (updateInstaller(feedRelease))')
+  && main.includes('if (feedRelease)')
+  && main.includes('fetchReleaseApi()'),
+  'Atom release entries without a checksum line fall back to GitHub API asset digests');
 assert.ok(main.includes('cacheFresh && !force') && main.includes('Do not let it suppress'),
   'the update cache is a network-failure fallback, not a release-delay cache');
 assert.ok(app.includes('if (drawer && drawer.hidden) return;'),

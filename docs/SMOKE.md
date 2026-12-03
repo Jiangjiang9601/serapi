@@ -783,6 +783,13 @@ M4 的前置状态（贡献者 2026-11-29 实测）：bundle 未封装签名，�
 3. 在 B 选择后，A/B 各自保持；
 4. 守卫：workspace-contract；结果记录 E138。
 
+## E163 更新资产校验（待真机）
+
+1. 旧客户端手动检查更新时能识别 `Serapi-Setup-2.2.0.exe` 和 SHA256，不再提示“当前版本缺少可校验的安装包”；
+2. 2.2.0 客户端在 Release body 缺少 `installer:` 行时，能回退 GitHub API 的 asset digest；
+3. 下载校验失败/无 digest 时仍回退 Release 页面；
+4. 守卫：workspace-contract；结果记录 E163。
+
 ## E162 段列表 hover/选中滚动（待真机）
 
 1. 鼠标停在段列表某行，上下滚动时高亮始终跟随指针，不闪到其他行；

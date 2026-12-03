@@ -54,6 +54,7 @@
 | E160 浮窗 blur A/B | ◐ 任务弹窗 105→14ms/帧；Ctrl+K 125→10ms/帧；已移除实时 blur；待真机手感 |
 | E161 术语方向/增量/Setup | ◐ 方向与增量已实现，Setup 已本地构建且无词典；待真机安装/词典验证 |
 | E162 段列表 hover/滚动 | ◐ dev 已验证相邻段切换 scrollTop 不变、row 居中；hover 过渡已移除；待真机手感 |
+| E163 更新资产校验 | ◐ 2.2.0 Release body 已补 `installer:` 行；updater API fallback 已实现；待旧客户端实测 |
 | E133 20%/0% 筛选与圆角 | ◐ 已加筛选 z-index、muted 按钮、编辑器 clip-path/squircle；待真机确认 |
 | E135 玻璃性能 | ◐ 已移除常驻/阅读层 backdrop-filter；待 0%/20% 光标实测 |
 | E136 TM/TB 详情展开 | ◐ 已加 max-height/滚动/展开按钮/底部留白；待真机确认 |
