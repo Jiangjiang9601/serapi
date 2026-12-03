@@ -6,6 +6,13 @@
 
 
 
+## F9-REGEX 新版 WebTrans 正则标签（待真机验证）
+
+1. 用层叠过滤器导入含成对颜色标签、正则变量和单元格内真实换行的合成样稿。
+2. 在工作区选中尚未在 WebTrans 引擎中挂载的段，从译文删掉一个变量标签。
+3. 在译文光标处按 F9。应插入对应变量标签，保留其他同名标签的顺序和属性，并跳过真实换行。
+4. 再按 F9 验证无重复插入。保存后重开并导出，核对正则标签值和换行均保留。
+
 ## FINAL_PACKAGE_SMOKE（2026-11-28）
 
 - installed/portable build starts, sidecar packaged, bridge ready
