@@ -100,6 +100,8 @@
       </div>
       <div class="filters" id="filters" role="group" aria-label="按状态筛选段列表">
         <button class="filter active" type="button" data-filter="all" aria-pressed="true">全部</button>
+        <button class="filter" type="button" data-filter="unstarted" aria-pressed="false">未开始</button>
+        <button class="filter" type="button" data-filter="edited" aria-pressed="false">编辑</button>
         <button class="filter" type="button" data-filter="confirmed" aria-pressed="false">确认</button>
         <button class="filter" type="button" data-filter="r1" aria-pressed="false">R1</button>
         <button class="filter" type="button" data-filter="r2" aria-pressed="false">R2</button>
@@ -552,6 +554,21 @@
       <button class="ghost-btn" id="switchDocCancel">取消</button>
       <button class="danger-btn" id="switchDocDiscard">强制退出</button>
       <button class="primary-btn" id="switchDocSave">保存草稿并退出</button>
+    </div>
+  </div>
+</div>
+<div class="overlay" id="taskPickerOverlay" hidden>
+  <div class="overlay-card task-picker-card" role="dialog" aria-modal="true" aria-labelledby="taskPickerTitle">
+    <div class="overlay-head">
+      <div><div class="eyebrow">MY TASKS</div><h2 id="taskPickerTitle">在线任务</h2><div class="concordance-query-line">只在本机读取；不会上传或保存任务数据。</div></div>
+      <button class="text-btn" id="taskPickerClose" type="button">关闭</button>
+    </div>
+    <div class="task-picker-status" id="taskPickerStatus">正在读取任务…</div>
+    <div class="task-picker-list" id="taskPickerList"></div>
+    <div class="overlay-foot task-picker-foot">
+      <span>数据仅在当前窗口显示，不写入日志或本地存储。</span>
+      <span class="spacer"></span>
+      <button class="text-btn" id="taskPickerNative" type="button">打开原生任务页</button>
     </div>
   </div>
 </div>

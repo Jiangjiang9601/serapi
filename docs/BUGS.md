@@ -28,6 +28,68 @@
 | 远端确认后 TM 命中停留旧缓存 | 确认事件未失效前端 hits / Engine raw hits | 远端确认递增 epoch、清缓存、debounce invalidateHits；当前确认行立即重查，其他行懒刷新；`workspace-contract`；SMOKE E148 |
 | 欢迎页显示“memoQ 已连接”、假段号/演示计数 | `index.html` 静态占位与硬编码连接状态 | 初始 `memoQ 未连接` + `connState` 动态更新；段号/计数/检查/命中/跳转占位清零；`workspace-contract`；SMOKE E149 |
 
+## 2026-12-03（2.1.7 本地，第十批）
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 全屏浮窗模糊拖慢滚动 | A/B：卡片 blur18 影响很小；父层 `.overlay` blur10 使任务列表滚动中位 ~105ms/帧，移除后 ~14ms/帧 | 移除父层与卡片 blur，保留渐变/遮罩；E160 |
+| Ctrl+K 滚动/选中卡顿 | Ctrl+K 叠了 22/34/16/8/14/10px 六层 backdrop blur；A/B 滚动中位 ~125ms/帧 → ~10ms/帧 | 移除 Ctrl+K 全部实时 blur，提高面板不透明度；E160 |
+
+## 2026-12-03（2.1.7 本地，第九批）
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 有本地草稿强制退出后看到原生页 | 切换前 Engine 仍可见，任务弹窗在 workspace 后面 | `openTaskPicker` 先 `hideEngine`；E159 |
+| 强制退出后 dirty 标记还在 | `clearDraft` 只删 localStorage，没有清 `_dirty/_userEdited` | `discardDraftForSwitch` 同时清内存标记；E159 |
+| 原生页换文档后工作区不自动刷新 | refresh 在检查 docChanged 前就被旧文档 dirty 拦截 | 先判 docChanged；新文档允许覆盖旧工作区；E159 |
+| 切段重复术语扫描 | ambient 立即 apply + schedule，renderHits/renderEditor 再调度 | 去掉 ambient 立即扫描，仅保留共享 35ms 调度；E159 性能观察 |
+| 原生换文档可能丢草稿 | docChanged 直接替换工作区，draft timer 还可能写错文档 | 替换前立即 saveDraft 并清 timer；E159 |
+
+## 2026-12-03（2.1.7 本地，第八批）
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 任务项目“X 个任务”字体不像 UI 变量 | 计数/百分比/元数据用了 `--font-mono`，中英文混排显得像写死 | 改 `--font-ui` + `--ui-font-task-*` + tabular-nums；E158 |
+| 职责进度是胶囊数字，不直观 | TR/R1/R2 只显示百分比 pill | 改成三条长条进度条，按百分比向右填充；E158 |
+
+## 2026-12-03（2.1.7 本地，第七批）
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 段列表也高亮术语 | `applyTermHighlights` 的 root 包含 `#segList .seg-src/.seg-tgt` | 只高亮编辑器；列表渲染不再触发术语高亮；E157 |
+| 上下键换行编辑框闪、光标消失 | `placeCaretInTarget` 先设 range 再 focus，Focus 重置 selection；同一行重复切 `.current` 强制重绘 | 先 focus({preventScroll}) 再设 range；`.current` 不变时不碰 DOM；E157 |
+| 筛选后选段闪烁/抖动 | 列表延迟 60ms 重绘；`scrollIntoView` 冒泡到页面；选段前重复 applyTermHighlights | 过滤态立即重绘、只滚 `#segList`、去重复高亮；E157 |
+| 无权文档保留旧内容 | 任务加载后只等 700ms refresh，失败仍显示上一文档 | 轮询 `pageMeta/listRows`；失败清空 segments/editor 并显示“文档不可用”；E157 |
+
+## 2026-12-03（2.1.7 本地，第六批）
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 低透明度时全屏任务弹窗难读 | `.overlay-card` 使用未定义的 `var(--paper)`，背景透明；任务名称压在全屏模糊上 | 改为 `--panel` 渐变 + 18px 羽化 + 96/90% 不透明度；E154 |
+| 任务弹窗没有项目分组/职责进度 | 平铺任务，只显示总词数 | 按 projectGuid 折叠分组；TR/R1/R2 confirmed/words；E154 |
+| 任务状态混杂英文 | 只映射部分 workflowStatus | 增加 r1/r2 NotStarted/InProgress 等中文映射与兜底；E154 |
+| 编辑区原文偏灰 | `.line-text` 基础色为 muted | `.line-text.source-text` 改 `--body`，比译文稍淡；E154 |
+| 拒绝后停留当前段 | 成功路径只刷新状态 | 成功后 `adjacentVisibleSegment(1)` 并 `selectSegment(..., "auto-advance")`；E154 |
+| 筛选按钮字体写死 | `.filter` 使用 `font` 简写 | 改 `--ui-font-control-size/weight`；E154 |
+| 任务进度百分比不对 | API 的 `*Confirmed` 已是 0..100 百分比，UI 又按 `done/total` 计算 | 直接展示 API 百分比；项目进度按词数加权平均；E155 |
+| 任务项目不能全部收起 | 强制保留一个展开 | 允许全部收起；仅记住最后展开/选择项目；E155 |
+| 任务窗口字体写死 | 任务标题/项目名/角色/元数据使用固定 px/8-13px 和 font 简写 | 全部改 `--ui-font-task-*`/`--ui-font-weight-*`；舒适档同步；E156 |
+
+## 2026-12-03（2.1.7 本地，第五批）
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 段列表缺少未开始/编辑状态 | 状态分类只有五个，原生 filter 枚举未覆盖 notStarted/edited | 七分类 + nativeStatuses；`test_full_document_ops.py` + workspace-contract + E153 |
+| Phase 2 任务列表 | 需要从在线任务 API 拉取并展示，不能上传/持久化任务数据 | `onlineTasksReq` 同源 POST + bridge 脱敏 + 内存弹窗；`docs/TASK_LIST_API.md` + E153 |
+
+## 2026-12-03（2.1.7 本地，第四批）
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 双击 TM/TB 插入内容错位 | 列表 data-index 是全局 hits 索引，insertHit 却按 visibleHits 索引取；过滤后错位 | 双击/菜单用全局索引，Ctrl+数字先转全局；workspace-contract + E152 |
+| 全屏浮窗出现慢 | 所有 `.overlay`/tour 卡片都有入场动画，叠加全屏模糊重绘 | overlay/card/tour 全部 `animation:none`；E152 |
+| 切换文档打开项目管理页 | 使用了 `/memoqweb` 根路径，不是在线任务列表 | 固定 `/memoqweb/webpm/webtrans/online-tasks`；E152 |
+
 ## 2026-12-03（2.1.7 本地，第三批）
 
 | bug | 根因类别 | 守卫 |

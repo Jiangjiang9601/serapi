@@ -8,7 +8,7 @@ const MODULES = ['editor_detect.js', 'symbols.js', 'comments.js', 'hits.js', 'li
   'segment_view.js', 'capabilities.js', 'new_rows.js', 'row_focus.js', 'old_rows.js',
   'page_info.js', 'page_api.js', 'tags_api.js', 'terms_add.js', 'row_list_old.js',
   'filter_workflow.js', 'new_rows_dom.js', 'page_helpers.js', 'hits_api.js',
-  'rows_runtime.js'];
+  'rows_runtime.js', 'task_list_api.js'];
 const parts = [
   'window.__MD_PAGE_RULES = '
     + fs.readFileSync(path.join(APP, 'page_rules.json'), 'utf8') + ';',

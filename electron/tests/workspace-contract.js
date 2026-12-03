@@ -19,6 +19,14 @@ const main = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
 const preload = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
 
 assert.ok(app.includes('function insertHit('), 'hit insertion wired');
+assert.ok(app.includes('const h = hits[Number(index)]')
+  && app.includes('const visible = visibleHits()[Number(e.key) - 1]')
+  && app.includes('insertHit(visible ? hits.indexOf(visible) : -1)'),
+  'double-click and filtered shortcut insertion resolve the same global hit index');
+assert.ok(css.includes('.overlay:not([hidden]) > .overlay-card')
+  && css.includes('animation: none !important;')
+  && css.includes('#termOverlay:not([hidden])'),
+  'all full-screen overlays open without entrance animations');
 assert.ok(app.includes('function openConcordance('), 'concordance overlay wired');
 assert.ok(app.includes('function restoreDraft('), 'local draft restore wired');
 assert.ok(app.includes('function insertNextTag('), 'F9 tag insert wired');
@@ -151,12 +159,13 @@ const filtersEnd = filtersStart >= 0 ? html.indexOf('</div>', filtersStart) : -1
 const filtersHtml = filtersStart >= 0 && filtersEnd > filtersStart
   ? html.slice(filtersStart, filtersEnd) : '';
 const filterKeys = Array.from(filtersHtml.matchAll(/data-filter="([^"]+)"/g)).map((m) => m[1]);
-assert.deepStrictEqual(filterKeys, ['all', 'confirmed', 'r1', 'r2', 'rejected'],
-  'exactly five status categories: 全部/确认/R1/R2/拒绝');
+assert.deepStrictEqual(filterKeys, ['all', 'unstarted', 'edited', 'confirmed', 'r1', 'r2', 'rejected'],
+  'seven status categories: 全部/未开始/编辑/确认/R1/R2/拒绝');
 assert.ok(!/data-filter="(attention|review|done)"/.test(html), 'legacy 关注/审校/完成 categories are removed');
-assert.ok(filtersHtml.includes('>全部<') && filtersHtml.includes('>确认<')
-  && filtersHtml.includes('>R1<') && filtersHtml.includes('>R2<') && filtersHtml.includes('>拒绝<'),
-  'category labels match the requested five buttons');
+assert.ok(filtersHtml.includes('>全部<') && filtersHtml.includes('>未开始<') && filtersHtml.includes('>编辑<')
+  && filtersHtml.includes('>确认<') && filtersHtml.includes('>R1<') && filtersHtml.includes('>R2<')
+  && filtersHtml.includes('>拒绝<'),
+  'category labels match the requested seven buttons');
 assert.ok(!filtersHtml.includes('关注') && !filtersHtml.includes('审校') && !filtersHtml.includes('完成'),
   'category bar no longer shows 关注/审校/完成');
 assert.ok(filtersHtml.includes('aria-pressed') && filtersHtml.includes('role="group"'),
@@ -647,16 +656,83 @@ assert.ok(sidecar.includes('"modifiedBy"') && sidecar.includes('"modifiedTime"')
 assert.ok(html.includes('id="switchDocBtn"') && html.includes('id="switchDocOverlay"')
   && app.includes('function performSwitchDocument') && app.includes('SWITCH_DOC_CHOICE_KEY')
   && app.includes('homeConfig = config || homeConfig || {}')
+  && app.includes('/memoqweb/webpm/webtrans/online-tasks')
   && !app.includes('origin + "/memoqweb/editor/"')
   && app.includes('“保存草稿并退出”只保存到本机'),
   'document switch uses the configured memoQ root and guards unsaved drafts');
+assert.ok(html.includes('id="taskPickerOverlay"') && app.includes('function openTaskPicker')
+  && app.includes('onlineTasksReq') && bridge.includes('onlineTasksReq')
+  && allow.methods.includes('onlineTasksReq')
+  && app.includes('task-project-head') && app.includes('taskRoleProgress')
+  && app.includes('taskRoleBar') && app.includes('taskStatusLabel')
+  && app.includes('taskProjectMemoryKey') && app.includes('lastTaskProjectKey')
+  && app.includes('translatorConfirmed/reviewer1Confirmed/reviewer2Confirmed as')
+  && app.includes('task-role-track') && app.includes('width:${width}%')
+  && css.includes('--ui-font-task-body') && css.includes('font-size: var(--ui-font-task-body)')
+  && css.includes('.task-project-count') && css.includes('font-family: var(--font-ui)')
+  && !app.includes('localStorage.setItem("serapi:tasks'),
+  'task picker groups by project, uses UI font tokens, and shows long role progress bars');
+assert.ok(css.includes('.line-text.source-text { color: var(--body); }'),
+  'editor source text uses a near-body color instead of the faint grey');
+assert.ok(!app.includes('#segList .seg-src') && !app.includes('#segList .seg-tgt'),
+  'segment list rows never receive term highlight ranges');
+assert.ok(app.includes('el.focus({ preventScroll: true })')
+  && app.includes('target.focus({ preventScroll: true })')
+  && app.includes('const nodes = caretTextNodes(target)')
+  && app.includes('only touch the DOM when the active row actually changes'),
+  'arrow navigation keeps focus and avoids same-row class repaints');
+assert.ok(app.includes('const preserveCaret =')
+  && app.includes('if (preserveCaret)')
+  && app.includes('focused && !seg._detailLoading'),
+  'cross-segment arrow keeps a pending caret and restores it across detail re-renders');
+assert.ok(app.includes('if (filterIsActive) renderSegmentList();')
+  && app.includes('Keep the scroll local to #segList'),
+  'filtered-row selection repaints immediately and scrolls only the list');
+assert.ok(app.includes('clearWorkspaceForUnavailableDocument')
+  && app.includes('waitForTaskDocument')
+  && app.includes('无权查看该文档'),
+  'unauthorized task documents clear the previous workspace and show an unavailable state');
+assert.ok(app.includes('function discardDraftForSwitch')
+  && app.includes('seg._dirty = false')
+  && app.includes('seg._userEdited = false'),
+  'force-exit discards in-memory dirty flags as well as the local draft');
+assert.ok(app.includes('hideEngine')
+  && app.includes('must always put the workspace picker in front'),
+  'opening the task picker hides a previously visible native Engine page');
+assert.ok(app.includes('!docChanged && activeEditing')
+  && app.includes('!docChanged && liveActive'),
+  'a document change is allowed to refresh even when the previous row was dirty');
+assert.ok(app.includes('Persist the') && app.includes('draftTimers.get(activeEditing.key)'),
+  'document switch flushes the old draft before replacing the workspace');
+assert.ok(app.includes('renderEditor/renderHits own the shared term-highlight schedule')
+  && app.includes('second scan from ambient work'),
+  'ambient work does not force a second immediate term-highlight scan');
+assert.ok(app.includes('nextAfterReject') && app.includes('selectSegment(nextAfterReject.no, "auto-advance")'),
+  'successful reject advances to the next visible segment');
+const overlayBlockStart = css.indexOf('.overlay {');
+const overlayBlockEnd = css.indexOf('.overlay[hidden]');
+const overlayBlock = overlayBlockStart >= 0 && overlayBlockEnd > overlayBlockStart
+  ? css.slice(overlayBlockStart, overlayBlockEnd) : '';
+assert.ok(css.includes('color-mix(in srgb, var(--panel) 96%, transparent)')
+  && css.includes('drop the nested filter')
+  && !css.includes('backdrop-filter: blur(18px) saturate(1.04)')
+  && overlayBlock && !overlayBlock.includes('backdrop-filter'),
+  'overlay cards keep the feathered gradient without full-window/card backdrop blur');
+assert.ok(html.includes('data-filter="unstarted"') && html.includes('data-filter="edited"'),
+  'status filters include unstarted and edited before confirmed');
+assert.ok(css.includes('--ui-font-control-size') && css.includes('font-size: var(--ui-font-control-size)')
+  && !css.includes('font: 600 10px/1 var(--font-ui)'),
+  'status filter labels use UI font size tokens instead of a hardcoded shorthand');
 assert.ok(html.includes('id="latinFont"') && app.includes('LATIN_FONT_CHOICES')
   && app.includes('fontSettings.latin') && app.includes('latinFace + cssFontFamily')
   && app.includes('Microsoft YaHei UI Light') && app.includes('DengXian Light'),
   'global Latin font and light Chinese font choices are wired');
-assert.ok(css.includes('#concordanceOverlay:not([hidden]) > .overlay-card { animation: none !important; }')
+assert.ok(css.includes('#concordanceOverlay:not([hidden])')
   && app.includes('openConcordance('),
-  'Ctrl+K opens without the slow overlay/card entrance animation');
+  'Ctrl+K opens without a slow overlay/card entrance animation');
+assert.ok(!css.includes('backdrop-filter: blur(34px) saturate(1.18)')
+  && !css.includes('#concordanceOverlay { background: color-mix(in srgb, var(--bg) 34%, transparent); backdrop-filter'),
+  'Ctrl+K avoids the full-window/card live blur stack');
 assert.ok(css.includes('.cd-file') && css.includes('font: 11px/1.5 var(--font-ui)')
   && !css.includes('.cd-file { max-width: 62%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-family: var(--font-mono); }'),
   'Ctrl+K metadata uses UI font tokens and readable size');

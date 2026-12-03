@@ -30,6 +30,64 @@
 | 远端确认 TM | 远端确认失效 hits cache；当前确认行立即重查；其他行懒刷新，不刷全文 | workspace-contract（`scheduleRemoteHitsInvalidation`） | E148 |
 | 欢迎页连接状态 | 无连接显示“memoQ 未连接”；不显示假段号、假计数、演示行 | workspace-contract（`connState` / 静态计数器 / demo key） | E149 |
 
+## 2026-12-03（2.1.7 本地，第十批）
+
+| 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
+|---|---|---|---|
+| 浮窗性能 A/B | 任务弹窗/Ctrl+K 不再有全窗口/卡片实时 blur；保留渐变+不透明面板 | workspace-contract | E160 |
+
+## 2026-12-03（2.1.7 本地，第九批）
+
+| 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
+|---|---|---|---|
+| 强制退出 | 隐藏原生页、打开任务弹窗、清 localStorage + dirty 标记 | workspace-contract | E159 |
+| 原生页换文档 | docChanged 优先于旧 dirty 守卫，自动刷新新工作区 | workspace-contract | E159 |
+| 性能排查 | 去掉 ambient 的立即术语扫描；共享 35ms 调度；双层 blur/焦点恢复/3s 轮询列为待评估 | workspace-contract | E159 观察 |
+
+## 2026-12-03（2.1.7 本地，第八批）
+
+| 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
+|---|---|---|---|
+| 任务字体 | 项目计数/百分比/元数据/角色条全部 `--font-ui` + `--ui-font-task-*` | workspace-contract | E158 |
+| 职责进度 | TR/R1/R2 三条长条，宽度=API 百分比，100% 变绿 | workspace-contract | E158 |
+
+## 2026-12-03（2.1.7 本地，第七批）
+
+| 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
+|---|---|---|---|
+| 段列表术语 | 段列表不高亮术语，只高亮编辑器 | workspace-contract | E157 |
+| 方向键手感 | 换行/focus 不闪、不丢光标、不因同一切换重绘 | workspace-contract | E157 |
+| 筛选选段 | 过滤态立即更新当前行；滚动只作用于段列表 | workspace-contract | E157 |
+| 无权文档 | 超时/失败清空旧工作区，显示不可用提示，可重新选任务 | workspace-contract | E157 |
+
+## 2026-12-03（2.1.7 本地，第六批）
+
+| 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
+|---|---|---|---|
+| 全屏浮窗可读性 | overlay card 有 `--panel` 羽化底，低透明度也能读 | workspace-contract | E154 |
+| 任务项目分组 | 按 projectGuid 折叠；TR/R1/R2 进度；状态中文 | workspace-contract | E154 |
+| 原文颜色 | 原文 `--body`，译文 `--ink`，不再 muted | workspace-contract | E154 |
+| 拒绝跳转 | 成功后只跳相邻可见段；失败不跳 | workspace-contract | E154 |
+| 筛选字体 | `.filter` 字号/字重 token 化 | workspace-contract | E154 |
+| 任务进度 | `*Confirmed` 按 API 百分比直接展示；项目进度按词数加权；可全部收起；默认展开上次项目（仅存哈希） | workspace-contract | E155 |
+| 任务字体 | 标题/项目/任务/角色/元数据全部走 `--ui-font-task-*`，无固定 px 简写 | workspace-contract | E156 |
+
+## 2026-12-03（2.1.7 本地，第五批）
+
+| 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
+|---|---|---|---|
+| 状态分类 | 全部/未开始/编辑/确认/R1/R2/拒绝；原生 notStarted/edited | `test_full_document_ops.py`、workspace-contract | E153 |
+| 在线任务弹窗 | 同源 CSRF POST；bridge 脱敏；内存展示；关闭清空；不上传/不持久化 | `docs/TASK_LIST_API.md`、workspace-contract | E153 |
+
+## 2026-12-03（2.1.7 本地，第四批）
+
+| 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
+|---|---|---|---|
+| 命中双击/快捷键 | 双击、菜单、Ctrl+数字都解析到同一条全局 hits 索引 | workspace-contract（`hits[Number(index)]`/`hits.indexOf`） | E152 |
+| 全屏浮窗 | overlay/card/tour 无入场动画，打开即时 | workspace-contract（animation none） | E152 |
+| 在线任务入口 | 切换文档打开 `/webpm/webtrans/online-tasks`，不是 projects/active | workspace-contract（online-tasks path） | E152 |
+| 任务列表 API | Phase 2 使用 POST ongoing + CSRF；文档 URL 由 projectGuid/documentGuid 构造 | `docs/TASK_LIST_API.md` + 真机 | E152 |
+
 ## 2026-12-03（2.1.7 本地，第三批）
 
 | 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |

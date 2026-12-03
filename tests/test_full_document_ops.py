@@ -70,17 +70,17 @@ def main():
         close = filters.find('"', quote)
         keys.append(filters[quote:close])
         cursor = close
-    assert keys == ["all", "confirmed", "r1", "r2", "rejected"], keys
+    assert keys == ["all", "unstarted", "edited", "confirmed", "r1", "r2", "rejected"], keys
     for gone in ("attention", "review", "done"):
         assert f'data-filter="{gone}"' not in html, f"旧分类 {gone} 仍在 UI 中"
-    for label in ("全部", "确认", "R1", "R2", "拒绝"):
+    for label in ("全部", "未开始", "编辑", "确认", "R1", "R2", "拒绝"):
         assert f">{label}<" in filters, f"分类按钮缺少标签 {label}"
     assert "aria-pressed" in filters, "分类按钮必须保留无障碍按下状态"
 
     # 分类 → 现有归一化状态（扫描兜底）与 memoQ 原生 filterSet.status 枚举（正常路径）。
-    for status in ("confirmed", "reviewer1", "reviewer2", "rejected"):
+    for status in ("untranslated", "edited", "confirmed", "reviewer1", "reviewer2", "rejected"):
         assert f"'{status}'" in full_filter, f"full-filter.js 缺少状态映射 {status}"
-    for native in ("trConfirmed", "r1Confirmed", "r2Confirmed", "rejected"):
+    for native in ("notStarted", "edited", "trConfirmed", "r1Confirmed", "r2Confirmed", "rejected"):
         assert f"'{native}'" in full_filter, f"full-filter.js 缺少原生状态枚举 {native}"
     assert "categoryNativeStatuses" in full_filter and "statusNos" in full_filter, \
         "full-filter.js 必须支持原生命中段号"

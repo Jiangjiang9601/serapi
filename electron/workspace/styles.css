@@ -37,6 +37,18 @@
   --font-ui: "Microsoft YaHei UI", "Segoe UI", "Yu Gothic UI", system-ui, sans-serif;
   --font-brand: Georgia, "Times New Roman", serif;
   --font-mono: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+  --ui-font-control-size: 10px;
+  --ui-font-control-weight: 600;
+  --ui-font-task-title: 22px;
+  --ui-font-task-body: 12px;
+  --ui-font-task-sub: 10px;
+  --ui-font-task-meta: 9px;
+  --ui-font-task-badge: 8px;
+  --ui-font-task-badge-strong: 9px;
+  --ui-font-task-pct: 10px;
+  --ui-font-task-status: 11px;
+  --ui-font-weight-strong: 600;
+  --ui-font-weight-bold: 700;
   /* Motion system: see docs/MOTION.md. Do not add one-off durations here. */
   --motion-instant: 0ms;
   --motion-fast: 120ms;
@@ -264,7 +276,7 @@ body.dark.has-window-bg .editor { background: rgba(30, 34, 35, var(--editor-alph
 #filterBtn { width: 27px; height: 27px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 .ghost-btn:hover { background: var(--row-hover); }
 .filters { display: flex; align-items: center; gap: 3px; padding: 0 11px 8px; }
-.filter { display: inline-flex; align-items: center; justify-content: center; min-height: 22px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: 600 10px/1 var(--font-ui); padding: 0 7px; white-space: nowrap; cursor: pointer; }
+.filter { display: inline-flex; align-items: center; justify-content: center; min-height: 22px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-family: var(--font-ui); font-size: var(--ui-font-control-size); font-weight: var(--ui-font-control-weight); line-height: 1; padding: 0 7px; white-space: nowrap; cursor: pointer; }
 .filter:hover { background: var(--row-hover); color: var(--body); }
 .filter.active { background: var(--jade-soft); color: var(--jade); font-weight: 700; }
 .seg-list { flex: 1; overflow: auto; padding: 0 7px 8px; scrollbar-width: thin; outline: none; overscroll-behavior: contain; scroll-padding-block: 8px; }
@@ -491,6 +503,7 @@ body.dark .line-limit.row-over { background: rgba(74, 48, 32, .72); color: #f0b2
 }
 .line-text:focus { outline: none; background: rgba(255,255,255,.38); box-shadow: 0 0 0 2px rgba(31,111,92,.22); }
 .source-text { font-family: var(--font-src, var(--font-ui)); }
+.line-text.source-text { color: var(--body); }
 .line-text.target-text { color: var(--ink); font-size: var(--editor-fs, 16px); font-family: var(--font-tgt, var(--font-ui)); }
 body.target-select-all #codePane .target-text { background: var(--jade-soft); }
 .code-row.current .target-text { color: var(--ink); }
@@ -980,13 +993,22 @@ body.dark .toast { background: #f1ece3; color: #171a1b; }
   display: flex; align-items: center; justify-content: center;
   padding: 28px;
   background: rgba(30, 34, 30, 0.28);
-  backdrop-filter: blur(10px);
+  /* A/B measured this full-window blur as the dominant scroll cost: task-modal
+     scrolling was ~105ms/frame with it and ~14ms/frame without it. The card
+     gradient/scrim carries readability; do not reintroduce a live full-window
+     backdrop filter here. */
 }
 .overlay[hidden] { display: none; }
 .overlay-card {
   width: min(860px, 94vw); max-height: min(760px, 88vh);
   overflow: hidden; display: flex; flex-direction: column;
-  background: var(--paper); color: var(--ink);
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--panel) 96%, transparent),
+    color-mix(in srgb, var(--panel) 90%, transparent));
+  /* A/B: the parent .overlay already blurs the window. At 90–96% opacity a
+     second card blur is visually indistinguishable but costs another full-card
+     backdrop pass, so keep the gradient and drop the nested filter. */
+  color: var(--ink);
   border: 1px solid var(--line); border-radius: 22px;
   box-shadow: 0 30px 90px rgba(24, 30, 26, 0.28), 0 2px 0 rgba(255,255,255,.7) inset;
 }
@@ -1466,6 +1488,60 @@ body.dark .workspace-backdrop::after { background: rgba(15, 18, 18, var(--window
 .confirm-title { font-size: 16px; font-weight: 700; color: var(--ink); }
 .confirm-body { margin-top: 8px; color: var(--muted); font-size: 12px; line-height: 1.6; white-space: pre-wrap; }
 .switch-doc-card { width: min(460px, 92vw); }
+.task-picker-card { width: min(840px, 94vw); height: min(650px, 88vh); }
+.task-picker-card .overlay-head h2 { font-size: var(--ui-font-task-title); }
+.task-picker-status { padding: 6px 24px 10px; color: var(--muted); font-size: var(--ui-font-task-status); }
+.task-picker-status.error { color: var(--red); }
+.task-picker-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 14px 12px; scrollbar-width: thin; }
+.task-project { margin-bottom: 9px; border: 1px solid var(--line-soft); border-radius: 12px; background: rgba(255,255,255,.18); overflow: hidden; }
+.task-project-head {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 38px;
+  padding: 5px 9px; border: 0; background: transparent; color: var(--body);
+  text-align: left; cursor: pointer; font-family: var(--font-ui);
+  font-size: var(--ui-font-task-sub); font-weight: var(--ui-font-weight-strong);
+}
+.task-project-head:hover { color: var(--jade); background: var(--row-hover); }
+.task-project-caret { width: 13px; color: var(--jade); font-size: calc(var(--ui-font-task-body) + 1px); }
+.task-project-head b { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ui-font-task-body); }
+.task-project-count { color: var(--faint); font-family: var(--font-ui); font-size: var(--ui-font-task-sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.task-project-progress { flex: 0 0 76px; height: 5px; overflow: hidden; border-radius: 999px; background: var(--line-soft); }
+.task-project-progress i { display: block; height: 100%; border-radius: inherit; background: var(--jade); }
+.task-project-pct { flex: 0 0 48px; color: var(--jade); font-family: var(--font-ui); font-size: var(--ui-font-task-pct); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.task-project-body[hidden] { display: none; }
+.task-project-body { padding: 0 6px 6px; }
+.task-picker-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 260px) 72px; align-items: center;
+  gap: 12px; width: 100%; padding: 9px 9px 9px 12px;
+  border: 1px solid var(--line-soft); border-radius: 9px; background: rgba(255,255,255,.14);
+  text-align: left; cursor: pointer; margin-bottom: 4px;
+}
+.task-picker-row:hover { background: var(--row-hover); border-color: var(--line); }
+.task-picker-main { min-width: 0; }
+.task-picker-main b { display: block; color: var(--ink); font-size: var(--ui-font-task-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-picker-main span { display: block; margin-top: 3px; color: var(--muted); font-size: var(--ui-font-task-sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-picker-progress { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.task-role {
+  display: grid; grid-template-columns: 22px minmax(0, 1fr) 36px; align-items: center; gap: 5px;
+  color: var(--jade); font-family: var(--font-ui); font-size: var(--ui-font-task-badge);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.task-role-label { color: var(--muted); font-size: var(--ui-font-task-badge-strong); font-weight: var(--ui-font-weight-strong); }
+.task-role-track { height: 5px; overflow: hidden; border-radius: 999px; background: var(--line-soft); }
+.task-role-track i { display: block; height: 100%; border-radius: inherit; background: var(--jade); }
+.task-role-pct { color: var(--jade); font-size: var(--ui-font-task-badge-strong); font-weight: var(--ui-font-weight-bold); text-align: right; }
+.task-role.done .task-role-track i { background: var(--green); }
+.task-role.done .task-role-pct { color: var(--green); }
+.task-role.muted .task-role-pct { color: var(--faint); }
+.task-picker-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; color: var(--faint); font-family: var(--font-ui); font-size: var(--ui-font-task-meta); font-variant-numeric: tabular-nums; text-align: right; }
+.task-deadline { color: var(--faint); font-size: var(--ui-font-task-badge); }
+.task-picker-empty { padding: 28px 12px; color: var(--muted); font-size: var(--ui-font-task-body); text-align: center; }
+.task-picker-foot { display: flex; align-items: center; gap: 10px; }
+.task-picker-foot span { color: var(--faint); font-size: var(--ui-font-task-sub); }
+@media (max-width: 720px) {
+  .task-picker-row { grid-template-columns: minmax(0, 1fr) 150px 60px; gap: 8px; }
+  .task-project-progress { flex-basis: 50px; }
+  .task-project-pct { flex-basis: 40px; }
+}
 .switch-doc-remember { display: flex; align-items: center; gap: 6px; margin-top: 12px; color: var(--muted); font-size: 11px; cursor: pointer; }
 .switch-doc-remember input { accent-color: var(--jade); }
 .switch-doc-actions .primary-btn, .switch-doc-actions .danger-btn { min-height: 32px; }
@@ -1964,31 +2040,31 @@ body.dark .code-row.over-limit .line-no { color: #e0a179; }
 }
 
 /* Concordance liquid-glass treatment, theme-aware */
-#concordanceOverlay { background: color-mix(in srgb, var(--bg) 34%, transparent); backdrop-filter: blur(22px) saturate(1.12); }
+/* A/B: the full-window/card blur stack made Ctrl+K scrolling ~125ms/frame;
+   without it the same scroll is ~10ms/frame. Keep the glass gradient but use
+   opacity for readability instead of a live backdrop filter. */
+#concordanceOverlay { background: color-mix(in srgb, var(--bg) 52%, transparent); }
 .concordance-card {
   background:
     linear-gradient(145deg,
-      color-mix(in srgb, var(--panel) 90%, transparent),
-      color-mix(in srgb, var(--panel-soft) 80%, transparent));
+      color-mix(in srgb, var(--panel) 96%, transparent),
+      color-mix(in srgb, var(--panel-soft) 92%, transparent));
   border: 1px solid color-mix(in srgb, #fff 58%, var(--line));
   box-shadow:
     0 30px 90px rgba(24, 30, 26, .26),
     0 2px 0 rgba(255,255,255,.56) inset,
     inset 0 0 0 1px rgba(255,255,255,.12);
-  backdrop-filter: blur(34px) saturate(1.18);
 }
 .concordance-head, .concordance-toolbar, .concordance-foot { background: transparent; }
 .concordance-search {
-  background: color-mix(in srgb, var(--panel) 65%, transparent);
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
   border-color: color-mix(in srgb, #fff 48%, var(--line));
   box-shadow: inset 0 1px 0 rgba(255,255,255,.44), 0 5px 18px rgba(30,42,34,.05);
-  backdrop-filter: blur(16px);
 }
-.concordance-search:focus-within { background: color-mix(in srgb, var(--panel) 78%, transparent); }
+.concordance-search:focus-within { background: color-mix(in srgb, var(--panel) 96%, transparent); }
 .concordance-search input { background: transparent; }
-.concordance-results-pane { background: color-mix(in srgb, var(--panel-soft) 34%, transparent); border-right-color: color-mix(in srgb, var(--line) 54%, transparent); }
-.concordance-results-pane, .concordance-detail { backdrop-filter: blur(8px); }
-.concordance-detail { background: color-mix(in srgb, var(--panel) 26%, transparent); }
+.concordance-results-pane { background: color-mix(in srgb, var(--panel-soft) 88%, transparent); border-right-color: color-mix(in srgb, var(--line) 54%, transparent); }
+.concordance-detail { background: color-mix(in srgb, var(--panel) 86%, transparent); }
 .concordance-result { border-color: transparent; }
 .concordance-result.active {
   background: color-mix(in srgb, var(--jade) 13%, transparent);
@@ -1996,14 +2072,13 @@ body.dark .code-row.over-limit .line-no { color: #e0a179; }
   box-shadow: inset 0 1px 0 rgba(255,255,255,.34), 0 4px 14px color-mix(in srgb, var(--jade) 8%, transparent);
 }
 .cd-copy {
-  background: color-mix(in srgb, var(--panel) 62%, transparent);
+  background: color-mix(in srgb, var(--panel) 93%, transparent);
   border-color: color-mix(in srgb, #fff 42%, var(--line));
   box-shadow: inset 0 1px 0 rgba(255,255,255,.36);
-  backdrop-filter: blur(14px);
 }
-.cd-kind { background: color-mix(in srgb, var(--panel) 54%, transparent); backdrop-filter: blur(10px); }
-.concordance-foot { background: color-mix(in srgb, var(--panel-soft) 28%, transparent); }
-body.dark #concordanceOverlay, body.theme-graphite #concordanceOverlay { background: rgba(10,13,12,.46); }
+.cd-kind { background: color-mix(in srgb, var(--panel) 86%, transparent); }
+.concordance-foot { background: color-mix(in srgb, var(--panel-soft) 76%, transparent); }
+body.dark #concordanceOverlay, body.theme-graphite #concordanceOverlay { background: rgba(10,13,12,.58); }
 body.dark .concordance-card, body.theme-graphite .concordance-card {
   border-color: rgba(255,255,255,.16);
   box-shadow: 0 34px 94px rgba(0,0,0,.48), inset 0 1px 0 rgba(255,255,255,.10), inset 0 0 0 1px rgba(255,255,255,.035);
@@ -2199,7 +2274,18 @@ body.glass-low-alpha .center > .info-promoted::before {
 
 /* Comfortable UI size: chrome and reading surfaces grow, editor text stays
    controlled by --editor-fs. List row height stays fixed to protect virtual scroll. */
-body.ui-font-comfortable { font-size: 15px; }
+body.ui-font-comfortable {
+  font-size: 15px;
+  --ui-font-control-size: 11px;
+  --ui-font-task-title: 23px;
+  --ui-font-task-body: 13px;
+  --ui-font-task-sub: 11px;
+  --ui-font-task-meta: 10px;
+  --ui-font-task-badge: 9px;
+  --ui-font-task-badge-strong: 10px;
+  --ui-font-task-pct: 11px;
+  --ui-font-task-status: 12px;
+}
 body.ui-font-comfortable .crumb,
 body.ui-font-comfortable .command span { font-size: 13px; }
 body.ui-font-comfortable .conn,
@@ -2210,7 +2296,6 @@ body.ui-font-comfortable .rail-head h2 { font-size: 17px; }
 body.ui-font-comfortable .section-head,
 body.ui-font-comfortable .section-note,
 body.ui-font-comfortable .severity-summary,
-body.ui-font-comfortable .filter,
 body.ui-font-comfortable .mini-filter { font-size: 10px; }
 body.ui-font-comfortable .qa-rule { font-size: 11px; }
 body.ui-font-comfortable .qa-msg,
@@ -2455,19 +2540,22 @@ body.dark ::highlight(serapi-term-tgt) { background-color: rgba(143, 212, 192, .
   to { background-position: -200% 0; }
 }
 
-.overlay:not([hidden]) { animation: motion-overlay-in var(--motion-fast) var(--ease-out); }
-.overlay:not([hidden]) > .overlay-card { animation: motion-card-in var(--motion-surface) var(--ease-out); }
-/* Ctrl+K is opened from a selection and must feel instant; the blurred overlay
-   plus a surface/card entrance made it visibly lag on large glass windows. */
+/* Full-screen overlays sit on a blurred/full-window surface. Entrance motion
+   plus that repaint reads as slow, so these surfaces appear instantly. */
+.overlay:not([hidden]),
+.overlay:not([hidden]) > .overlay-card,
 #concordanceOverlay:not([hidden]),
-#concordanceOverlay:not([hidden]) > .overlay-card { animation: none !important; }
+#concordanceOverlay:not([hidden]) > .overlay-card,
+#termOverlay:not([hidden]),
+#termOverlay:not([hidden]) > .overlay-card,
+.tour-layer:not([hidden]) .tour-card { animation: none !important; }
 .more-menu.open { animation: motion-popover-in var(--motion-base) var(--ease-out); }
 .filter-popover:not([hidden]),
 .jump-popover:not([hidden]),
 .limit-popover:not([hidden]) { animation: motion-popover-in var(--motion-surface) var(--ease-out); }
 .action-tooltip:not([hidden]) { animation: motion-tooltip-in var(--motion-fast) var(--ease-out); }
 .toast { transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
-.tour-layer:not([hidden]) .tour-card { animation: motion-card-in var(--motion-overlay) var(--ease-out); }
+.tour-layer:not([hidden]) .tour-card { animation: none !important; }
 
 /* Performance mode and reduced motion are hard gates, not preferences. */
 body.perf-lite *, body.perf-lite *::before, body.perf-lite *::after {

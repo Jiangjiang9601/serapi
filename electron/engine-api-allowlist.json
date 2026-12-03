@@ -24,6 +24,7 @@
     "segmentInfo",
     "tmHitsReq",
     "tmHitsPoll",
+    "onlineTasksReq",
     "prefetchHits",
     "invalidateHits",
     "previewContextReq",

@@ -637,9 +637,9 @@
       }
       return __tmHits;
     }
-    window.__md.api.tmHitsReq = function (rowNo) { return newTmHits().tmHitsReq(rowNo); }; window.__md.api.prefetchHits = function (rowNo) { return newPrefetchHitsApi(rowNo); }; window.__md.api.invalidateHits = function (rowNo) { return newHitsApi().invalidateHits(rowNo); };
-    window.__md.api.tmHitsPoll = function () { return newTmHits().tmHitsPoll(); };
-
+    window.__md.api.tmHitsReq = function (rowNo) { return newTmHits().tmHitsReq(rowNo); }; window.__md.api.prefetchHits = function (rowNo) { return newPrefetchHitsApi(rowNo); }; window.__md.api.invalidateHits = function (rowNo) { return newHitsApi().invalidateHits(rowNo); }; window.__md.api.tmHitsPoll = function () { return newTmHits().tmHitsPoll(); };
+    // Sanitized task list; CSRF token/raw response stay inside task_list_api.js.
+    window.__md.api.onlineTasksReq = function () { return window.__mdOnlineTasks ? window.__mdOnlineTasks.fetch() : Promise.resolve({ ok: false, error: 'missing-task-list-api' }); };
     /* ---- 旧版全段写回：token 流 → 编辑器字符串 → Convert → insertContent ----
        tag 形态：开 {id>  闭 <id}  空 <id>；{t:'newline'} 用原文 br tag 的 id（空形态） */
     function oldWriteSegment(tokens, strict) {

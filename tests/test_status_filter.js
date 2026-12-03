@@ -29,8 +29,9 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 (async () => {
   // 1) 恰好五个分类，标签与用户需求一致；关注/审校/完成为历史分类，不得复活。
   assert.deepStrictEqual(Array.from(F.CATEGORIES, (item) => item.key),
-    ['all', 'confirmed', 'r1', 'r2', 'rejected']);
-  assert.deepStrictEqual(Array.from(F.CATEGORIES, (item) => item.label), ['全部', '确认', 'R1', 'R2', '拒绝']);
+    ['all', 'unstarted', 'edited', 'confirmed', 'r1', 'r2', 'rejected']);
+  assert.deepStrictEqual(Array.from(F.CATEGORIES, (item) => item.label),
+    ['全部', '未开始', '编辑', '确认', 'R1', 'R2', '拒绝']);
   for (const gone of ['attention', 'review', 'done']) {
     assert.strictEqual(F.category(gone), null, `${gone} 不应是有效分类`);
   }
@@ -40,6 +41,8 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
   assert.strictEqual(F.categoryLabel('rejected'), '拒绝');
 
   // 2) 分类 → 现有归一化状态（statusLabels / row_status.fromMeta 的输出）。
+  assert.deepStrictEqual(Array.from(F.categoryStatuses('unstarted')), ['untranslated']);
+  assert.deepStrictEqual(Array.from(F.categoryStatuses('edited')), ['edited']);
   assert.deepStrictEqual(Array.from(F.categoryStatuses('confirmed')), ['confirmed']);
   assert.deepStrictEqual(Array.from(F.categoryStatuses('r1')), ['reviewer1']);
   assert.deepStrictEqual(Array.from(F.categoryStatuses('r2')), ['reviewer2']);
@@ -59,6 +62,8 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
   // 2b) 五分类 → memoQ 原生 filterSet.status 枚举（camelCase，照抄前端 bundle 证据）。
   //     真机若发现枚举不同，这里和 full-filter.js 一起改，不允许运行时猜。
+  assert.deepStrictEqual(Array.from(F.categoryNativeStatuses('unstarted')), ['notStarted']);
+  assert.deepStrictEqual(Array.from(F.categoryNativeStatuses('edited')), ['edited']);
   assert.deepStrictEqual(Array.from(F.categoryNativeStatuses('confirmed')), ['trConfirmed']);
   assert.deepStrictEqual(Array.from(F.categoryNativeStatuses('r1')), ['r1Confirmed']);
   assert.deepStrictEqual(Array.from(F.categoryNativeStatuses('r2')), ['r2Confirmed']);

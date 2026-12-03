@@ -38,6 +38,7 @@
     "terms_api.js",
     "preview_context.js",
     "row_fetch.js",
+    "task_list_api.js",
     "bridge.js"
   ]
 }

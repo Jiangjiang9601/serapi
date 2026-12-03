@@ -95,9 +95,9 @@ function scheduleAmbientWork(seg, index, delay) {
     renderContext();
     renderQA();
     renderSegmentInfoExtras();
-    applyTermHighlights();
+    // renderEditor/renderHits own the shared term-highlight schedule; never do
+    // an immediate second scan from ambient work.
     schedulePunctuationView();
-    scheduleTermHighlights();
     if (PERF_ON) perfAdd("ambientWork", performance.now() - t0, { rows: segments.length });
   };
   const start = () => {
@@ -1893,7 +1893,13 @@ function scrollSegmentListTo(no, block) {
     const row = listEl.querySelector(`.seg[data-no="${no}"]`);
     if (row) {
       segProgrammaticScrollUntil = Date.now() + 400;
-      row.scrollIntoView({ block: block || "nearest" });
+      // Keep the scroll local to #segList. scrollIntoView can bubble to the
+      // page/workspace and cause the visible shake when selecting a filtered
+      // row near the viewport edge.
+      const box = listEl.getBoundingClientRect();
+      const rect = row.getBoundingClientRect();
+      if (rect.top < box.top + 4) listEl.scrollTop -= (box.top + 4 - rect.top);
+      else if (rect.bottom > box.bottom - 4) listEl.scrollTop += (rect.bottom - box.bottom + 4);
     }
     return;
   }
@@ -1935,7 +1941,6 @@ function renderSegmentList(options) {
       { rows: segWindowState ? segWindowState.end - segWindowState.start : 0 });
     bindSegmentListDelegation();
     updateSegReturn();
-    scheduleTermHighlights();
     return;
   }
   segWindowState = null;
@@ -1983,7 +1988,6 @@ function renderSegmentList(options) {
   if (PERF_ON) perfAdd("renderSegmentList", performance.now() - __perfT0, { rows: rows.length });
   bindSegmentListDelegation();
   updateSegReturn();
-  scheduleTermHighlights();
 }
 
 function formatContextText(text) {
@@ -2258,11 +2262,18 @@ function revealCodeRow(row) {
 
 function focusTargetLine(lineIndex, atStart = true) {
   const target = document.querySelector(`#codePane .code-row[data-line="${lineIndex}"] .target-text`);
-  if (!target) return;
-  target.focus();
+  if (!target) return false;
+  target.focus({ preventScroll: true });
   const range = document.createRange();
-  if (atStart) {
-    range.setStart(target, 0);
+  // Put the range inside a real text node. A collapsed element-level range
+  // (target, 0) can have a 0x0 caret rect in Chromium, which is what made the
+  // caret look like it had disappeared after a segment switch.
+  const nodes = caretTextNodes(target);
+  if (atStart && nodes.length) {
+    range.setStart(nodes[0], 0);
+  } else if (!atStart && nodes.length) {
+    const last = nodes[nodes.length - 1];
+    range.setStart(last, last.nodeValue.length);
   } else {
     range.selectNodeContents(target);
     range.collapse(false);
@@ -2273,6 +2284,7 @@ function focusTargetLine(lineIndex, atStart = true) {
   sel.addRange(range);
   const row = target.closest(".code-row");
   requestAnimationFrame(() => revealCodeRow(row));
+  return true;
 }
 
 function insertTargetLineBreak(target) {
@@ -3072,6 +3084,18 @@ function renderEditor(seg) {
   if (!seg) return;
   if (seg._virtual || seg._loading) { renderVirtualEditor(seg); return; }
   const __perfT0 = PERF_ON ? performance.now() : 0;
+  // Status/detail refreshes can re-render the same editable row while the
+  // translator is arrowing through it. Capture a collapsed caret and restore
+  // it after the DOM replacement, otherwise the next ArrowDown has no target.
+  const activeBefore = targetElementOf(document.activeElement);
+  const selectionBefore = window.getSelection && window.getSelection();
+  const previousEditorKey = document.querySelector("#editorKey")?.textContent || "";
+  const preserveCaret = !!(activeBefore && activeBefore.closest("#codePane")
+    && segments[state.current] === seg && previousEditorKey === String(seg.key)
+    && selectionBefore && selectionBefore.isCollapsed);
+  const preserveLine = preserveCaret
+    ? Math.max(0, Number(activeBefore.closest(".code-row")?.dataset.line) || 0) : 0;
+  const preserveOffset = preserveCaret ? caretTextOffset(activeBefore) : 0;
   $("#editorRow").textContent = "第 " + seg.no + " 段";
   $("#editorKey").textContent = seg.key;
   const limitSnapshot = computeLimitSnapshot(seg);
@@ -3135,16 +3159,29 @@ function renderEditor(seg) {
   requestAnimationFrame(updateSplitHandle);
   if (PERF_ON) perfAdd("renderEditor", performance.now() - __perfT0,
     { lines: (seg.tgtLines || []).length, tags: Array.isArray(seg.tgtTags) ? seg.tgtTags.length : 0 });
-  if (seg._focusOnRender && !seg._detailLoading && segments[state.current] === seg) {
-    seg._focusOnRender = false;
+  if (preserveCaret) {
+    requestAnimationFrame(() => {
+      if (segments[state.current] !== seg) return;
+      const target = document.querySelector(`#codePane .code-row[data-line="${preserveLine}"] .target-text`);
+      if (target) placeCaretInTarget(target, preserveOffset);
+    });
+  }
+  if (seg._focusOnRender && segments[state.current] === seg) {
     const atLastLine = !!seg._focusAtLastLine;
-    seg._focusAtLastLine = false;
     requestAnimationFrame(() => {
       const live = segments[state.current];
       if (!live || String(live.key) !== String(seg.key)) return;
       const rows = document.querySelectorAll("#codePane .code-row");
       const line = atLastLine ? Math.max(0, rows.length - 1) : 0;
-      focusTargetLine(line, !atLastLine);
+      const focused = focusTargetLine(line, !atLastLine);
+      // Keep the pending focus across the detail-loading repaint: a second
+      // renderEditor replaces the editable DOM and would otherwise drop a
+      // caret that was just placed on the provisional row. Once detail is
+      // settled, consume the pending focus.
+      if (focused && !seg._detailLoading) {
+        seg._focusOnRender = false;
+        seg._focusAtLastLine = false;
+      }
     });
   }
   // Hits can arrive before or after renderEditor. Re-apply after each render so
@@ -3342,7 +3379,7 @@ function applyTermHighlights(options) {
   if (!targetOnly) {
     const sourceRanges = [];
     if (terms.length) {
-      for (const root of document.querySelectorAll("#codePane .source-text, #segList .seg-src")) {
+      for (const root of document.querySelectorAll("#codePane .source-text")) {
         termRangesIn(root, terms, sourceRanges);
       }
     }
@@ -3354,7 +3391,7 @@ function applyTermHighlights(options) {
   if (terms.length) {
     const targetRoots = targetOnly
       ? document.querySelectorAll("#codePane .target-text")
-      : document.querySelectorAll("#codePane .target-text, #segList .seg-tgt");
+      : document.querySelectorAll("#codePane .target-text");
     for (const root of targetRoots) termRangesIn(root, terms, targetRanges);
   }
   termHighlightTargetRanges = targetRanges;
@@ -3453,6 +3490,9 @@ function renderHits() {
   });
   bindHitsEmptyActions();
   renderHitDetail();
+  // Hits carry the TB terms used by the editor highlight pass. Schedule a
+  // coalesced pass here (shared with renderEditor's timer), but never do an
+  // immediate second scan from ambient work.
   scheduleTermHighlights();
   requestTermBaseNames();
 }
@@ -4012,8 +4052,13 @@ function clearAllTargetText() {
 
 function markTargetLine(rowEl) {
   if (!rowEl) return;
-  $$("#codePane .code-row.current").forEach((row) => row.classList.remove("current"));
-  rowEl.classList.add("current");
+  // Selectionchange fires on every caret move. Re-adding the same .current
+  // class forced a style/repaint pass and made arrow navigation look like a
+  // flash, so only touch the DOM when the active row actually changes.
+  if (!rowEl.classList.contains("current")) {
+    $$("#codePane .code-row.current").forEach((row) => row.classList.remove("current"));
+    rowEl.classList.add("current");
+  }
   state.currentLine = Math.max(0, Number(rowEl.dataset.line) || 0);
 }
 
@@ -4301,7 +4346,9 @@ function stripHitTagMarkers(text) {
 }
 
 function insertHit(index) {
-  const h = visibleHits()[index];
+  // Hit rows store the global hits index. Keyboard shortcuts use the visible
+  // order and resolve it back to the global index before calling this.
+  const h = hits[Number(index)];
   if (!h) { toast("没有可插入的命中"); return; }
   const seg = segments[state.current];
   if (h.type === "TM" && seg && Array.isArray(h.tgtTokens) && h.tgtTokens.length) {
@@ -5629,6 +5676,9 @@ async function rejectCurrentSegment() {
     $("#statusNote").textContent = `第 ${seg.no} 段 · 已拒绝`;
     toast("已拒绝当前段");
     refreshNativeProgress(true).catch(() => {});
+    // memoQ WebTrans advances after a successful reject; mirror that behavior.
+    const nextAfterReject = adjacentVisibleSegment(1);
+    if (nextAfterReject) selectSegment(nextAfterReject.no, "auto-advance");
     // Nudge the native row so its badge/state is re-read after the server action.
     setTimeout(() => {
       try {
@@ -6699,6 +6749,17 @@ document.querySelector("#concordanceClose")?.addEventListener("click", closeConc
   document.querySelector("#switchDocOverlay")?.addEventListener("click", (event) => {
     if (event.target === event.currentTarget) closeSwitchDocDialog();
   });
+  document.querySelector("#taskPickerClose")?.addEventListener("click", closeTaskPicker);
+  document.querySelector("#taskPickerNative")?.addEventListener("click", openNativeTaskList);
+  document.querySelector("#taskPickerOverlay")?.addEventListener("click", (event) => {
+    if (event.target === event.currentTarget) closeTaskPicker();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !document.querySelector("#taskPickerOverlay")?.hidden) {
+      event.preventDefault();
+      closeTaskPicker();
+    }
+  });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !document.querySelector("#switchDocOverlay")?.hidden) {
       event.preventDefault();
@@ -6908,7 +6969,6 @@ async function refreshWorkspaceFromEngineInner(force = false) {
   if (!host || !host.invokeEngineApi || !host.sidecar || engineRefreshInFlight || jumpBusy) return false;
   if (Date.now() < engineRefreshQuietUntil) return false;
   const activeEditing = segments[state.current];
-  if (!force && activeEditing && (activeEditing._userEdited || activeEditing._dirty)) return false;
   const epoch = workspaceEpoch;
   const activeKey = segments[state.current] ? segments[state.current].key : "";
   engineRefreshInFlight = true;
@@ -6917,7 +6977,21 @@ async function refreshWorkspaceFromEngineInner(force = false) {
     try { info = await host.info(); } catch (_) {}
     const docUrl = String((info && info.engineUrl) || "");
     const docChanged = !!docUrl && docUrl !== currentDocumentUrl;
+    // A dirty row belongs to the previous document. Once the Engine has
+    // navigated, the periodic/auto refresh must be allowed to install the new
+    // document; otherwise the workspace keeps the old rows until a manual click.
+    if (!force && !docChanged && activeEditing
+        && (activeEditing._userEdited || activeEditing._dirty)) return false;
     if (docChanged) {
+      // Native/task-page navigation bypasses the switch dialog. Persist the
+      // previous document's dirty row before its DOM is replaced, and cancel
+      // the debounced timer so it cannot write new-document text into the old
+      // draft slot.
+      if (activeEditing && (activeEditing._dirty || activeEditing._userEdited)) {
+        clearTimeout(draftTimers.get(activeEditing.key));
+        draftTimers.delete(activeEditing.key);
+        saveDraft(activeEditing, draftLinesFromDom(), buildTargetTokensFromDom());
+      }
       jumpLockTarget = 0;
       jumpLockUntil = 0;
       statusDowngradeAllowed.clear();
@@ -7010,7 +7084,8 @@ async function refreshWorkspaceFromEngineInner(force = false) {
       if (normalized && normalized.ok && normalized.result) {
         if (epoch !== workspaceEpoch) return false;
         const liveActive = segments[state.current];
-        if (!force && liveActive && (liveActive._userEdited || liveActive._dirty)) return false;
+        if (!force && !docChanged && liveActive
+            && (liveActive._userEdited || liveActive._dirty)) return false;
         // A periodic/status refresh must not replace the currently selected row
         // with a different window from the same document. That was the race that
         // pulled a successfully jumped row back to the previous active row.
@@ -7895,14 +7970,16 @@ function selectSegment(no, source) {
   }
   // Paint the authoritative row text and move focus first. Hits/context/QA/
   // segment info and ambient highlights are idle work so they cannot delay the
-  // first keystroke.
-  applyTermHighlights();
+  // first keystroke. renderEditor schedules highlights after the paint.
   renderEditor(chosen);
   qaIssues = [];
   renderQA();
   if (chosen) scheduleLiveQaLint(chosen, 320);
   scheduleAmbientWork(chosen, idx, 0);
-  scheduleSegmentListRender(60);
+  // A filtered list is small; updating it immediately avoids the old row
+  // staying highlighted for 60ms and then visibly swapping/jittering.
+  if (filterIsActive) renderSegmentList();
+  else scheduleSegmentListRender(60);
   $("#statusNote").textContent = `第 ${segments[idx].no} 段 · ${statusLabel(segments[idx].status)}`;
   scrollSegmentListTo(no, "nearest");
   updateSegReturn();
@@ -9162,11 +9239,16 @@ const SWITCH_DOC_CHOICE_KEY = "serapi:switchDocumentChoice";
 let switchDocBusy = false;
 
 function switchDocTargetUrl() {
+  // "我的任务 → 在线任务" is the task list; the server root lands on project
+  // administration instead.
+  const onlineTasksPath = "/memoqweb/webpm/webtrans/online-tasks";
   const configured = String((homeConfig && homeConfig.memoq_url) || "").trim();
-  if (configured) return configured;
+  if (configured) {
+    try { return new URL(configured).origin + onlineTasksPath; } catch (_) {}
+  }
   try {
     const current = new URL(String(currentDocumentUrl || ""));
-    return current.origin + "/memoqweb";
+    return current.origin + onlineTasksPath;
   } catch (_) { return ""; }
 }
 
@@ -9177,9 +9259,25 @@ function dirtySegmentsForSwitch() {
 function saveDraftsForSwitch() {
   const current = segments[state.current];
   for (const seg of dirtySegmentsForSwitch()) {
+    // Cancel the autosave timer first: it could fire after the next document is
+    // rendered and write that document's DOM into this segment's draft slot.
+    clearTimeout(draftTimers.get(seg.key));
+    draftTimers.delete(seg.key);
     if (seg === current) saveDraft(seg, draftLinesFromDom(), buildTargetTokensFromDom());
     else saveDraft(seg, Array.isArray(seg.tgtLines) ? seg.tgtLines : [String(seg.tgt || "")], null);
   }
+}
+
+function discardDraftForSwitch(seg) {
+  if (!seg) return;
+  clearDraft(seg);
+  // Force exit means the local draft is gone, not merely its localStorage
+  // entry. Leave the flags behind and the next document refresh would still be
+  // blocked as if the old row were dirty.
+  seg._dirty = false;
+  seg._userEdited = false;
+  seg._draftRestored = false;
+  seg._draftConflict = false;
 }
 
 function rememberSwitchDocChoice(choice) {
@@ -9193,22 +9291,333 @@ function rememberedSwitchDocChoice() {
   } catch (_) { return ""; }
 }
 
+const taskPicker = { tasks: [], loading: false, expanded: new Set(), seq: 0 };
+const TASK_STATUS_LABELS = {
+  trNotStarted: "未开始", trInProgress: "编辑中", trConfirmed: "已确认",
+  r1NotStarted: "R1 未开始", r1InProgress: "R1 编辑中", r1Confirmed: "R1 已确认",
+  r2NotStarted: "R2 未开始", r2InProgress: "R2 编辑中", r2Confirmed: "R2 已确认",
+  rejected: "拒绝",
+};
+
+function taskStatusLabel(status) {
+  const value = String(status || "");
+  if (TASK_STATUS_LABELS[value]) return TASK_STATUS_LABELS[value];
+  return value.replace(/InProgress/g, "编辑中").replace(/NotStarted/g, "未开始")
+    .replace(/Confirmed/g, "已确认").replace(/^tr/, "TR ").replace(/^r1/, "R1 ").replace(/^r2/, "R2 ");
+}
+
+function taskRoleProgress(task, role) {
+  // memoQ returns translatorConfirmed/reviewer1Confirmed/reviewer2Confirmed as
+  // percentages, not counts. Do not divide by wordsAll again.
+  const raw = role === "tr" ? Number(task.wordsTranslatorConfirmed)
+    : role === "r1" ? Number(task.wordsReviewer1Confirmed)
+      : Number(task.wordsReviewer2Confirmed);
+  return {
+    pct: Number.isFinite(raw) ? Math.max(0, Math.min(100, Math.round(raw))) : null,
+  };
+}
+
+function taskRoleBar(task, role) {
+  const info = taskRoleProgress(task, role);
+  const label = role === "tr" ? "TR" : role.toUpperCase();
+  // Show every workflow role, not only the current user's role: a reviewer still
+  // needs to see whether TR is finished.
+  const width = info.pct === null ? 0 : info.pct;
+  const value = info.pct === null ? "—" : info.pct + "%";
+  return `<span class="task-role${info.pct !== null && info.pct >= 100 ? " done" : ""}${info.pct === null ? " muted" : ""}"
+    role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="100"
+    aria-valuenow="${info.pct === null ? 0 : info.pct}" title="${label} ${value}">
+    <span class="task-role-label">${label}</span>
+    <span class="task-role-track"><i style="width:${width}%"></i></span>
+    <b class="task-role-pct">${value}</b>
+  </span>`;
+}
+
+function projectProgress(tasks) {
+  let weight = 0;
+  let weighted = 0;
+  for (const task of tasks) {
+    const pct = taskRoleProgress(task, "tr").pct;
+    if (pct === null) continue;
+    const w = Number(task.wordsAll) || Number(task.charactersAll) || 1;
+    weight += w;
+    weighted += pct * w;
+  }
+  return weight ? Math.max(0, Math.min(100, Math.round(weighted / weight))) : null;
+}
+
+function taskProjectMemoryKey(guid) {
+  // Opaque local key only; never persist task names or raw project GUIDs.
+  let hash = 2166136261;
+  for (const ch of String(guid || "")) {
+    hash ^= ch.charCodeAt(0);
+    hash = Math.imul(hash, 16777619);
+  }
+  return "p" + (hash >>> 0).toString(36);
+}
+
+function rememberTaskProject(guid) {
+  if (!guid) return;
+  try { localStorage.setItem("serapi:lastTaskProject", taskProjectMemoryKey(guid)); } catch (_) {}
+}
+
+function lastTaskProjectKey() {
+  try { return String(localStorage.getItem("serapi:lastTaskProject") || ""); } catch (_) { return ""; }
+}
+
+function closeTaskPicker() {
+  const overlay = document.querySelector("#taskPickerOverlay");
+  if (overlay) overlay.hidden = true;
+  taskPicker.tasks = [];
+  taskPicker.loading = false;
+  taskPicker.expanded.clear();
+  taskPicker.seq += 1;
+  const list = document.querySelector("#taskPickerList");
+  if (list) list.innerHTML = "";
+}
+
+function renderTaskPicker() {
+  const list = document.querySelector("#taskPickerList");
+  const status = document.querySelector("#taskPickerStatus");
+  if (!list) return;
+  if (!taskPicker.tasks.length) {
+    list.innerHTML = '<div class="task-picker-empty">没有可用的在线任务</div>';
+    if (status) { status.textContent = "在线任务列表为空"; status.classList.remove("error"); }
+    return;
+  }
+  const groups = [];
+  const byProject = new Map();
+  taskPicker.tasks.forEach((task, index) => {
+    const key = String(task.projectGuid || task.projectName || "unknown");
+    let group = byProject.get(key);
+    if (!group) {
+      group = { key, name: task.projectName || "未命名项目", tasks: [] };
+      byProject.set(key, group);
+      groups.push(group);
+    }
+    group.tasks.push({ task, index });
+  });
+  list.innerHTML = groups.map((group) => {
+    const open = taskPicker.expanded.has(group.key);
+    const pct = projectProgress(group.tasks.map((entry) => entry.task));
+    const rows = group.tasks.map(({ task, index }) => {
+      const workflow = taskStatusLabel(task.workflowStatus);
+      const roles = ["tr", "r1", "r2"].map((role) => taskRoleBar(task, role)).join("");
+      return `<button class="task-picker-row" type="button" data-task-index="${index}">
+        <div class="task-picker-main"><b>${esc(task.documentName || "未命名文档")}</b><span>${esc(task.sourceLangCode || "?")} → ${esc(task.targetLangCode || "?")} · ${esc(workflow)}</span></div>
+        <div class="task-picker-progress">${roles}</div>
+        <div class="task-picker-meta">${task.segmentsAll ? `${esc(String(task.segmentsAll))} 段` : ""}${task.deadline ? `<span class="task-deadline">${esc(String(task.deadline).slice(0, 10))}</span>` : ""}</div>
+      </button>`;
+    }).join("");
+    return `<div class="task-project">
+      <button class="task-project-head" type="button" data-project-key="${esc(group.key)}" aria-expanded="${open}">
+        <span class="task-project-caret">${open ? "▾" : "▸"}</span><b>${esc(group.name)}</b><span class="task-project-count">${group.tasks.length} 个任务</span>
+        <span class="task-project-progress" title="项目 TR 进度"><i style="width:${pct === null ? 0 : pct}%"></i></span><span class="task-project-pct">${pct === null ? "—" : "TR " + pct + "%"}</span>
+      </button>
+      <div class="task-project-body" ${open ? "" : "hidden"}>${rows}</div>
+    </div>`;
+  }).join("");
+  if (status) { status.textContent = `共 ${taskPicker.tasks.length} 个在线任务，${groups.length} 个项目`; status.classList.remove("error"); }
+  list.querySelectorAll("[data-task-index]").forEach((row) => {
+    row.addEventListener("click", () => openTaskDocument(Number(row.dataset.taskIndex)));
+  });
+  list.querySelectorAll("[data-project-key]").forEach((head) => {
+    head.addEventListener("click", () => {
+      const key = String(head.dataset.projectKey || "");
+      if (taskPicker.expanded.has(key)) {
+        taskPicker.expanded.delete(key);
+      } else {
+        taskPicker.expanded.add(key);
+        rememberTaskProject(key);
+      }
+      renderTaskPicker();
+    });
+  });
+}
+
+async function openTaskPicker() {
+  if (!window.serapiHost || !window.serapiHost.invokeEngineApi) return;
+  const overlay = document.querySelector("#taskPickerOverlay");
+  if (!overlay) return;
+  // "Switch document" must always put the workspace picker in front. If the
+  // user was last in the native Engine page, leaving it visible makes the
+  // forced-exit flow look like it opened the native task page instead.
+  try {
+    if (window.serapiHost && window.serapiHost.hideEngine) await window.serapiHost.hideEngine();
+  } catch (_) {}
+  overlay.hidden = false;
+  taskPicker.tasks = [];
+  taskPicker.expanded.clear();
+  taskPicker.loading = true;
+  const status = document.querySelector("#taskPickerStatus");
+  const list = document.querySelector("#taskPickerList");
+  if (status) { status.textContent = "正在读取在线任务…"; status.classList.remove("error"); }
+  if (list) list.innerHTML = "";
+  try {
+    const reply = await window.serapiHost.invokeEngineApi("onlineTasksReq", []);
+    if (!reply || !reply.ok || !reply.value || !reply.value.ok) {
+      throw new Error(reply && (reply.error || (reply.value && reply.value.error)) || "读取失败");
+    }
+    taskPicker.tasks = Array.isArray(reply.value.tasks) ? reply.value.tasks : [];
+    taskPicker.expanded.clear();
+    const lastKey = lastTaskProjectKey();
+    if (lastKey) {
+      const remembered = taskPicker.tasks.find((task) =>
+        taskProjectMemoryKey(task.projectGuid) === lastKey);
+      if (remembered) taskPicker.expanded.add(String(remembered.projectGuid));
+    }
+    renderTaskPicker();
+  } catch (error) {
+    if (status) { status.textContent = "读取在线任务失败：" + String(error && error.message || error); status.classList.add("error"); }
+    if (list) list.innerHTML = '<div class="task-picker-empty">可以打开原生任务页继续选择。</div>';
+  } finally {
+    taskPicker.loading = false;
+  }
+}
+
+function sameEnginePath(left, right) {
+  try {
+    const a = new URL(String(left || ""));
+    const b = new URL(String(right || ""));
+    return a.origin === b.origin && a.pathname.replace(/\/+$/, "") === b.pathname.replace(/\/+$/, "");
+  } catch (_) { return false; }
+}
+
+function clearWorkspaceForUnavailableDocument(message) {
+  segments = [];
+  state.current = 0;
+  state.currentLine = 0;
+  documentRowTotal = 0;
+  virtualRowsEnabled = false;
+  virtualTotal = 0;
+  virtualDocumentUrl = "";
+  virtualLoadedBlocks.clear();
+  virtualLoadingBlocks.clear();
+  virtualBlockLoadedAt.clear();
+  virtualBlockStale.clear();
+  segmentDetailCache.clear();
+  segmentDetailInFlight.clear();
+  hits = [];
+  hitsLoading = false;
+  filterHits = [];
+  filterMeta = null;
+  filterIsActive = false;
+  currentDocumentUrl = "";
+  lastRowsSignature = "";
+  workspaceSource = "empty";
+  resetDocumentFilterForDocumentChange();
+  const code = document.querySelector("#codePane");
+  if (code) {
+    code.innerHTML = `<div class="empty-state"><b>无法打开文档</b><span>${esc(message)}</span></div>`;
+  }
+  const list = document.querySelector("#segList");
+  if (list) list.innerHTML = '<div class="seg-empty" role="status">文档不可用</div>';
+  const count = document.querySelector("#segCount");
+  if (count) count.textContent = "0";
+  const editorRow = document.querySelector("#editorRow");
+  if (editorRow) editorRow.textContent = "文档";
+  const editorKey = document.querySelector("#editorKey");
+  if (editorKey) editorKey.textContent = "";
+  const statusNote = document.querySelector("#statusNote");
+  if (statusNote) statusNote.textContent = message;
+  const targetState = document.querySelector("#targetState");
+  if (targetState) targetState.textContent = "—";
+  const statusCurrent = document.querySelector("#statusCurrent");
+  if (statusCurrent) statusCurrent.textContent = "—";
+  const statusProgress = document.querySelector("#statusProgress");
+  if (statusProgress) statusProgress.textContent = "—";
+  for (const selector of ["#qaList", "#hitList", "#hitDetail"]) {
+    const node = document.querySelector(selector);
+    if (node) node.innerHTML = "";
+  }
+  const hitCount = document.querySelector("#hitCount");
+  if (hitCount) hitCount.textContent = "0";
+  resetHeaderPlaceholder();
+  setConnectionState(true);
+  const source = document.querySelector("#dataSource");
+  if (source) { source.textContent = "数据：文档不可用"; source.classList.remove("live"); }
+}
+
+async function waitForTaskDocument(documentUrl, seq) {
+  const host = window.serapiHost;
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    if (seq !== taskPicker.seq) return false;
+    let info = null;
+    try { info = await host.info(); } catch (_) {}
+    if (sameEnginePath(info && info.engineUrl, documentUrl)) {
+      const listed = await host.invokeEngineApi("listRows", []).catch(() => null);
+      if (listed && listed.ok && listed.value && listed.value.ok) return true;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 350));
+  }
+  return false;
+}
+
+async function openTaskDocument(index) {
+  const task = taskPicker.tasks[Number(index)];
+  if (!task || !task.projectGuid || !task.documentGuid || taskPicker.loading) return;
+  rememberTaskProject(task.projectGuid);
+  let origin = "";
+  try { origin = new URL(switchDocTargetUrl()).origin; } catch (_) {}
+  if (!origin) { toast("没有可用的 memoQ 地址"); return; }
+  const documentUrl = origin + "/memoqweb/editor/projects/"
+    + encodeURIComponent(task.projectGuid) + "/docs/" + encodeURIComponent(task.documentGuid);
+  const seq = ++taskPicker.seq;
+  taskPicker.loading = true;
+  const status = document.querySelector("#taskPickerStatus");
+  if (status) {
+    status.textContent = `正在打开 ${task.documentName || "文档"}…`;
+    status.classList.remove("error");
+  }
+  try {
+    const loaded = await window.serapiHost.loadEngine(documentUrl, { show: false });
+    if (seq !== taskPicker.seq) return;
+    if (!loaded || !loaded.ok) throw new Error("load-engine-failed");
+    const ready = await waitForTaskDocument(documentUrl, seq);
+    if (seq !== taskPicker.seq) return;
+    if (!ready) {
+      clearWorkspaceForUnavailableDocument("memoQ 返回无权查看该文档，或文档已被移除。请重新选择在线任务。");
+      if (status) {
+        status.textContent = "无法打开：memoQ 返回无权查看或文档已不可用。请选择其他任务。";
+        status.classList.add("error");
+      }
+      return;
+    }
+    closeTaskPicker();
+    // The document is already confirmed by listRows; a refresh hiccup must not
+    // turn a successfully opened document into the unavailable state.
+    await refreshWorkspaceFromEngine(true).catch(() => {});
+  } catch (_) {
+    if (seq !== taskPicker.seq) return;
+    clearWorkspaceForUnavailableDocument("无法打开该文档。请重新选择在线任务。");
+    if (status) {
+      status.textContent = "无法打开文档，请选择其他任务。";
+      status.classList.add("error");
+    }
+  } finally {
+    if (seq === taskPicker.seq) taskPicker.loading = false;
+  }
+}
+
+function openNativeTaskList() {
+  closeTaskPicker();
+  const url = switchDocTargetUrl();
+  if (!url) { toast("没有可用的 memoQ 地址"); return; }
+  window.serapiHost.loadEngine(url, { show: true }).catch(() => toast("打开任务列表失败"));
+}
+
 async function performSwitchDocument(mode) {
   if (switchDocBusy) return;
-  const url = switchDocTargetUrl();
-  if (!url) { toast("没有可用的 memoQ 地址，请先连接服务器"); return; }
   switchDocBusy = true;
   const button = document.querySelector("#switchDocBtn");
   if (button) button.disabled = true;
   try {
     if (mode === "save") saveDraftsForSwitch();
     else if (mode === "discard") {
-      for (const seg of dirtySegmentsForSwitch()) clearDraft(seg);
+      for (const seg of dirtySegmentsForSwitch()) discardDraftForSwitch(seg);
     }
-    const loaded = await window.serapiHost.loadEngine(url, { show: true });
-    if (!loaded || !loaded.ok) toast("打开任务列表失败");
-  } catch (_) {
-    toast("打开任务列表失败");
+    await openTaskPicker();
   } finally {
     switchDocBusy = false;
     if (button) button.disabled = false;
@@ -9365,6 +9774,10 @@ function placeCaretInTarget(el, offset) {
     if (left <= candidate.nodeValue.length) { node = candidate; local = left; break; }
     left -= candidate.nodeValue.length;
   }
+  // Focus before installing the range. Focusing after addRange could reset the
+  // selection in Chromium, which made the caret disappear when arrowing
+  // between visual rows.
+  el.focus({ preventScroll: true });
   const range = document.createRange();
   if (node) range.setStart(node, Math.max(0, Math.min(local, node.nodeValue.length)));
   else { range.selectNodeContents(el); range.collapse(false); }
@@ -9372,7 +9785,6 @@ function placeCaretInTarget(el, offset) {
   const selection = window.getSelection();
   selection.removeAllRanges();
   selection.addRange(range);
-  el.focus();
   markTargetLine(el.closest(".code-row"));
   savedTargetRange = range.cloneRange();
   const row = el.closest(".code-row");
@@ -11322,7 +11734,8 @@ document.addEventListener("keydown", (e) => {
   }
   if (/^[1-9]$/.test(e.key)) {
     e.preventDefault();
-    insertHit(Number(e.key) - 1);
+    const visible = visibleHits()[Number(e.key) - 1];
+    insertHit(visible ? hits.indexOf(visible) : -1);
     return;
   }
   if (e.key.toLowerCase() === "r") {

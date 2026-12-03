@@ -22,10 +22,12 @@
 (function () {
   if (window.SerapiFullFilter) return;
 
-  // 五个分类：statuses 是 row_status.js 归一化后的本地状态（扫描兜底用）；
+  // 七个分类：statuses 是 row_status.js 归一化后的本地状态（扫描兜底用）；
   // nativeStatuses 是 memoQ 原生 filterSet.status 枚举（正常路径用）。
   const CATEGORIES = [
     { key: 'all', label: '全部', statuses: null, nativeStatuses: null },
+    { key: 'unstarted', label: '未开始', statuses: ['untranslated'], nativeStatuses: ['notStarted'] },
+    { key: 'edited', label: '编辑', statuses: ['edited'], nativeStatuses: ['edited'] },
     { key: 'confirmed', label: '确认', statuses: ['confirmed'], nativeStatuses: ['trConfirmed'] },
     { key: 'r1', label: 'R1', statuses: ['reviewer1'], nativeStatuses: ['r1Confirmed'] },
     { key: 'r2', label: 'R2', statuses: ['reviewer2'], nativeStatuses: ['r2Confirmed'] },
@@ -102,7 +104,7 @@
    *
    * options:
    *   total        文档总段数
-   *   category     分类 key（all/confirmed/r1/r2/rejected）
+   *   category     分类 key（all/unstarted/edited/confirmed/r1/r2/rejected）
    *   query        快速搜索文本
    *   conditions   叠加条件数组
    *   statusNos    原生 filter 命中段号（1 基，可选）
