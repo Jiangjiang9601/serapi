@@ -56,7 +56,7 @@ Windows x64 正式 Release。macOS 本轮暂停，不包含 macOS 包。
 
 ## 安装包
 
-- Windows portable：`Serapi.2.1.9.exe`
-- Windows installer：`Serapi-Setup-2.1.9.exe`
+- Windows portable：`Serapi.2.1.9.exe`（150,475,681 bytes，SHA256 `88E58B222521D906F275453B687407E65018F7A5647B18A859D4153371C6B6EC`）
+- Windows installer：`Serapi-Setup-2.1.9.exe`（194,906,733 bytes，SHA256 `E1A387BD45F1F4955F867573A583AB4399DFE85C9905C8C9D025990EAEDA05AA`）
 
-以上由 tag `v2.1.9` 触发的 Windows workflow 构建；产物大小与 SHA256 在发布完成后补入。
+以上为 tag `v2.1.9` 触发的 Windows workflow 最终产物。
