@@ -63,6 +63,6 @@ Setup 不包含 StarDict 词典文件。需要本地词典时，把词典放到�
 
 ## 安装包
 
-- Windows Setup：`Serapi-Setup-2.2.0.exe`（130,775,033 bytes，SHA256 `3288BB351336FF26230DA500BF968F6250F665112A61E8736FCB3568742068C4`）
+- Windows Setup：`Serapi-Setup-2.2.0.exe`（130,775,040 bytes，SHA256 `3B92603EDA16E79A89E0819D319AC30C74E417850B7D67081449492A626009E8`）
 
 以上为 tag `v2.2.0` 触发的 Windows workflow 最终产物。
