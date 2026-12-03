@@ -1,6 +1,6 @@
 {
   "name": "serapi-electron",
-  "version": "2.1.9",
+  "version": "2.2.0",
   "private": true,
   "description": "Serapi Electron desktop host (migration branch)",
   "main": "main.js",
@@ -10,9 +10,9 @@
     "capture": "electron .",
     "build:sidecar": "node scripts/build-sidecar.cjs",
     "dist:dir": "node scripts/prepare-app-build.cjs && electron-builder --dir && node scripts/verify-clean-package.cjs",
-    "dist": "node scripts/prepare-app-build.cjs && electron-builder --win portable && node scripts/verify-clean-package.cjs",
+    "dist": "node scripts/prepare-app-build.cjs && electron-builder --win nsis && node scripts/verify-clean-package.cjs",
     "dist:zip": "electron-builder --win zip",
-    "dist:installer": "node scripts/prepare-installer-dictionaries.cjs && node scripts/prepare-app-build.cjs && electron-builder --win nsis && node scripts/verify-clean-package.cjs",
+    "dist:installer": "node scripts/prepare-app-build.cjs && electron-builder --win nsis && node scripts/verify-clean-package.cjs",
     "dist:mac:dir": "npm run build:sidecar && electron-builder --mac --dir",
     "dist:mac": "npm run build:sidecar && electron-builder --mac dmg zip",
     "smoke:source": "node tests/source-smoke.js"
@@ -67,21 +67,11 @@
       {
         "from": "vendor/serapi-sidecar",
         "to": "sidecar"
-      },
-      {
-        "from": "../dictionaries",
-        "to": "sidecar/dictionaries"
       }
     ],
     "win": {
       "target": [
-        "portable"
-      ],
-      "extraFiles": [
-        {
-          "from": "extra/run-serapi.cmd",
-          "to": "run-serapi.cmd"
-        }
+        "nsis"
       ],
       "icon": "assets/app.ico",
       "signExecutable": false
@@ -102,7 +92,6 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Serapi",
-      "include": "installer/electron.nsh",
       "installerIcon": "assets/app.ico",
       "installerHeader": "assets/installer-header.bmp",
       "installerSidebar": "assets/installer-sidebar.bmp",

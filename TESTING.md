@@ -63,7 +63,7 @@ $env:SERAPI_NODE = "C:\path\to\node.exe"
    # 产物：electron/dist/win-unpacked；发布包由 tag 触发的 Windows workflow 构建
    ```
 4. 真实 WebTrans 手工冒烟：按 `docs/SMOKE.md` 当前 Electron 条目执行；PyQt6/1.x 历史步骤只保留在归档。
-5. 确认没有把真实 URL/GUID/文本/截图提交进仓库；推送 tag 后由 Windows CI 生成 portable/installer 并挂到 Prerelease。
+5. 确认没有把真实 URL/GUID/文本/截图提交进仓库；推送 tag 后由 Windows CI 生成 Setup 并挂到 Release。
 
 ## 输出与 token
 

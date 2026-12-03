@@ -6,7 +6,7 @@
 
 1. `vX.Y.Z` tag 只触发 `.github/workflows/release.yml`，runner 固定 `windows-latest`；
 2. Release 直接发布为**正式 release**（`prerelease: false`），并标记 latest；
-3. **Windows 包必须构建**（portable + installer），由 tag 触发的 workflow 构建并上传；本地也可构建用于冒烟/校验；
+3. **Windows Setup 必须构建**，由 tag 触发的 workflow 构建并上传；本地也可构建用于冒烟/校验；不再构建 portable；
 4. 必须更新 `docs/RELEASE_$ver.md`，Release body 同时作为应用内更新摘要来源；
 5. 仍需 L0 全量测试 + Electron contracts 通过。
 
@@ -19,7 +19,7 @@
 
 ## 当前轮次
 
-- Windows 包要打：本地构建 portable + installer，或由 tag 触发的 Windows workflow 构建；
+- Windows 包要打：只构建 Setup，或由 tag 触发的 Windows workflow 构建；
 - macOS 包本轮不打：不等待、不补传 macOS artifact；
 - Release 直接 latest，不因缺少 macOS 包而阻塞。
 

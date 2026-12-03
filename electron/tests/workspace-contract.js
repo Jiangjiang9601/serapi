@@ -130,10 +130,13 @@ assert.ok(app.includes('moveTargetCaret'), 'arrow keys navigate target lines');
 assert.ok(app.includes('tbShowLanguages'), 'TB detail display settings present');
 assert.ok(app.includes('qaRulesEdit'), 'QA rules open in a dedicated editor window');
 assert.ok(app.includes('termHighlightTerms'), 'TB terms highlight source and target');
-assert.ok(app.includes('scheduleTermHighlights({ targetOnly: true })')
-  && app.includes('termHighlightPendingFull') && app.includes('targetOnly')
+assert.ok(app.includes('termHighlightTermsForSide')
+  && app.includes('side === "src" ? hit.src : hit.tgt')
+  && app.includes('updateTermHighlightRoot')
+  && app.includes('termHighlightPending.roots')
+  && app.includes('scheduleTermHighlights({ targetOnly: true, root: el, side: "tgt" })')
   && app.includes('compositionend'),
-  'typing refreshes target term highlights without rebuilding the whole highlight set');
+  'TB terms are side-specific and target typing updates only the edited root');
 const lintSource = fs.readFileSync(path.join(root, '..', 'bridge', 'lint.js'), 'utf8');
 assert.ok(lintSource.includes('normalizeTerm') && lintSource.includes('latinBoundary')
   && lintSource.includes('candidates.sort') && lintSource.includes('targetHas'),
@@ -466,6 +469,13 @@ assert.ok(app.includes('SEG_WINDOW_THRESHOLD') && app.includes('function renderS
   && app.includes('function scrollSegmentListTo') && app.includes('segRowHeight')
   && app.includes('followScroll: true'),
   'long segment lists render a measured window instead of the whole DOM');
+assert.ok(app.includes('"nearest" must not move a row that is already fully visible')
+  && app.includes('mode === "center"') && app.includes('const rowTop = layout.offsets[index]'),
+  'virtual segment scrolling only moves when the selected row is outside the viewport');
+assert.ok(css.includes('row feedback is intentionally instant')
+  && css.includes('.seg { transition: none; }')
+  && !css.includes('transition: background var(--motion-fast) var(--ease-out);'),
+  'segment hover feedback has no transition that replays during virtual scrolling');
 assert.ok(app.includes('function rowsSignature'), 'unchanged poll snapshots skip the full DOM rebuild');
 assert.ok(app.includes('HITS_CACHE_LIMIT'), 'TM/TB cache memory is bounded');
 assert.ok(app.includes('HITS_REVALIDATE_AFTER_MS'), 'cached TM/TB results are revalidated in the background');
@@ -718,6 +728,10 @@ assert.ok(css.includes('color-mix(in srgb, var(--panel) 96%, transparent)')
   && !css.includes('backdrop-filter: blur(18px) saturate(1.04)')
   && overlayBlock && !overlayBlock.includes('backdrop-filter'),
   'overlay cards keep the feathered gradient without full-window/card backdrop blur');
+assert.ok(!css.includes('background: rgba(233,227,216,.7); backdrop-filter: blur(20px)')
+  && !css.includes('background: rgba(233, 227, 216, .56); backdrop-filter: blur(16px)')
+  && css.includes('radial-gradient(120% 100% at 50% 45%'),
+  'settings, confirm, and update modals use static feather scrims without backdrop blur');
 assert.ok(html.includes('data-filter="unstarted"') && html.includes('data-filter="edited"'),
   'status filters include unstarted and edited before confirmed');
 assert.ok(css.includes('--ui-font-control-size') && css.includes('font-size: var(--ui-font-control-size)')

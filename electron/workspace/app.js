@@ -1907,17 +1907,34 @@ function scrollSegmentListTo(no, block) {
   const index = rows.findIndex((row) => Number(row.no) === Number(no));
   if (index < 0) return;
   const viewport = Math.max(120, listEl.clientHeight || 600);
-  const target = block === "center"
-    ? layout.offsets[index] - Math.max(0, (viewport - segRowHeight(no)) / 2)
-    : layout.offsets[index];
+  const rowTop = layout.offsets[index];
+  const rowBottom = rowTop + segRowHeight(no);
+  const currentTop = listEl.scrollTop;
+  const margin = 4;
+  const mode = block || "nearest";
+  let target = currentTop;
+  if (mode === "center") {
+    target = rowTop - Math.max(0, (viewport - segRowHeight(no)) / 2);
+  } else if (mode === "start") {
+    target = rowTop - margin;
+  } else if (mode === "end") {
+    target = rowBottom - viewport + margin;
+  } else if (rowTop < currentTop + margin) {
+    target = rowTop - margin;
+  } else if (rowBottom > currentTop + viewport - margin) {
+    target = rowBottom - viewport + margin;
+  } else {
+    // "nearest" must not move a row that is already fully visible. The old
+    // virtual-list branch treated every non-center mode as "start", which is
+    // why arrow/click selection snapped the new row to the top.
+    return;
+  }
+  const nextTop = Math.max(0, Math.min(Math.max(0, layout.total - viewport), target));
+  if (Math.abs(nextTop - currentTop) < 1) return;
   segProgrammaticScrollUntil = Date.now() + 400;
   segWindowState = null;
-  listEl.scrollTop = Math.max(0, Math.min(layout.total - viewport, target));
+  listEl.scrollTop = nextTop;
   renderSegmentList();
-  requestAnimationFrame(() => {
-    const row = listEl.querySelector(`.seg[data-no="${no}"]`);
-    if (row) row.scrollIntoView({ block: block || "nearest" });
-  });
 }
 
 function bindSegmentListDelegation() {
@@ -3135,7 +3152,9 @@ function renderEditor(seg) {
     seg.tgt = seg.tgtLines.join(" ");
     applyLimitSnapshot(seg, computeLimitSnapshot(seg));
     schedulePunctuationView();
-    if (!(event && event.isComposing)) scheduleTermHighlights({ targetOnly: true });
+    if (!(event && event.isComposing)) {
+      scheduleTermHighlights({ targetOnly: true, root: el, side: "tgt" });
+    }
     saveDraftSoon(seg);
     scheduleLiveQaLint(seg, 320);
     // TM/TB rates can change after the target edit. Keep the list responsive:
@@ -3186,7 +3205,7 @@ function renderEditor(seg) {
   }
   // Hits can arrive before or after renderEditor. Re-apply after each render so
   // source ranges are not left pointing at replaced DOM nodes.
-  scheduleTermHighlights();
+  scheduleTermHighlights({ force: true });
 }
 
 function previewInfoLines(seg) {
@@ -3316,13 +3335,22 @@ function visibleHits() {
   });
 }
 
-function termHighlightTerms() {
+function termHighlightTermsForSide(side) {
   const terms = [];
   for (const hit of hits) {
     if (!hit || hit.type !== "TB") continue;
-    for (const value of [hit.src, hit.tgt]) {
-      const term = String(value || "").trim();
-      if (term.length >= 2 && !terms.includes(term)) terms.push(term);
+    const value = side === "src" ? hit.src : hit.tgt;
+    const term = String(value || "").trim();
+    if (term.length >= 2 && !terms.includes(term)) terms.push(term);
+  }
+  return terms.sort((a, b) => b.length - a.length).slice(0, 80);
+}
+
+function termHighlightTerms() {
+  const terms = [];
+  for (const side of ["src", "tgt"]) {
+    for (const term of termHighlightTermsForSide(side)) {
+      if (!terms.includes(term)) terms.push(term);
     }
   }
   return terms.sort((a, b) => b.length - a.length).slice(0, 80);
@@ -3331,7 +3359,91 @@ function termHighlightTerms() {
 let termHighlightSourceRanges = [];
 let termHighlightTargetRanges = [];
 let termHighlightRanges = [];
-let termHighlightPendingFull = false;
+let termHighlightSourceTerms = [];
+let termHighlightTargetTerms = [];
+let termHighlightSrcMap = new Map();
+let termHighlightTgtMap = new Map();
+let termHighlightSrc = null;
+let termHighlightTgt = null;
+let termHighlightInitialized = false;
+const termHighlightPending = { force: false, targetOnly: false, roots: new Map() };
+
+function termHighlightSideName(side) {
+  return side === "src" ? "serapi-term-src" : "serapi-term-tgt";
+}
+
+function termHighlightObject(side) {
+  let highlight = side === "src" ? termHighlightSrc : termHighlightTgt;
+  if (!highlight) {
+    highlight = new Highlight();
+    if (side === "src") termHighlightSrc = highlight;
+    else termHighlightTgt = highlight;
+  }
+  const name = termHighlightSideName(side);
+  if (CSS.highlights.get(name) !== highlight) CSS.highlights.set(name, highlight);
+  return highlight;
+}
+
+function termHighlightMap(side) {
+  return side === "src" ? termHighlightSrcMap : termHighlightTgtMap;
+}
+
+function termHighlightRoots(side) {
+  return Array.from(document.querySelectorAll(
+    side === "src" ? "#codePane .source-text" : "#codePane .target-text"));
+}
+
+function sameTermRangeList(left, right) {
+  if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i += 1) {
+    const a = left[i];
+    const b = right[i];
+    if (!a || !b || a.startContainer !== b.startContainer || a.startOffset !== b.startOffset
+        || a.endContainer !== b.endContainer || a.endOffset !== b.endOffset) return false;
+  }
+  return true;
+}
+
+function refreshTermRangeIndex() {
+  termHighlightSourceRanges = [];
+  for (const ranges of termHighlightSrcMap.values()) termHighlightSourceRanges.push(...ranges);
+  termHighlightTargetRanges = [];
+  for (const ranges of termHighlightTgtMap.values()) termHighlightTargetRanges.push(...ranges);
+  termHighlightRanges = termHighlightSourceRanges.concat(termHighlightTargetRanges);
+}
+
+function rebuildTermHighlightSide(side, terms) {
+  const highlight = termHighlightObject(side);
+  const map = termHighlightMap(side);
+  try { highlight.clear(); } catch (_) {}
+  map.clear();
+  for (const root of termHighlightRoots(side)) {
+    if (!root.isConnected) continue;
+    const ranges = [];
+    termRangesIn(root, terms, ranges);
+    if (!ranges.length) continue;
+    map.set(root, ranges);
+    for (const range of ranges) highlight.add(range);
+  }
+  return map.size > 0;
+}
+
+function updateTermHighlightRoot(side, root, terms) {
+  if (!root || !root.isConnected) return false;
+  const map = termHighlightMap(side);
+  const oldRanges = map.get(root) || [];
+  const nextRanges = [];
+  termRangesIn(root, terms, nextRanges);
+  if (sameTermRangeList(oldRanges, nextRanges)) return false;
+  const highlight = termHighlightObject(side);
+  for (const range of oldRanges) {
+    try { highlight.delete(range); } catch (_) {}
+  }
+  for (const range of nextRanges) highlight.add(range);
+  if (nextRanges.length) map.set(root, nextRanges);
+  else map.delete(root);
+  return true;
+}
 
 function rangeOverlapsTerm(range) {
   for (const term of termHighlightRanges) {
@@ -3374,40 +3486,50 @@ function termRangesIn(root, terms, out) {
 
 function applyTermHighlights(options) {
   if (!window.CSS || !CSS.highlights || typeof Highlight === "undefined") return;
-  const targetOnly = !!(options && options.targetOnly);
-  const terms = termHighlightTerms();
-  if (!targetOnly) {
-    const sourceRanges = [];
-    if (terms.length) {
-      for (const root of document.querySelectorAll("#codePane .source-text")) {
-        termRangesIn(root, terms, sourceRanges);
-      }
+  const opts = options || {};
+  const sourceTerms = termHighlightTermsForSide("src");
+  const targetTerms = termHighlightTermsForSide("tgt");
+  const termsChanged = sourceTerms.join("\u0001") !== termHighlightSourceTerms.join("\u0001")
+    || targetTerms.join("\u0001") !== termHighlightTargetTerms.join("\u0001");
+  const force = !!opts.force || !termHighlightInitialized;
+  let changed = false;
+  if (force || termsChanged) {
+    rebuildTermHighlightSide("src", sourceTerms);
+    rebuildTermHighlightSide("tgt", targetTerms);
+    changed = true;
+  } else if (opts.roots && opts.roots.size) {
+    for (const [root, side] of opts.roots) {
+      if (updateTermHighlightRoot(side, root, side === "src" ? sourceTerms : targetTerms)) changed = true;
     }
-    termHighlightSourceRanges = sourceRanges;
-    if (sourceRanges.length) CSS.highlights.set("serapi-term-src", new Highlight(...sourceRanges));
-    else CSS.highlights.delete("serapi-term-src");
+  } else if (opts.targetOnly) {
+    for (const root of termHighlightRoots("tgt")) {
+      if (updateTermHighlightRoot("tgt", root, targetTerms)) changed = true;
+    }
   }
-  const targetRanges = [];
-  if (terms.length) {
-    const targetRoots = targetOnly
-      ? document.querySelectorAll("#codePane .target-text")
-      : document.querySelectorAll("#codePane .target-text");
-    for (const root of targetRoots) termRangesIn(root, terms, targetRanges);
-  }
-  termHighlightTargetRanges = targetRanges;
-  if (targetRanges.length) CSS.highlights.set("serapi-term-tgt", new Highlight(...targetRanges));
-  else CSS.highlights.delete("serapi-term-tgt");
-  termHighlightRanges = termHighlightSourceRanges.concat(termHighlightTargetRanges);
-  if (termHighlightRanges.length) schedulePunctuationView();
+  termHighlightSourceTerms = sourceTerms;
+  termHighlightTargetTerms = targetTerms;
+  termHighlightInitialized = true;
+  if (!changed) return;
+  refreshTermRangeIndex();
+  schedulePunctuationView();
 }
 
 function scheduleTermHighlights(options) {
-  if (!options || !options.targetOnly) termHighlightPendingFull = true;
+  const opts = options || {};
+  if (opts.force) termHighlightPending.force = true;
+  if (opts.targetOnly) termHighlightPending.targetOnly = true;
+  if (opts.root) termHighlightPending.roots.set(opts.root, opts.side || "tgt");
   clearTimeout(termHighlightTimer);
   termHighlightTimer = setTimeout(() => {
-    const full = termHighlightPendingFull;
-    termHighlightPendingFull = false;
-    applyTermHighlights({ targetOnly: !full });
+    const pending = {
+      force: termHighlightPending.force,
+      targetOnly: termHighlightPending.targetOnly,
+      roots: new Map(termHighlightPending.roots),
+    };
+    termHighlightPending.force = false;
+    termHighlightPending.targetOnly = false;
+    termHighlightPending.roots.clear();
+    applyTermHighlights(pending);
   }, 35);
 }
 
@@ -10109,6 +10231,41 @@ function closeUpdateOverlay() {
   if (overlay) overlay.hidden = true;
 }
 
+function openUpdateCheckingOverlay() {
+  const overlay = document.querySelector("#updateOverlay");
+  if (!overlay) return;
+  closeSettingsOnUpdateOpen();
+  const title = document.querySelector("#updateTitle");
+  const current = document.querySelector("#updateCurrent");
+  const latest = document.querySelector("#updateLatest");
+  const summary = document.querySelector("#updateSummary");
+  const notes = document.querySelector("#updateNotes");
+  const actions = document.querySelector(".update-actions");
+  const progress = document.querySelector("#updateProgress");
+  if (title) title.textContent = "检查更新";
+  if (current) current.textContent = `当前 ${document.querySelector("#settingsVersion")?.textContent || ""}`.trim();
+  if (latest) latest.textContent = "最新 …";
+  if (summary) summary.textContent = "正在连接 GitHub 检查更新…";
+  if (notes) { notes.hidden = true; notes.textContent = ""; }
+  if (progress) progress.hidden = true;
+  if (actions) actions.hidden = true;
+  overlay.hidden = false;
+  const close = document.querySelector("#updateOverlayClose");
+  if (close) close.onclick = closeUpdateOverlay;
+  overlay.onclick = (event) => { if (event.target === overlay) closeUpdateOverlay(); };
+}
+
+function showUpdateCheckResult(message) {
+  const overlay = document.querySelector("#updateOverlay");
+  if (!overlay || overlay.hidden) return;
+  const title = document.querySelector("#updateTitle");
+  const summary = document.querySelector("#updateSummary");
+  const actions = document.querySelector(".update-actions");
+  if (title) title.textContent = "检查更新";
+  if (summary) summary.textContent = message;
+  if (actions) actions.hidden = true;
+}
+
 function openUpdateOverlay(update, manual) {
   const overlay = document.querySelector("#updateOverlay");
   if (!overlay || !update) return;
@@ -10133,6 +10290,10 @@ function openUpdateOverlay(update, manual) {
   }
   const progress = document.querySelector("#updateProgress");
   if (progress) progress.hidden = true;
+  const actions = document.querySelector(".update-actions");
+  if (actions) actions.hidden = false;
+  // Avoid painting the settings scrim and the update scrim in the same frame.
+  if (manual) closeSettingsOnUpdateOpen();
   overlay.hidden = false;
   const bind = (selector, handler) => {
     const el = document.querySelector(selector);
@@ -10160,7 +10321,6 @@ function openUpdateOverlay(update, manual) {
     startUpdateDownload(update);
   });
   overlay.onclick = (event) => { if (event.target === overlay) closeUpdateOverlay(); };
-  if (manual) closeSettingsOnUpdateOpen();
 }
 
 function closeSettingsOnUpdateOpen() {
@@ -10172,7 +10332,13 @@ async function runUpdateCheck(manual) {
   const host = window.serapiHost;
   if (!host || !host.checkUpdate) { if (manual) toast("更新检查不可用"); return; }
   setUpdateState("正在检查…");
-  const update = await host.checkUpdate({ force: !!manual });
+  if (manual) openUpdateCheckingOverlay();
+  let update = null;
+  try {
+    update = await host.checkUpdate({ force: !!manual });
+  } catch (error) {
+    update = { ok: false, error: String(error && error.message || error) };
+  }
   if (!update || !update.ok) {
     let reason = String(update && update.error || "网络不可用");
     if (update && update.code === "rate-limited") {
@@ -10184,7 +10350,8 @@ async function runUpdateCheck(manual) {
       reason = "HTTP " + update.status;
     }
     setUpdateState("检查失败：" + reason);
-    if (manual) toast(reason);
+    if (manual) showUpdateCheckResult("检查失败：" + reason);
+    else toast(reason);
     return;
   }
   lastUpdateInfo = update;
@@ -10192,7 +10359,8 @@ async function runUpdateCheck(manual) {
   if (!update.newer) {
     try { localStorage.removeItem(UPDATE_DEFER_KEY); } catch (_) {}
     setUpdateState(`已是最新版本 ${update.current}`);
-    if (manual) toast(`已是最新版本 ${update.current}`);
+    if (manual) showUpdateCheckResult(`已是最新版本 ${update.current}`);
+    else toast(`已是最新版本 ${update.current}`);
     return;
   }
   let skipped = "";

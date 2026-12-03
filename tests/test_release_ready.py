@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Release readiness for the Serapi 2.0 Electron app.
+"""Release readiness for the Serapi Electron app.
 
 Offline only: version single-source, Electron packaging/installer config,
-optional dictionaries, data migration, release workflow and release notes.
+Setup-only distribution, user data migration, release workflow and release notes.
 """
 import json
 import os
@@ -38,29 +38,27 @@ build = pkg["build"]
 assert build["win"]["icon"].endswith("app.ico")
 assert any(item.get("from") == "../bridge" for item in build["extraResources"])
 assert any(item.get("from") == "vendor/serapi-sidecar" for item in build["extraResources"])
-assert any(item.get("to") == "sidecar/dictionaries" for item in build["extraResources"]), \
-    "bundled dictionaries must ship with portable and installer builds"
+assert not any(item.get("to") == "sidecar/dictionaries" for item in build["extraResources"]), \
+    "Setup must not bundle dictionaries; users install them under ~/.serapi/dictionaries"
+assert build["win"]["target"] == ["nsis"], "Windows distribution must be Setup-only"
 assert any("workspace/**" == item for item in build["files"])
 nsis = build["nsis"]
-assert nsis["include"] == "installer/electron.nsh"
+assert "include" not in nsis, "remove the bundled-dictionary NSIS page"
 assert nsis["allowToChangeInstallationDirectory"] is True
 assert nsis["installerIcon"].endswith("app.ico")
 assert nsis["installerHeader"].endswith(".bmp") and nsis["installerSidebar"].endswith(".bmp")
 assert "Setup" in nsis["artifactName"]
 
-# 3) PyInstaller sidecar build and optional dictionary staging.
+# 3) PyInstaller sidecar build; dictionaries are user-installed, not staged.
 sidecar_build = read(os.path.join("electron", "scripts", "build-sidecar.cjs"))
 for token in ["PyInstaller", "--onedir", "--hidden-import", "serapi_shared.assets", "sidecar.py"]:
     assert token in sidecar_build, f"build-sidecar.cjs missing {token!r}"
-prep = read(os.path.join("electron", "scripts", "prepare-installer-dictionaries.cjs"))
-assert "dictionaries" in prep and "cpSync" in prep
+assert "prepare-installer-dictionaries" not in scripts["dist:installer"], \
+    "Setup must not stage bundled dictionaries"
 
-# 4) NSIS custom page installs dictionaries only when needed and detects existing files.
-nsh = read(os.path.join("electron", "installer", "electron.nsh"))
-for token in ["SerapiDictionariesPresent", "customPageAfterChangeDir",
-              "customInstall", "File /r", "dictionaries", "SerapiDictPageCreate"]:
-    assert token in nsh, f"electron.nsh missing {token!r}"
-assert "ja-ja.ifo" in nsh, "installer must detect existing dictionary files"
+# 4) User dictionaries live under the user data directory.
+assets = read(os.path.join("serapi_shared", "assets.py"))
+assert 'data_dir() / "dictionaries"' in assets, "add the user dictionary root"
 
 # 5) User data: new .serapi path + one-time legacy migration.
 userdata = read(os.path.join("serapi_shared", "userdata.py"))
@@ -80,14 +78,13 @@ current_version = version_match.group(1)
 # still read here so a typo in version.py is caught by section 6 as well.
 assert current_version, "APP_VERSION missing"
 for token in ['"v*"', "APP_VERSION", "serapi_shared\\version.py", "npm run build:sidecar", "npm run dist",
-              "npm run dist:installer", "softprops/action-gh-release",
-              "electron/dist/Serapi ${{ env.APP_VERSION }}.exe",
+              "softprops/action-gh-release",
               "electron/dist/Serapi-Setup-${{ env.APP_VERSION }}.exe"]:
     assert token in workflow, f"release.yml missing {token!r}"
 assert re.search(r"\$wanted\s*-ne\s*\$env:APP_VERSION", workflow), \
     "CI must compare the tag (without v) with APP_VERSION"
-assert f"Serapi {current_version}.exe" not in workflow, \
-    "artifact names must not be hardcoded to the current version"
+assert "Serapi ${{ env.APP_VERSION }}.exe" not in workflow, \
+    "CI must not build or attach the portable artifact"
 assert "python tests/run_all.py --full" in workflow, "CI should run the full offline suite"
 assert "app\\*.py" not in workflow, "CI must not compile the archived PyQt app"
 

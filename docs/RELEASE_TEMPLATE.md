@@ -32,5 +32,4 @@
 
 ## 安装包
 
-- Windows portable：`Serapi.X.Y.Z.exe`
-- Windows installer：`Serapi-Setup-X.Y.Z.exe`
+- Windows Setup：`Serapi-Setup-X.Y.Z.exe`

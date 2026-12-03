@@ -30,6 +30,22 @@
 | 远端确认 TM | 远端确认失效 hits cache；当前确认行立即重查；其他行懒刷新，不刷全文 | workspace-contract（`scheduleRemoteHitsInvalidation`） | E148 |
 | 欢迎页连接状态 | 无连接显示“memoQ 未连接”；不显示假段号、假计数、演示行 | workspace-contract（`connState` / 静态计数器 / demo key） | E149 |
 
+## 2026-12-03（2.1.9 后本地，第十二批）
+
+| 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
+|---|---|---|---|
+| 段列表 hover | hover 即时跟随，不因虚拟窗口重绘重播过渡 | workspace-contract | E162 |
+| 段列表选中滚动 | `nearest` 不清空可视位置；只有行出视口才最小滚动 | workspace-contract + E162 | E162 |
+
+## 2026-12-03（2.1.9 后本地，第十一批）
+
+| 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
+|---|---|---|---|
+| 术语方向 | 原文只用 `hit.src`，译文只用 `hit.tgt`；同形日文汉字不误高亮 | workspace-contract + E161 | E161 |
+| 高亮增量 | 输入只更新当前 root；稳定 Highlight 对象；无变化不 set | workspace-contract | E161 |
+| 弹窗羽化 | settings/confirm/update 无实时 blur，静态径向羽化 | workspace-contract | E161 |
+| Setup-only | 仅 NSIS Setup；无词典资源/词典页；用户词典在 `~/.serapi/dictionaries` | packaging/release tests | E161 |
+
 ## 2026-12-03（2.1.7 本地，第十批）
 
 | 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |

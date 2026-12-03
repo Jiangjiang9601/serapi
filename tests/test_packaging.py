@@ -18,7 +18,10 @@ files = pkg.get("build", {}).get("files", [])
 for required in ("main.js", "preload.js", "i18n.js", "error-codes.js", "workspace/**", "engine/**"):
     assert required in files, f"electron files missing {required!r}"
 assert any(item.get("from") == "../bridge" for item in pkg["build"]["extraResources"])
-assert any(item.get("to") == "sidecar/dictionaries" for item in pkg["build"]["extraResources"])
+assert not any(item.get("to") == "sidecar/dictionaries" for item in pkg["build"]["extraResources"]), \
+    "Setup must not bundle dictionaries"
+assert "nsis" in pkg["build"]["win"]["target"], "Windows distribution must be Setup-only"
+assert "portable" not in pkg["build"]["win"]["target"], "portable must not be built"
 
 sidecar_build = (ROOT / "electron" / "scripts" / "build-sidecar.cjs").read_text(encoding="utf-8")
 for token in ("PyInstaller", "--onedir", "serapi_shared.write_policy", "qa_rules.json", "sidecar.py"):

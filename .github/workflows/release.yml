@@ -94,14 +94,13 @@ jobs:
           if ($wanted -ne $env:APP_VERSION) { throw "tag $tag does not match APP_VERSION $env:APP_VERSION" }
           Write-Host "version ok: $env:APP_VERSION"
 
-      - name: Build sidecar and packages
+      - name: Build sidecar and Setup
         working-directory: electron
         env:
           SERAPI_PYTHON: python
         run: |
           npm run build:sidecar
           npm run dist
-          npm run dist:installer
 
       - name: Prepare release body
         if: startsWith(github.ref, 'refs/tags/')
@@ -109,15 +108,12 @@ jobs:
         working-directory: electron
         run: |
           $ver = $env:APP_VERSION
-          $portable = Get-Item "dist\Serapi $ver.exe"
           $setup = Get-Item "dist\Serapi-Setup-$ver.exe"
           $notes = "..\docs\RELEASE_$ver.md"
           if (-not (Test-Path $notes)) { throw "missing release notes: docs/RELEASE_$ver.md" }
-          $portableHash = (Get-FileHash $portable.FullName -Algorithm SHA256).Hash
           $setupHash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash
           $body = Get-Content $notes -Raw
           $body += "`n`n## CI artifact checksums`n`n"
-          $body += "portable: $($portable.Name)  $($portable.Length) bytes  SHA256 $portableHash`n"
           $body += "installer: $($setup.Name)  $($setup.Length) bytes  SHA256 $setupHash`n"
           Set-Content -Path 'dist\release-body.md' -Value $body -Encoding utf8
 
@@ -129,7 +125,6 @@ jobs:
           make_latest: true
           body_path: electron/dist/release-body.md
           files: |
-            electron/dist/Serapi ${{ env.APP_VERSION }}.exe
             electron/dist/Serapi-Setup-${{ env.APP_VERSION }}.exe
           fail_on_unmatched_files: true
           overwrite_files: true
@@ -140,6 +135,5 @@ jobs:
         with:
           name: Serapi-win64
           path: |
-            electron/dist/Serapi ${{ env.APP_VERSION }}.exe
             electron/dist/Serapi-Setup-${{ env.APP_VERSION }}.exe
 

@@ -23,18 +23,18 @@ def check(text):
         problems.append("缺少 Windows Prerelease 规则文档")
     else:
         policy_text = policy.read_text(encoding="utf-8")
-        if "Windows 包必须构建" not in policy_text:
-            problems.append("规则文档没有明确 Windows 包必须构建")
+        if "Windows Setup 必须构建" not in policy_text:
+            problems.append("规则文档没有明确 Windows Setup 必须构建")
         if "macOS 包本轮不打" not in policy_text:
             problems.append("规则文档没有明确本轮 macOS 包不打")
     if "prerelease: false" not in text:
         problems.append("Windows tag release 必须直接发布为正式 release")
     if "make_latest: true" not in text:
         problems.append("Windows 正式 release 必须标记为 latest")
-    if "electron/dist/Serapi ${{ env.APP_VERSION }}.exe" not in text:
-        problems.append("Windows portable 附件名必须从 APP_VERSION 取")
+    if "electron/dist/Serapi ${{ env.APP_VERSION }}.exe" in text:
+        problems.append("Windows 只发布 Setup，不应再上传 portable")
     if "electron/dist/Serapi-Setup-${{ env.APP_VERSION }}.exe" not in text:
-        problems.append("Windows installer 附件名必须从 APP_VERSION 取")
+        problems.append("Windows Setup 附件名必须从 APP_VERSION 取")
     if "RELEASE_$ver.md" not in text:
         problems.append("发布说明路径必须从 APP_VERSION 取")
     if not re.search(r"\$wanted\s*-ne\s*\$env:APP_VERSION", text):

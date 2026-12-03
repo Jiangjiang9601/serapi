@@ -5,7 +5,7 @@
 
 ## 平台
 
-- **Windows 10/11 x64** 是当前主要验收平台；安装版提供 portable 与 NSIS 两种产物。
+- **Windows 10/11 x64** 是当前主要验收平台；只分发 NSIS Setup，不再提供 portable。Setup 不捆绑词典，用户可自行放到 `%USERPROFILE%\.serapi\dictionaries`。
 - **macOS**：当前阶段暂停，不打 macOS 包，也不跑仓库 macOS workflow；macOS 贡献者暂停。恢复时另评审。历史 arm64/x64 dmg/zip 未开发者签名、未公证，带 quarantine 首次打开需用户手动放行。
 - **Linux** 未作为发布平台验证。
 - PyQt6 / 1.x 源码已归档到 `archive/1.x-pyqt` 分支和 `archive-1.x-pyqt-2026-12-01` tag，不属于当前 Electron 发布链。

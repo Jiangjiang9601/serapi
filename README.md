@@ -6,7 +6,7 @@ Serapi 是 Windows 上的桌面程序，配合 memoQ WebTrans 使用。它是独
 
 [下载 Windows 版](https://github.com/Mameko230/serapi/releases/latest) · [三步开始](#三步开始) · [它解决什么问题](#它解决什么问题)
 
-免费 · 开源（MIT） · v2.1.9 · Windows 10/11
+免费 · 开源（MIT） · v2.2.0 · Windows 10/11
 
 ![Serapi 工作区（演示数据）](assets/serapi-demo.png)
 
@@ -87,7 +87,7 @@ Tag 会显示成看得懂的样子：换行直接换行，粗体、颜色标记�
 2. **连接你的 memoQ**：第一次打开时，填入你的 memoQ WebTrans 地址（形如 `https://your-server/memoqweb`），然后登录。
 3. **打开文档，开始翻译**：点开一段，就可以开始翻。
 
-> 也可以下载便携版 zip，解压后直接运行。安装版可以选装日语词典；便携版不带词典，可以手动指定词典目录。
+> 目前只分发 Windows Setup 安装包，不再提供便携版。Setup 不捆绑词典；需要本地词典时，把 StarDict 词典放到 `%USERPROFILE%\.serapi\dictionaries\<词典名>\<词典名>.ifo/.idx/.dict`。没有词典也可以正常翻译。
 
 ## 你可能会问
 
@@ -240,7 +240,7 @@ npm test
 2. 检查打包清单与 `docs/RELEASE_CHECKLIST.md`。
 3. 在打包安装包上跑 `docs/SMOKE.md`。
 4. 改 `serapi_shared/version.py` 的 `APP_VERSION`，提交，打同名 tag 推送。
-5. CI 自动构建 Windows 安装包和便携版，并附到 GitHub Release。
+5. CI 自动构建 Windows Setup 并附到 GitHub Release。
 
 ## License
 

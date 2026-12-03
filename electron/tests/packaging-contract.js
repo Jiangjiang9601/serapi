@@ -58,12 +58,12 @@ const resources = build.extraResources || [];
 assert.ok(resources.some((resource) => resource.to === 'bridge'), 'packaged bridge assets are copied');
 assert.ok(!resources.some((resource) => resource.to === 'app'), 'PyQt6 app tree is not packaged');
 assert.ok(resources.some((resource) => resource.to === 'sidecar'), 'sidecar folder is packaged');
-assert.ok(resources.some((resource) => resource.to === 'sidecar/dictionaries'),
-  'bundled StarDict dictionaries are packaged for portable and installer builds');
-
-assert.ok(build.win.target.includes('portable'), 'Windows portable target remains available');
-assert.ok(build.win.extraFiles.some((file) => file.from === 'extra/run-serapi.cmd'),
-  'Windows launcher remains Windows-only');
+assert.ok(!resources.some((resource) => resource.to === 'sidecar/dictionaries'),
+  'Setup must not bundle StarDict dictionaries');
+assert.ok(build.win.target.includes('nsis') && !build.win.target.includes('portable'),
+  'Windows distribution is Setup-only (no portable target)');
+assert.ok(!build.win.extraFiles || !build.win.extraFiles.length,
+  'portable-only launcher files are removed');
 assert.ok(build.mac.target.includes('dmg') && build.mac.target.includes('zip'),
   'macOS dmg and zip targets are configured');
 assert.ok(fs.existsSync(path.join(root, build.mac.icon)), 'macOS app icon exists');

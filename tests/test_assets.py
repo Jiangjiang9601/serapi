@@ -64,7 +64,7 @@ with tempfile.TemporaryDirectory() as tmp:
     gz = assets.StarDict(gzroot / "personal")
     assert gz.ok and gz.lookup("攻撃力"), "压缩 StarDict 应可读"
 
-# 内置词典目录（有则检查路径解析；CI/安装包包含）
+# 仓库词典目录（有则检查路径解析；Setup 不打包，用户自行安装）
 repo_dicts = Path(__file__).resolve().parent.parent / "dictionaries"
 if (repo_dicts / "ja-zh" / "ja-zh.ifo").exists():
     assert assets.bundled_dict_path("ja-zh"), "应能发现内置 ja-zh"

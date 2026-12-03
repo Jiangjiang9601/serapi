@@ -7,8 +7,8 @@
 ## 1. 打 tag 后发生什么
 
 - `v*` tag 触发 `.github/workflows/release.yml`；
-- workflow **只构建 Windows** portable + installer；
-- Release 自动标记为 **Prerelease**，不自动成为 latest；
+- workflow **只构建 Windows Setup**；
+- Release 直接发布为正式 release 并标记 latest；
 - 不再运行 `build-mac`，不需要 macOS runner。
 
 ## 2. 贡献者 macOS 验证

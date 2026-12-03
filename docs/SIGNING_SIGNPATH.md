@@ -23,8 +23,7 @@
 | 产物 | 路径 |
 |---|---|
 | 主程序 | `electron/dist/win-unpacked/Serapi.exe` |
-| NSIS 安装器 | `electron/dist/Serapi Setup 2.0.0.exe` |
-| portable zip | `electron/dist/Serapi-2.0.0-win.zip`（zip 本身不签，签内部 exe） |
+| NSIS Setup | `electron/dist/Serapi-Setup-X.Y.Z.exe` |
 
 关键顺序：**先签 `Serapi.exe`，再打 NSIS 安装器**；安装器里的 exe 未签时，即使安装器签名也不会覆盖内部 exe 的信任状态。便携版则签完 exe 后再压缩。
 

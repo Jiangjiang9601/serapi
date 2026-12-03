@@ -23,8 +23,13 @@ CONFIG_PATH = ASSET_DIR / "config.json"
 
 
 def _bundled_dict_roots():
-    """安装器可选词典目录：PyInstaller onedir 的 exe 同级 / 源码仓库根。"""
+    """词典目录：用户数据目录优先，其次安装目录/源码仓库。"""
     roots = []
+    # Setup 不再打包词典；用户自行安装到 ~/.serapi/dictionaries。
+    try:
+        roots.append(data_dir() / "dictionaries")
+    except Exception:
+        pass
     if getattr(sys, "frozen", False):
         try:
             exe_dir = Path(sys.executable).resolve().parent

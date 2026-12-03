@@ -28,6 +28,22 @@
 | 远端确认后 TM 命中停留旧缓存 | 确认事件未失效前端 hits / Engine raw hits | 远端确认递增 epoch、清缓存、debounce invalidateHits；当前确认行立即重查，其他行懒刷新；`workspace-contract`；SMOKE E148 |
 | 欢迎页显示“memoQ 已连接”、假段号/演示计数 | `index.html` 静态占位与硬编码连接状态 | 初始 `memoQ 未连接` + `connState` 动态更新；段号/计数/检查/命中/跳转占位清零；`workspace-contract`；SMOKE E149 |
 
+## 2026-12-03（2.1.9 后本地，第十二批）
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 段列表 hover 高亮滚动时抽搐 | `.seg` 的 background transition 在虚拟行 innerHTML 替换时重播 | 去掉 `.seg` 背景过渡；E162 |
+| 选中段被强制顶到列表顶部 | 虚拟 `scrollSegmentListTo` 把所有非 center 模式都当成 `start` | `nearest` 仅在行不可见时最小滚动；E162 |
+
+## 2026-12-03（2.1.9 后本地，第十一批）
+
+| bug | 根因类别 | 守卫 |
+|---|---|---|
+| 日文术语在中文译文误高亮 | TB 的 src/tgt 合并成一个词表，同时扫描 source/target | 按 side 分离术语；E161 |
+| 高亮框抖动 | 每次输入全量重建 target Highlight；命中刷新也全量替换 | 稳定 Highlight + 当前 root 增量 diff；E161 |
+| 检查更新/设置弹窗无羽化且卡 | settings/confirm 仍是全屏 backdrop blur；更新页与设置页同帧叠加 | 统一静态径向羽化；先关设置再显示更新；E161 |
+| 只发 portable 且 Setup 带词典 | 构建目标与 extraResources/NSIS 词典页仍保留 | 仅 NSIS Setup；移除词典打包；E161 |
+
 ## 2026-12-03（2.1.7 本地，第十批）
 
 | bug | 根因类别 | 守卫 |
