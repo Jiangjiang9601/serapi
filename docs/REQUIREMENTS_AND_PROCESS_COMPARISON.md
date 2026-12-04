@@ -40,7 +40,7 @@
   - 整句插入和片段插入应共用同一语义；
 - Tag 展示：
   - 优雅、高级、克制，接近 Apple / Figma；
-  - Quiet Glass：中性磨砂，配对色只留细色轨；
+  - 最终选 F3-B Highlighter：中性 marker、当前对单色点亮、不预分配颜色表；
   - 嵌套层级用刻度表达；
   - 闭合 Tag 保留完整身份，不能只显示 `/`；
   - 原文/译文统一 token 渲染；
@@ -128,7 +128,7 @@
 - 整句/片段共用 token 路径；
 - 多行 newline 不要求位置对齐，按 token 拆行；
 - 闭合 Tag 完整身份；
-- Quiet Glass 视觉与编辑框 compact 模式；
+- F3-B 视觉与编辑框 compact 模式；
 - 玻璃只做小表面，编辑框不做每 Tag 实时 blur；
 - 补 token 守卫与 E164。
 
@@ -157,7 +157,7 @@
 | 7 | 片段插入与整句同语义 | UI_TAG_SPEC §4 | 🟡 | 规范已补；当前 fragment 仍纯文本，待实现 |
 | 8 | 原文没有的 tag 不写入 | UI_TAG_SPEC §4.2、P0-06 补充 | 🟡 | 规则已补；通用校验待实现 |
 | 9 | 多行 newline 不做位置对齐 | UI_TAG_SPEC §4.2/4.3 | 🟡 | 规则已补；待 token 实现 |
-| 10 | Tag 展示 Quiet Glass / 完整闭标签 | UI_TAG_SPEC §2/§3 | 🟡 | 预览+规范已出；未接入代码 |
+| 10 | Tag 展示 F3-B / 完整闭标签 | UI_TAG_SPEC §2/§3 | 🟡 | 预览+规范已出；未接入代码 |
 | 11 | 应用到编辑框 | UI_TAG_SPEC §3.2/§7 | 🟡 | compact 规范已补；代码未接 |
 | 12 | API 限流：Atom 优先、缓存/ETag | UPDATE_POLICY §1 | 🟡 | 策略已补；缓存/ETag 待实现 |
 | 13 | 镜像只服务下载 | UPDATE_POLICY §1/§3 | ✅ | 边界已明确 |
@@ -192,13 +192,13 @@
 - Tag 原子性和“不要把用户选择替用户改掉”；
 - 片段插入与整句插入共用语义；
 - 空值 Tag / 多行 Tag 不做位置对齐；
-- Quiet Glass 的具体视觉语言（配对色轨、深度刻度、完整闭标签）；
+- F3-B 的具体视觉语言（中性 marker、按需配对高亮、完整闭标签）；
 - 玻璃只做小表面、编辑框不做每 Tag 实时 blur；
 - 设计前先看可交互预览。
 
 这些原先主要存在于对话、HANDOFF 或 [DEV_PITFALLS_AND_TASTE.md](DEV_PITFALLS_AND_TASTE.md)；**2026-12-04 已补成正式规范**：
 
-1. [UI_TAG_SPEC.md](UI_TAG_SPEC.md)：原子 Tag、选区、片段/整句、原文校验、Quiet Glass、编辑框 compact；
+1. [UI_TAG_SPEC.md](UI_TAG_SPEC.md)：原子 Tag、选区、片段/整句、原文校验、F3-B、编辑框 compact；
 2. [UPDATE_POLICY.md](UPDATE_POLICY.md)：Atom/API 边界、缓存/ETag、镜像、断点续传暂不做；
 3. [AGENT_CHECKLIST.md](AGENT_CHECKLIST.md) 第 12 节：评估 → 预览 → 实现、skill 使用、玻璃/性能边界；
 4. [MUST_DO.md](MUST_DO.md)：Tag 原子选区交互不变量；
@@ -249,7 +249,7 @@
    - 原文 tag 校验；
    - 片段/整句统一插入；
    - 闭合标签完整身份；
-   - Quiet Glass 视觉 token；
+   - F3-B 视觉 token；
    - 编辑框 compact 模式；
    - 玻璃/性能边界。
 2. 更新 [AGENT_CHECKLIST.md](AGENT_CHECKLIST.md)：
@@ -298,7 +298,7 @@
 ## 6. 结论
 
 - 用户的核心产品判断与仓库 P0/发布流程**大方向一致**；
-- 用户对 Tag 语义、片段插入、Quiet Glass 和“先评估再改”的要求**已转成正式文档**；
+- 用户对 Tag 语义、片段插入、F3-B 和“先评估再改”的要求**已转成正式文档**；
 - 当前最大的执行风险已从“规则没写”转为“**规则已写、代码还没跟**”：`insertHit` 仍会拒绝 Tag 不匹配，片段插入仍走纯文本，编辑框 Tag 展示尚未接入；
 - 第二个风险是**视觉/交互实现偏离规范**，例如隐藏闭合 Tag、给编辑框每颗 Tag 加大面积 blur；
 - 第三个风险是发布后未按 `RELEASE_CHECKLIST.md` 复核 force tag 的 hash/UTF-8/机器 checksum。

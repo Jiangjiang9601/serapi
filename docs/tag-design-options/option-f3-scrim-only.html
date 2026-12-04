@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Serapi · F3 Zero-Glass Pairing</title>
+<style>
+  :root {
+    --ink: #29251f;
+    --body: #494339;
+    --muted: #766d5f;
+    --faint: #9b9180;
+    --paper: #fffaf0;
+    --line: rgba(86, 70, 47, .22);
+    --active: #a34834;
+    --font-ui: "Segoe UI Variable", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+    --font-mono: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { min-height: 100%; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 30px;
+    color: var(--ink); font-family: var(--font-ui);
+    background:
+      radial-gradient(520px 380px at 12% 10%, rgba(211, 153, 122, .6), transparent 67%),
+      radial-gradient(560px 420px at 90% 14%, rgba(107, 154, 164, .55), transparent 68%),
+      radial-gradient(640px 440px at 78% 94%, rgba(211, 183, 113, .5), transparent 70%),
+      linear-gradient(138deg, #d8d8cd, #efe4d3 50%, #d5dfd9);
+  }
+  .stage {
+    width: min(1020px, calc(100vw - 44px));
+    padding: 23px 27px 18px;
+    border: 1px solid rgba(255,255,255,.5);
+    border-radius: 15px;
+    background: rgba(255, 251, 243, .36);
+    box-shadow: 0 22px 65px rgba(54, 47, 34, .18);
+    backdrop-filter: blur(2px);
+  }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
+  .eyebrow { color: #7b5b35; font: 600 9px/1.3 var(--font-mono); letter-spacing: .16em; }
+  h1 { margin: 7px 0 5px; font: 560 30px/1.18 var(--font-ui); letter-spacing: -.04em; }
+  .sub { margin: 0; color: #655b4d; font-size: 11px; line-height: 1.7; max-width: 760px; }
+  .stamp {
+    flex: none; padding: 5px 8px; border: 1px solid rgba(128, 100, 53, .28); border-radius: 99px;
+    color: #76572f; background: rgba(255,250,240,.5);
+    font: 600 8px/1.3 var(--font-mono); letter-spacing: .1em;
+  }
+  .demo {
+    margin-top: 13px; border-radius: 9px;
+    background: rgba(255, 250, 240, .48);
+    border: 1px solid rgba(255,255,255,.55);
+    overflow: hidden;
+  }
+  .demo:first-of-type { margin-top: 18px; }
+  .demo-head {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 12px; border-bottom: 1px solid rgba(92, 75, 50, .15);
+    color: #6f6352; font: 600 9px/1.3 var(--font-mono); letter-spacing: .08em;
+  }
+  .demo-head .mode { color: #8b7c66; font-weight: 400; letter-spacing: .02em; }
+  .demo-body { padding: 12px 13px 13px; }
+  .row { display: grid; grid-template-columns: 42px minmax(0,1fr); gap: 12px; align-items: start; }
+  .row + .row { margin-top: 8px; }
+  .label { padding-top: 3px; color: #8c7e6a; font: 9px/1.4 var(--font-mono); }
+  .line { color: #4b4438; font-size: 13.5px; line-height: 2.25; }
+  .note { margin-top: 5px; color: #8b7d68; font: 8.5px/1.5 var(--font-mono); }
+
+  /* F3-B: no permanent pair palette, no per-tag paper bed.
+     The editor's existing feathered scrim is the reading plane. */
+  .tag {
+    display: inline-flex; align-items: center; gap: 4px; vertical-align: 1px;
+    height: 21px; margin: 0 2px; padding: 0 5px;
+    border: 0; border-bottom: 2px solid #948572; border-radius: 2px;
+    color: #332d24;
+    background:
+      linear-gradient(180deg,
+        transparent 15%,
+        color-mix(in srgb, #fffaf0 18%, transparent) 15%,
+        color-mix(in srgb, #fffaf0 12%, transparent) 85%,
+        transparent 85%);
+    text-shadow: 0 1px 0 rgba(255,255,255,.55);
+    font: 500 10px/1.2 var(--font-ui); white-space: nowrap; user-select: none;
+    transition: border-color .12s ease, background-color .12s ease, box-shadow .12s ease;
+  }
+  .tag .pair-dot {
+    width: 5px; height: 5px; flex: none; border-radius: 50%;
+    background: #8f806c; box-shadow: 0 0 0 1.5px rgba(255,250,240,.9);
+  }
+  .tag .name { color: #2a251f; font-weight: 700; }
+  .tag .value { color: #6f6556; margin-left: 1px; }
+  .tag .close-label { color: #51493d; font: 500 9.5px/1.2 var(--font-mono); letter-spacing: -.02em; }
+  .tag.close {
+    background:
+      linear-gradient(180deg,
+        transparent 23%,
+        color-mix(in srgb, #fffaf0 12%, transparent) 23%,
+        color-mix(in srgb, #fffaf0 9%, transparent) 87%,
+        transparent 87%);
+    border-bottom-style: dashed;
+  }
+  .tag.close .close-label { color: #534b3f; }
+  .tag:focus-visible { outline: 2px solid rgba(163,72,52,.6); outline-offset: 2px; }
+  .tag.is-active {
+    border-bottom: 2px solid var(--active);
+    background:
+      linear-gradient(180deg,
+        transparent 13%,
+        color-mix(in srgb, var(--active) 18%, transparent) 13%,
+        color-mix(in srgb, var(--active) 12%, transparent) 87%,
+        transparent 87%);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--active) 18%, transparent), 0 2px 5px rgba(93, 51, 36, .1);
+  }
+  .tag.is-active .pair-dot { background: var(--active); }
+  .tag.is-active .close-label { color: #483529; }
+  .newline {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 18px; height: 18px; margin: 0 3px; vertical-align: 1px;
+    border: 1px dashed rgba(67, 105, 90, .45); border-radius: 50%;
+    color: #4b6f60; background: rgba(255,250,240,.58);
+    font: 10px/1 var(--font-mono); user-select: none;
+  }
+
+  .editor {
+    margin-top: 13px; border-radius: 8px; overflow: hidden;
+    background: rgba(255,250,240,.5); border: 1px solid rgba(255,255,255,.55);
+  }
+  .editor-head {
+    display: flex; justify-content: space-between; padding: 8px 12px;
+    border-bottom: 1px solid rgba(92,75,50,.15); color: #6f6352;
+    font: 600 9px/1.3 var(--font-mono); letter-spacing: .08em;
+  }
+  .editor-head .hint { color: #8b7c66; font-weight: 400; letter-spacing: .02em; }
+  .editor-line {
+    display: grid; grid-template-columns: 42px minmax(0,1fr); gap: 12px;
+    padding: 8px 12px; border-bottom: 1px solid rgba(92,75,50,.11);
+    color: #4b4438; font-size: 12.5px; line-height: 2;
+  }
+  .editor-line:last-child { border-bottom: 0; }
+  .editor-line .n { color: #8c7e6a; font: 9px/1.5 var(--font-mono); padding-top: 2px; }
+  .editor .tag { height: 19px; padding: 0 4px; font-size: 9px; }
+  .editor .tag .value { display: none; }
+  .editor .tag .close-label { font-size: 8.5px; }
+  .editor .newline { width: 17px; height: 17px; }
+
+  .legend {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 5px 15px;
+    margin-top: 12px; padding: 9px 11px; border-radius: 7px;
+    background: rgba(255,250,240,.55); border: 1px solid rgba(255,255,255,.55);
+    color: #746754; font-size: 9px; line-height: 1.6;
+  }
+  .legend b { color: #433a2f; font-weight: 600; }
+  .legend .key { display: inline-flex; align-items: center; gap: 5px; }
+  .pair-shape { width: 7px; height: 7px; border-radius: 50%; background: var(--active); display: inline-block; }
+  .foot { margin-top: 8px; color: #8b7d68; font: 8px/1.5 var(--font-mono); }
+  @media (prefers-reduced-motion: reduce) { .tag { transition: none; } }
+</style>
+</head>
+<body>
+  <main class="stage">
+    <header class="head">
+      <div>
+        <div class="eyebrow">OPTION F3-B · SCRIM ONLY / PAIR ON DEMAND</div>
+        <h1>No rainbow. No paper bed.</h1>
+        <p class="sub">默认全部中性，不预先分配颜色；编辑器现有羽化层就是阅读底，Tag 只保留 16–22% marker。hover、Tab 或 click 才点亮当前一对。</p>
+      </div>
+      <span class="stamp">FINAL B · SCRIM ONLY</span>
+    </header>
+
+    <section class="demo">
+      <div class="demo-head"><span>DEFAULT · NEUTRAL</span><span class="mode">10+ tags / no color assignment</span></div>
+      <div class="demo-body">
+        <div class="row">
+          <div class="label">原文</div>
+          <div class="line">
+            商品
+            <span class="tag" title="[size 14]"><span class="pair-dot"></span><span class="name">size</span><span class="value">14</span></span>
+            文本
+            <span class="tag" title="{font 宋体}"><span class="pair-dot"></span><span class="name">font</span><span class="value">宋体</span></span>
+            文本
+            <span class="tag" title="{align 左}"><span class="pair-dot"></span><span class="name">align</span><span class="value">左</span></span>
+            文本
+            <span class="tag" title="{color #B45309}"><span class="pair-dot"></span><span class="name">color</span><span class="value">#B45309</span></span>
+            文本
+            <span class="tag" title="{bold}"><span class="pair-dot"></span><span class="name">bold</span></span>
+            文本
+            <span class="tag" title="{italic}"><span class="pair-dot"></span><span class="name">italic</span></span>
+            文本
+            <span class="tag close" title="{/italic}"><span class="pair-dot"></span><span class="close-label">{/italic}</span></span>
+            <span class="tag close" title="{/bold}"><span class="pair-dot"></span><span class="close-label">{/bold}</span></span>
+            <span class="tag close" title="{/color}"><span class="pair-dot"></span><span class="close-label">{/color}</span></span>
+            <span class="tag close" title="{/align}"><span class="pair-dot"></span><span class="close-label">{/align}</span></span>
+            <span class="tag close" title="{/font}"><span class="pair-dot"></span><span class="close-label">{/font}</span></span>
+            <span class="tag close" title="&lt;/size&gt;"><span class="pair-dot"></span><span class="close-label">&lt;/size&gt;</span></span>
+          </div>
+        </div>
+        <div class="note">全部 Tag 同一种中性 marker；不靠颜色表。单独闭合 Tag 直接显示完整名称。</div>
+      </div>
+    </section>
+
+    <section class="demo">
+      <div class="demo-head"><span>PAIR FOCUS · ONE AT A TIME</span><span class="mode">hover / Tab / click</span></div>
+      <div class="demo-body">
+        <div class="row">
+          <div class="label">原文</div>
+          <div class="line">
+            商品
+            <span class="tag is-active" data-pair="size" title="[size 14]"><span class="pair-dot"></span><span class="name">size</span><span class="value">14</span></span>
+            文本
+            <span class="tag" data-pair="font" title="{font 宋体}"><span class="pair-dot"></span><span class="name">font</span><span class="value">宋体</span></span>
+            文本
+            <span class="tag" data-pair="align" title="{align 左}"><span class="pair-dot"></span><span class="name">align</span><span class="value">左</span></span>
+            文本
+            <span class="tag" data-pair="color" title="{color #B45309}"><span class="pair-dot"></span><span class="name">color</span><span class="value">#B45309</span></span>
+            文本
+            <span class="tag" data-pair="bold" title="{bold}"><span class="pair-dot"></span><span class="name">bold</span></span>
+            文本
+            <span class="tag" data-pair="italic" title="{italic}"><span class="pair-dot"></span><span class="name">italic</span></span>
+            文本
+            <span class="tag close" data-pair="italic" title="{/italic}"><span class="pair-dot"></span><span class="close-label">{/italic}</span></span>
+            <span class="tag close" data-pair="bold" title="{/bold}"><span class="pair-dot"></span><span class="close-label">{/bold}</span></span>
+            <span class="tag close" data-pair="color" title="{/color}"><span class="pair-dot"></span><span class="close-label">{/color}</span></span>
+            <span class="tag close" data-pair="align" title="{/align}"><span class="pair-dot"></span><span class="close-label">{/align}</span></span>
+            <span class="tag close" data-pair="font" title="{/font}"><span class="pair-dot"></span><span class="close-label">{/font}</span></span>
+            <span class="tag close is-active" data-pair="size" title="&lt;/size&gt;"><span class="pair-dot"></span><span class="close-label">&lt;/size&gt;</span></span>
+          </div>
+        </div>
+        <div class="note">只有当前一对使用一个强调色；其余保持中性。单闭合 Tag 没有可配对的开标签时，只高亮自身。</div>
+      </div>
+    </section>
+
+    <section class="editor">
+      <div class="editor-head"><span>EDITOR · COMPACT</span><span class="hint">EXISTING SCRIM / NO PER-TAG BED</span></div>
+      <div class="editor-line">
+        <span class="n">译文</span>
+        <span>商品 <span class="tag" data-pair="e-size" title="size 14"><span class="pair-dot"></span><span class="name">size</span></span> 文本 <span class="tag" data-pair="e-font" title="font 宋体"><span class="pair-dot"></span><span class="name">font</span></span> 文本 <span class="tag close" data-pair="e-font" title="{/font}"><span class="pair-dot"></span><span class="close-label">{/font}</span></span> <span class="newline" title="换行 tag">↵</span> <span class="tag close" data-pair="e-size" title="&lt;/size&gt;"><span class="pair-dot"></span><span class="close-label">&lt;/size&gt;</span></span></span>
+      </div>
+    </section>
+
+    <div class="legend">
+      <span class="key"><b>默认</b> 全部中性</span>
+      <span class="key"><span class="pair-shape"></span> 当前对（单一强调色）</span>
+      <span class="key"><b>闭合 tag</b> 完整名称</span>
+      <span class="key"><span class="newline">↵</span> 换行 tag</span>
+      <span class="key"><b>hover / tab / click</b> 只点亮一对</span>
+    </div>
+    <div class="foot">Existing feather scrim · marker wash only · no pair palette · reduced motion respected</div>
+  </main>
+  <script>
+    (() => {
+      // Static demo: the second row illustrates a pinned pair. In production,
+      // hover/focus/click selects by pair id; unmatched close tags select alone.
+      const tags = [...document.querySelectorAll('.tag[data-pair]')];
+      const setPair = (pair, on) => tags.forEach(tag => {
+        if (tag.dataset.pair === pair) tag.classList.toggle('is-active', on);
+      });
+      tags.forEach(tag => {
+        tag.tabIndex = 0;
+        tag.addEventListener('mouseenter', () => setPair(tag.dataset.pair, true));
+        tag.addEventListener('mouseleave', () => setPair(tag.dataset.pair, false));
+        tag.addEventListener('focus', () => setPair(tag.dataset.pair, true));
+        tag.addEventListener('blur', () => setPair(tag.dataset.pair, false));
+      });
+    })();
+  </script>
+</body>
+</html>

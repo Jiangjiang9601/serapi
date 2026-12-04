@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Serapi · F3 Paper Bed vs Scrim</title>
+<style>
+  :root {
+    --ink: #2a251f;
+    --body: #4a4338;
+    --muted: #756a5b;
+    --faint: #9a8e7d;
+    --paper: #fffaf0;
+    --line: rgba(94, 74, 48, .18);
+    --active: #a34834;
+    --font-ui: "Segoe UI Variable", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+    --font-mono: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { min-height: 100%; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 30px;
+    color: var(--ink); font-family: var(--font-ui);
+    background: #c9d2cc;
+  }
+  .compare {
+    width: min(1020px, calc(100vw - 44px));
+    border: 1px solid rgba(255,255,255,.7);
+    border-radius: 17px;
+    background: rgba(255, 252, 245, .9);
+    box-shadow: 0 28px 80px rgba(47, 44, 34, .24);
+    overflow: hidden;
+  }
+  .head {
+    padding: 22px 26px 17px;
+    background: linear-gradient(180deg, rgba(255,253,248,.96), rgba(251,246,237,.94));
+    border-bottom: 1px solid rgba(93, 77, 55, .14);
+  }
+  .eyebrow { color: #7c5d35; font: 600 9px/1.3 var(--font-mono); letter-spacing: .16em; }
+  h1 { margin: 7px 0 5px; font: 560 29px/1.18 var(--font-ui); letter-spacing: -.04em; }
+  .sub { margin: 0; color: #6f6455; font-size: 11px; line-height: 1.65; }
+  .stage {
+    position: relative;
+    background:
+      radial-gradient(520px 300px at 10% 25%, rgba(226, 162, 120, .95), transparent 65%),
+      radial-gradient(620px 300px at 92% 8%, rgba(60, 116, 125, .9), transparent 66%),
+      radial-gradient(520px 300px at 78% 94%, rgba(224, 198, 122, .88), transparent 67%),
+      linear-gradient(132deg, #5c6d68, #d2aa87 48%, #6b8a8c);
+    padding: 14px 16px 17px;
+  }
+  .stage::before {
+    content: ""; position: absolute; inset: 0;
+    background: repeating-linear-gradient(90deg, rgba(255,255,255,.045) 0 1px, transparent 1px 64px);
+    pointer-events: none;
+  }
+  .variant {
+    position: relative;
+    border: 1px solid rgba(255,255,255,.32);
+    border-radius: 8px;
+    overflow: hidden;
+    background: transparent;
+  }
+  .variant + .variant { margin-top: 10px; }
+  .variant::before {
+    content: ""; position: absolute; inset: 0;
+    /* Mirrors the app's .editor::before static feather; no backdrop-filter. */
+    background: linear-gradient(180deg,
+      rgba(248,244,237,.62),
+      rgba(248,244,237,.52));
+    pointer-events: none;
+  }
+  .variant-head {
+    position: relative; z-index: 1;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 7px 12px; border-bottom: 1px solid rgba(92,75,50,.14);
+    color: #534a3e; font: 600 9px/1.3 var(--font-mono); letter-spacing: .08em;
+  }
+  .variant-head .mode { color: #7d705e; font-weight: 400; letter-spacing: .02em; }
+  .line-wrap { position: relative; z-index: 1; padding: 12px 14px 13px; }
+  .line { color: #413a30; font-size: 14px; line-height: 2.2; text-shadow: 0 1px 0 rgba(255,255,255,.26); }
+  .note { margin-top: 6px; color: #736858; font: 9px/1.5 var(--font-mono); }
+
+  .tag {
+    display: inline-flex; align-items: center; gap: 4px; vertical-align: 1px;
+    height: 22px; margin: 0 2px; padding: 0 5px;
+    border: 0; border-bottom: 1.5px solid #948572; border-radius: 2px;
+    color: #2f2921;
+    background:
+      linear-gradient(180deg,
+        transparent 15%,
+        color-mix(in srgb, var(--paper) 18%, transparent) 15%,
+        color-mix(in srgb, var(--paper) 12%, transparent) 85%,
+        transparent 85%);
+    font: 500 10.5px/1.2 var(--font-ui); white-space: nowrap; user-select: none;
+    text-shadow: 0 1px 0 rgba(255,255,255,.45);
+  }
+  .tag .pair-dot {
+    width: 5px; height: 5px; flex: none; border-radius: 50%;
+    background: #847561;
+    box-shadow: 0 0 0 1.5px rgba(255,250,240,.85);
+  }
+  .tag .name { color: #27221c; font-weight: 700; }
+  .tag .value { color: #61584a; margin-left: 1px; }
+  .tag .close-label { color: #4d463c; font: 500 9.5px/1.2 var(--font-mono); letter-spacing: -.02em; }
+  .tag.close {
+    border-bottom-style: dashed;
+    background:
+      linear-gradient(180deg,
+        transparent 23%,
+        color-mix(in srgb, var(--paper) 12%, transparent) 23%,
+        color-mix(in srgb, var(--paper) 9%, transparent) 86%,
+        transparent 86%);
+  }
+  .tag.is-active {
+    border-bottom: 2px solid var(--active);
+    background:
+      linear-gradient(180deg,
+        transparent 13%,
+        color-mix(in srgb, var(--paper) 24%, var(--active) 11%) 13%,
+        color-mix(in srgb, var(--paper) 19%, var(--active) 15%) 87%,
+        transparent 87%);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--active) 18%, transparent);
+  }
+  .tag.is-active .pair-dot { background: var(--active); }
+
+  /* A: current F3 mock — 88% opaque paper bed. */
+  .variant.bed .tag {
+    background:
+      linear-gradient(180deg,
+        transparent 15%,
+        color-mix(in srgb, var(--paper) 88%, var(--active) 12%) 15%,
+        color-mix(in srgb, var(--paper) 86%, var(--active) 14%) 85%,
+        transparent 85%);
+  }
+  .variant.bed .tag.close {
+    background:
+      linear-gradient(180deg,
+        transparent 22%,
+        rgba(255,250,240,.92) 22%,
+        rgba(255,250,240,.92) 86%,
+        transparent 86%);
+  }
+
+  /* C: only a small local wash in addition to the existing scrim. */
+  .variant.wash .tag {
+    background:
+      linear-gradient(180deg,
+        transparent 15%,
+        color-mix(in srgb, var(--paper) 38%, transparent) 15%,
+        color-mix(in srgb, var(--paper) 32%, transparent) 85%,
+        transparent 85%);
+  }
+  .variant.wash .tag.close {
+    background:
+      linear-gradient(180deg,
+        transparent 22%,
+        color-mix(in srgb, var(--paper) 31%, transparent) 22%,
+        color-mix(in srgb, var(--paper) 27%, transparent) 86%,
+        transparent 86%);
+  }
+
+  .legend {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px;
+    padding: 11px 15px; border-top: 1px solid rgba(93,77,55,.14);
+    background: rgba(255,252,245,.94); color: #6d6252;
+    font-size: 9px; line-height: 1.55;
+  }
+  .legend b { color: #443b30; font-weight: 600; }
+  .legend .key { display: inline-flex; align-items: center; gap: 5px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--active); display: inline-block; }
+  .foot { padding: 0 15px 12px; color: #897b68; background: rgba(255,252,245,.94); font: 8px/1.5 var(--font-mono); }
+</style>
+</head>
+<body>
+  <main class="compare">
+    <header class="head">
+      <div class="eyebrow">F3 · PAPER BED VS EXISTING SCRIM</div>
+      <h1>Do we need the paper bed?</h1>
+      <p class="sub">模拟编辑器背景、glass 低透明度下现有的静态羽化层（约 62% → 52%，无 backdrop-filter）。三种 Tag 处理方式对比。</p>
+    </header>
+
+    <div class="stage">
+      <section class="variant bed">
+        <div class="variant-head"><span>A · F3 MOCK / 88% PAPER BED</span><span class="mode">最稳，但也最像实体 chip</span></div>
+        <div class="line-wrap">
+          <div class="line">
+            商品
+            <span class="tag is-active" data-pair="size" title="[size 14]"><span class="pair-dot"></span><span class="name">size</span><span class="value">14</span></span>
+            文本
+            <span class="tag" data-pair="font" title="{font 宋体}"><span class="pair-dot"></span><span class="name">font</span><span class="value">宋体</span></span>
+            文本
+            <span class="tag" data-pair="align" title="{align 左}"><span class="pair-dot"></span><span class="name">align</span><span class="value">左</span></span>
+            文本
+            <span class="tag close" data-pair="align" title="{/align}"><span class="pair-dot"></span><span class="close-label">{/align}</span></span>
+            <span class="tag close" data-pair="font" title="{/font}"><span class="pair-dot"></span><span class="close-label">{/font}</span></span>
+            <span class="tag close is-active" data-pair="size" title="&lt;/size&gt;"><span class="pair-dot"></span><span class="close-label">&lt;/size&gt;</span></span>
+            です。
+          </div>
+          <div class="note">88% 纸底 → 文字/颜色都稳定，但每个 Tag 都有一块实体背景。</div>
+        </div>
+      </section>
+
+      <section class="variant scrim">
+        <div class="variant-head"><span>B · SCRIM ONLY / NO PAPER BED</span><span class="mode">推荐默认：保留 F 的阅读感</span></div>
+        <div class="line-wrap">
+          <div class="line">
+            商品
+            <span class="tag is-active" data-pair="size" title="[size 14]"><span class="pair-dot"></span><span class="name">size</span><span class="value">14</span></span>
+            文本
+            <span class="tag" data-pair="font" title="{font 宋体}"><span class="pair-dot"></span><span class="name">font</span><span class="value">宋体</span></span>
+            文本
+            <span class="tag" data-pair="align" title="{align 左}"><span class="pair-dot"></span><span class="name">align</span><span class="value">左</span></span>
+            文本
+            <span class="tag close" data-pair="align" title="{/align}"><span class="pair-dot"></span><span class="close-label">{/align}</span></span>
+            <span class="tag close" data-pair="font" title="{/font}"><span class="pair-dot"></span><span class="close-label">{/font}</span></span>
+            <span class="tag close is-active" data-pair="size" title="&lt;/size&gt;"><span class="pair-dot"></span><span class="close-label">&lt;/size&gt;</span></span>
+            です。
+          </div>
+          <div class="note">只靠现有羽化层 + 墨字 + 2px 下划线 + 白描边配对点；marker 保持 12–18%。</div>
+        </div>
+      </section>
+
+      <section class="variant wash">
+        <div class="variant-head"><span>C · SCRIM + 35% LOCAL WASH</span><span class="mode">备选：复杂背景/高对比</span></div>
+        <div class="line-wrap">
+          <div class="line">
+            商品
+            <span class="tag is-active" data-pair="size" title="[size 14]"><span class="pair-dot"></span><span class="name">size</span><span class="value">14</span></span>
+            文本
+            <span class="tag" data-pair="font" title="{font 宋体}"><span class="pair-dot"></span><span class="name">font</span><span class="value">宋体</span></span>
+            文本
+            <span class="tag" data-pair="align" title="{align 左}"><span class="pair-dot"></span><span class="name">align</span><span class="value">左</span></span>
+            文本
+            <span class="tag close" data-pair="align" title="{/align}"><span class="pair-dot"></span><span class="close-label">{/align}</span></span>
+            <span class="tag close" data-pair="font" title="{/font}"><span class="pair-dot"></span><span class="close-label">{/font}</span></span>
+            <span class="tag close is-active" data-pair="size" title="&lt;/size&gt;"><span class="pair-dot"></span><span class="close-label">&lt;/size&gt;</span></span>
+            です。
+          </div>
+          <div class="note">局部纸色只提高 marker 稳定度，不做整块 88% 实体底。</div>
+        </div>
+      </section>
+    </div>
+
+    <div class="legend">
+      <span class="key"><b>当前对</b> 只用单一强调色</span>
+      <span class="key"><span class="dot"></span> 配对点</span>
+      <span class="key"><b>闭合 tag</b> 完整名称</span>
+      <span class="key"><b>默认</b> 不加纸底，靠 scrim</span>
+      <span class="key"><b>极端背景</b> 才加 30–40% 局部纸色</span>
+    </div>
+    <div class="foot">Simulation of existing editor feather · no per-tag backdrop blur · reduced motion respected</div>
+  </main>
+</body>
+</html>

@@ -337,10 +337,10 @@ python tests/run_all.py --full
 用户偏好的关键词：
 
 - 优雅、高级、克制；
-- Apple / Figma 式的精确感；
-- Quiet Glass，而不是彩色玻璃 Demo；
+- 精确的桌面工具感；
 - “less noise”：颜色是索引，不是装饰；
-- 精致但不繁琐，信息密度高但不挤。
+- 精致但不繁琐，信息密度高但不挤；
+- 不把风格限定在玻璃 / Figma / Apple；最终选择是 F3-B Highlighter。
 
 不喜欢：
 
@@ -352,17 +352,18 @@ python tests/run_all.py --full
 
 ### 6.2 Tag 的具体审美
 
-当前方向是 **Quiet Glass**（设计稿，尚未全部接入）：
+最终选择是 **F3-B Highlighter / scrim-only**（设计稿，尚未全部接入）：
 
-- Tag 本体：中性磨砂玻璃，浅色半透明、内侧高光、轻阴影；
-- 配对色只放在左侧 **2px 色轨**，不铺满整个 Tag；
-- 开 Tag 更实，闭 Tag 更轻；
+- Tag 默认是中性 marker，不预先分配颜色；
+- 深墨字 + 16–22% marker wash + 2px 下划线 + 配对点；
+- hover / Tab / click 只给当前一对一个强调色；
+- 单独闭合 Tag 只点亮自身，不强行配对；
 - 闭合 Tag 保留完整名称：`</size>`、`{/align}`、`{/font}`；
 - 嵌套深度用 1/2/3 根中性细竖线，不靠隐藏或 `/` 代替；
 - 只有真正的换行 Tag 使用 `↵`；
-- hover / Tab 聚焦时，同一对 Tag 成对点亮；
+- 编辑器依赖现有羽化 scrim，不默认加 88% 纸底；
 - 支持 `prefers-reduced-motion`，focus ring 可见；
-- 颜色不能是唯一信息载体，深度线、完整名称、title 属性都要保留。
+- 颜色不是唯一信息载体，完整名称、下划线和深度线都要保留。
 
 ### 6.3 编辑框里的 Tag
 
@@ -402,9 +403,10 @@ python tests/run_all.py --full
 
 ## 7. 当前设计状态（2026-12-03）
 
-- Quiet Glass Tag 预览：
-  - [tag-display-preview.html](tag-display-preview.html)
-  - [tag-display-preview.png](tag-display-preview.png)
+- F3-B 最终预览：
+  - [option-f3-scrim-only.html](tag-design-options/option-f3-scrim-only.html)
+  - [option-f3-scrim-only.png](tag-design-options/option-f3-scrim-only.png)
+  - [纸底 vs scrim 对比](tag-design-options/option-f3-scrim-comparison.png)
 - 预览只是设计稿，**未接入应用代码**；已落成 [UI_TAG_SPEC.md](UI_TAG_SPEC.md)。
 - UI UX Pro Max skill 已安装到仓库的 `.agents/skills/`，当前会话可加载；是否提交该目录由用户决定。
 - 下一步实现时应先做统一 token renderer，再接 TM 详情和编辑框，不要直接把预览 HTML 塞进应用。

@@ -1,12 +1,12 @@
 # Serapi Tag 视觉与交互规范
 
-> 状态：设计稿方向已收敛为 **Quiet Glass**，尚未接入应用代码；用户仍可在实现前调整视觉。
+> 状态：最终方向已选 **F3-B Highlighter / scrim-only**，尚未接入应用代码。Quiet Glass 只保留为备选视觉，不再作为默认。
 >
 > 适用范围：Electron workspace 的 TM/TB 详情、编辑框内联 Tag、片段插入与整句插入。
 >
 > 关联文档：[桌面端UI规范.md](../桌面端UI规范.md)（PyQt6/Acrylic 历史基线）、[MUST_DO.md](MUST_DO.md)、[P0_GUARD_INDEX.md](P0_GUARD_INDEX.md)、[DEV_PITFALLS_AND_TASTE.md](DEV_PITFALLS_AND_TASTE.md)。
 >
-> 预览：[tag-display-preview.html](tag-display-preview.html) · [tag-display-preview.png](tag-display-preview.png)
+> 预览：[F3-B 预览](tag-design-options/option-f3-scrim-only.html) · [F3-B PNG](tag-design-options/option-f3-scrim-only.png) · [纸底对比](tag-design-options/option-f3-scrim-comparison.png)
 
 ---
 
@@ -22,30 +22,32 @@
 
 ---
 
-## 2. 视觉语言：Quiet Glass
+## 2. 视觉语言：F3-B Highlighter
 
 ### 2.1 总体
 
-- 中性、克制、精确，接近 Apple / Figma 的桌面工具感；
-- 浅色暖中性底 + 轻 Acrylic 光感；
-- 不使用彩虹 Tag、霓虹、强渐变、发光边框；
-- Tag 本体是浅磨砂胶囊，颜色只留在左侧 **2px 色轨**；
-- hover / 键盘聚焦时成对点亮，而不是全部常亮。
+- 暖纸 + 墨字，接近“在译文上做记号”的阅读感；
+- Tag 不做常驻胶囊：默认只有 marker wash、2px 下划线、配对点和深度刻度；
+- 默认全部中性，不预先分配颜色；hover / Tab / click 才给**当前一对**一个强调色；
+- 闭合 Tag 保留完整名称，不隐藏、不缩成 `/`；
+- 编辑器已有羽化层作为阅读平面，不默认再加 88% 不透明纸底。
 
 ### 2.2 结构
 
 ```text
-┌─ 2px pair rail
-│  ┌─ depth ticks (1–3)
-│  │  ┌─ name / value
-│  │  │
-▌  ▏▎  size 14
+┌─ marker wash (16–22%)
+│  ┌─ 2px underline
+│  │  ┌─ pair dot (neutral → active)
+│  │  │  ┌─ depth ticks (1–3)
+│  │  │  │  ┌─ name / value
+▂  ─  ●  ▏  size 14
 ```
 
-- **pair rail**：同一对开/闭 Tag 共用一个低饱和强调色；颜色按 Tag 名称稳定映射，规则色优先，同对共享，不能每次渲染随机换色；
+- **marker wash**：很浅的纸/色带，只提高局部可读性，不形成实体胶囊；
+- **underline**：2px；闭合 Tag 用虚线，开 Tag 用实线；
+- **pair dot**：默认中性；active 时变成单一强调色，带白描边；
 - **depth ticks**：1 / 2 / 3 根中性细竖线，表示嵌套深度；
-- **open Tag**：浅玻璃底 + 内侧高光 + 轻阴影；
-- **close Tag**：更轻的底、虚线/细边，保留完整标签名；
+- **close Tag**：完整名称 + 更轻 wash，保留身份；
 - **newline**：只有真正的换行 Tag 使用 `↵`；普通闭合 Tag 不能使用 `↵` 或 `/` 代替。
 
 ### 2.3 建议 token
@@ -54,23 +56,28 @@
 
 | Token | 用途 |
 |---|---|
-| `--tag-pair-size` / `--tag-pair-font` / `--tag-pair-align` | 配对色；同对共享 |
-| `--tag-surface` | 中性玻璃底 |
-| `--tag-surface-close` | 闭 Tag 更轻的底 |
-| `--tag-border` | 细亮边 |
-| `--tag-rail` | 左侧 2px 色轨 |
+| `--tag-marker` | 默认 marker wash（16–22%） |
+| `--tag-marker-close` | 闭 Tag 更轻的 wash |
+| `--tag-underline` | 默认中性下划线 |
+| `--tag-dot` | 默认配对点 |
+| `--tag-dot-halo` | 配对点白描边 |
+| `--tag-active` | 当前对的单一强调色 |
 | `--tag-depth` | 嵌套深度刻度 |
 | `--tag-focus-ring` | 键盘 focus 环 |
 | `--tag-newline` | `↵` 标记 |
+| `--tag-paper-fallback` | 极端背景/高对比才使用的局部纸色，默认不启用 |
 
 ### 2.4 禁止
 
 - 闭合 Tag 只显示 `/`；
 - 隐藏闭合 Tag 的完整名称；
+- 默认给每颗 Tag 加 88% 不透明纸底；
+- 用彩虹色/颜色表给 10+ Tag 分配永久颜色；
 - 用 emoji 当结构图标；
 - 给每颗 Tag 加大面积 blur；
-- 用高饱和色铺满整个 Tag；
-- 用 tag 颜色作为唯一信息，不保留完整文本/深度线。
+- 用 tag 颜色作为唯一信息，不保留完整文本/下划线/深度线。
+
+> Quiet Glass（色轨 + 玻璃 chip）保留为备选视觉，不再作为默认实现。
 
 ---
 
@@ -82,8 +89,8 @@
 - 有 `srcTokens` / `tgtTokens` 用 token，缺失才回退纯文本；
 - 开 Tag：名称 + 值（来自 memoQ `displaytext` / 已归一化显示值）；
 - 闭 Tag：完整闭合形态；
-- 同一对开/闭 Tag 共用 rail；
-- hover / Tab 聚焦成对点亮；
+- 默认全部中性；同一对开/闭 Tag 由 hover / Tab / click 的单一强调色点亮；
+- 不预分配永久配对色；
 - 标题/`title` 可看原始 Tag 与属性；
 - 不使用 `mq:*` 原始名作为面向人的默认文案。
 
@@ -95,7 +102,8 @@
 - hover / 聚焦看完整属性；
 - 不改变 token 数据、光标、选区；
 - 不给每颗 Tag 开 `backdrop-filter`；
-- 用静态半透明 + 内侧高光 + 轻阴影模拟玻璃。
+- 依赖编辑器现有羽化 scrim，不默认加 88% 纸底；
+- 仅在极端背景/高对比模式加 30–40% 局部纸色 fallback。
 
 ### 3.3 显示值与原始值
 
@@ -161,6 +169,17 @@
 - 编辑框 Tag 默认只做半透明 + 高光 + 轻阴影；
 - 只有 hover/focus 的 Tag 或详情中少量 Tag 才考虑真实 blur；
 - 背景/主题变化不能让 Tag 对比度掉到不可读。
+
+### 5.1 已有羽化层优先
+
+编辑器已有 `.editor::before` 静态羽化层，TM/详情侧栏也有 `.rail-reading-layer`。实际接入时不要默认再给 Tag 加一层 88% 不透明纸底，否则 F/highlighter 会退化成小胶囊：
+
+- 羽化层存在时：Tag 深墨字 + 2px 下划线 + 带白描边的配对点；
+- marker wash 保持 16–22%；
+- 只有高对比模式或背景亮度混合特别严重时，才加约 30–40% 的局部纸色；
+- `glass-low-alpha` 只移除 blur，不移除 scrim；
+- `bg-edge-only` 下编辑器本身是不透明面板，也不需要额外纸底；
+- 不给每颗 Tag 加 `backdrop-filter`。
 
 ---
 

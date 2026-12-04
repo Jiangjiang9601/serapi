@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Serapi · F2 Highlighter Readability</title>
+<style>
+  :root {
+    --paper: #fff9ed;
+    --ink: #2f2a22;
+    --body: #4b463c;
+    --muted: #7f7769;
+    --faint: #a79d8e;
+    --line: rgba(111, 91, 60, .2);
+    --size: #ad812d;
+    --font: #a85d50;
+    --align: #4d786b;
+    --font-ui: "Segoe UI Variable", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+    --font-mono: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { min-height: 100%; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 32px;
+    color: var(--ink); font-family: var(--font-ui);
+    background:
+      radial-gradient(600px 380px at 10% 8%, rgba(229, 157, 124, .58), transparent 66%),
+      radial-gradient(580px 420px at 92% 18%, rgba(105, 157, 171, .55), transparent 66%),
+      radial-gradient(640px 420px at 76% 96%, rgba(227, 197, 117, .52), transparent 67%),
+      linear-gradient(145deg, #d8dcd1, #eee1cd 52%, #d7e2dc);
+  }
+  .card {
+    width: min(1000px, calc(100vw - 48px));
+    padding: 28px 32px 21px;
+    border: 1px solid rgba(255,255,255,.72);
+    border-radius: 18px;
+    background: rgba(255, 249, 238, .56);
+    box-shadow:
+      0 30px 90px rgba(57, 48, 34, .22),
+      inset 0 1px 0 rgba(255,255,255,.9);
+    backdrop-filter: blur(24px) saturate(1.12);
+  }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
+  .eyebrow { color: #87662c; font: 600 9px/1.3 var(--font-mono); letter-spacing: .16em; }
+  h1 { margin: 7px 0 5px; font: 560 31px/1.18 var(--font-ui); letter-spacing: -.04em; }
+  .sub { margin: 0; color: #6f675a; font-size: 11px; line-height: 1.7; }
+  .stamp {
+    flex: none; padding: 5px 8px; border: 1px solid rgba(128, 100, 53, .25); border-radius: 99px;
+    color: #80622e; background: rgba(255,255,255,.36);
+    font: 600 8px/1.3 var(--font-mono); letter-spacing: .1em;
+  }
+  .demo {
+    margin-top: 14px; border: 1px solid rgba(255,255,255,.74); border-radius: 10px;
+    background: rgba(255, 252, 245, .35); overflow: hidden;
+  }
+  .demo:first-of-type { margin-top: 20px; }
+  .demo-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 8px 13px; border-bottom: 1px solid var(--line);
+    color: #776b59; font: 600 9px/1.3 var(--font-mono); letter-spacing: .08em;
+  }
+  .demo-head .mode { color: #8f806b; font-weight: 400; letter-spacing: .02em; }
+  .demo-body { padding: 12px 14px 13px; }
+  .row { display: grid; grid-template-columns: 42px minmax(0,1fr); gap: 12px; align-items: start; }
+  .row + .row { margin-top: 6px; }
+  .label { padding-top: 3px; color: #998d7c; font: 9px/1.4 var(--font-mono); }
+  .line { color: #4d463a; font-size: 13.5px; line-height: 2.1; }
+  .note { margin-top: 4px; color: #958875; font: 8.5px/1.5 var(--font-mono); }
+
+  .tag {
+    --accent: var(--size);
+    display: inline-flex; align-items: center; gap: 4px; vertical-align: 1px;
+    height: 21px; margin: 0 2px; padding: 0 5px;
+    border: 0; border-bottom: 1.5px solid var(--accent); border-radius: 2px;
+    color: #342e25;
+    background:
+      linear-gradient(180deg,
+        transparent 18%,
+        color-mix(in srgb, var(--accent) 18%, transparent) 18%,
+        color-mix(in srgb, var(--accent) 12%, transparent) 82%,
+        transparent 82%);
+    font: 500 10px/1.2 var(--font-ui); white-space: nowrap; user-select: none;
+  }
+  .tag .pair-dot {
+    width: 5px; height: 5px; flex: none; background: var(--accent);
+    box-shadow: 0 0 0 1px rgba(255,250,240,.45);
+  }
+  .tag .name { color: #2b2721; font-weight: 700; }
+  .tag .value { color: #6f6556; margin-left: 1px; }
+  .tag .close-label { color: #5b5448; font: 500 9.5px/1.2 var(--font-mono); letter-spacing: -.02em; }
+  .tag.close {
+    border-bottom-style: dashed;
+    background:
+      linear-gradient(180deg,
+        transparent 24%,
+        color-mix(in srgb, var(--accent) 7%, transparent) 24%,
+        color-mix(in srgb, var(--accent) 7%, transparent) 86%,
+        transparent 86%);
+  }
+  .pair-dot.circle { border-radius: 50%; }
+  .pair-dot.square { border-radius: 1px; }
+  .pair-dot.diamond { border-radius: 0; transform: rotate(45deg); }
+
+  /* Readable fallback: a nearly opaque paper bed behind the marker wash, so
+     panel opacity/background images cannot wash out the text or the rail. */
+  .demo.readable .tag {
+    background:
+      linear-gradient(180deg,
+        transparent 15%,
+        color-mix(in srgb, #fffaf0 86%, var(--accent) 14%) 15%,
+        color-mix(in srgb, #fffaf0 84%, var(--accent) 16%) 85%,
+        transparent 85%);
+    text-shadow: 0 1px 0 rgba(255,255,255,.55);
+  }
+  .demo.readable .tag.close {
+    background:
+      linear-gradient(180deg,
+        transparent 22%,
+        color-mix(in srgb, #fffaf0 91%, var(--accent) 9%) 22%,
+        color-mix(in srgb, #fffaf0 91%, var(--accent) 9%) 86%,
+        transparent 86%);
+  }
+  .demo.readable .tag .pair-dot {
+    box-shadow: 0 0 0 2px rgba(255,250,240,.9), 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+  .demo.readable .tag .close-label { color: #4d463c; }
+  .demo.readable .tag[data-pair-focus] {
+    border-bottom-style: solid;
+    background:
+      linear-gradient(180deg,
+        transparent 13%,
+        color-mix(in srgb, #fffaf0 78%, var(--accent) 22%) 13%,
+        color-mix(in srgb, #fffaf0 76%, var(--accent) 24%) 85%,
+        transparent 85%);
+    box-shadow: 0 2px 6px color-mix(in srgb, var(--accent) 13%, transparent);
+  }
+
+  .tag:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 2px; }
+  .newline {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 18px; height: 18px; margin: 0 3px; vertical-align: 1px;
+    border: 1px dashed color-mix(in srgb, var(--align) 48%, transparent);
+    border-radius: 50%; color: var(--align); background: rgba(255,255,255,.32);
+    font: 10px/1 var(--font-mono); user-select: none;
+  }
+  .legend {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 5px 16px;
+    margin-top: 13px; padding: 9px 12px; border: 1px solid rgba(255,255,255,.62);
+    border-radius: 8px; background: rgba(255,252,245,.3);
+    color: #716756; font-size: 9px; line-height: 1.6;
+  }
+  .legend b { color: #474036; font-weight: 600; }
+  .legend .key { display: inline-flex; align-items: center; gap: 5px; }
+  .shape { width: 7px; height: 7px; background: #7d6b51; display: inline-block; }
+  .shape.circle { border-radius: 50%; background: var(--size); }
+  .shape.square { background: var(--font); }
+  .shape.diamond { background: var(--align); transform: rotate(45deg); }
+  .foot { margin-top: 9px; color: #938878; font: 8px/1.5 var(--font-mono); }
+  @media (prefers-reduced-motion: reduce) { .tag { transition: none; } }
+</style>
+</head>
+<body>
+  <main class="card">
+    <header class="head">
+      <div>
+        <div class="eyebrow">OPTION F2 · HIGHLIGHTER / READABLE</div>
+        <h1>F, with a safety net.</h1>
+        <p class="sub">针对低透明度/复杂背景：文字仍是墨色；marker 换成近不透明纸底；配对色点加形状，不靠色相单独识别。</p>
+      </div>
+      <span class="stamp">LOW OPACITY READY</span>
+    </header>
+
+    <section class="demo">
+      <div class="demo-head"><span>1 · CURRENT MARKER</span><span class="mode">依赖背景足够干净</span></div>
+      <div class="demo-body">
+        <div class="row">
+          <div class="label">原文</div>
+          <div class="line">
+            商品的
+            <span class="tag" style="--accent:var(--size)" data-pair="size" title="[size 14]"><span class="pair-dot circle"></span><span class="name">size</span><span class="value">14</span></span>
+            说明
+            <span class="tag" style="--accent:var(--font)" data-pair="font" title="{font 宋体}"><span class="pair-dot square"></span><span class="name">font</span><span class="value">宋体</span></span>
+            <span class="tag" style="--accent:var(--align)" data-pair="align" title="{align 左}"><span class="pair-dot diamond"></span><span class="name">align</span><span class="value">左</span></span>
+            本文
+            <span class="tag close" style="--accent:var(--align)" data-pair="align" title="{/align}"><span class="pair-dot diamond"></span><span class="close-label">{/align}</span></span>
+            <span class="tag close" style="--accent:var(--font)" data-pair="font" title="{/font}"><span class="pair-dot square"></span><span class="close-label">{/font}</span></span>
+            <span class="tag close" style="--accent:var(--size)" data-pair="size" title="&lt;/size&gt;"><span class="pair-dot circle"></span><span class="close-label">&lt;/size&gt;</span></span>
+            です。
+          </div>
+        </div>
+        <div class="note">背景有图/透明度低时，marker wash 会被压薄，色点也容易融进背景。</div>
+      </div>
+    </section>
+
+    <section class="demo readable">
+      <div class="demo-head"><span>2 · READABLE FALLBACK</span><span class="mode">同一套 F，换成纸底 + 形状</span></div>
+      <div class="demo-body">
+        <div class="row">
+          <div class="label">原文</div>
+          <div class="line">
+            商品的
+            <span class="tag" style="--accent:var(--size)" data-pair="size" title="[size 14]"><span class="pair-dot circle"></span><span class="name">size</span><span class="value">14</span></span>
+            说明
+            <span class="tag" style="--accent:var(--font)" data-pair="font" title="{font 宋体}"><span class="pair-dot square"></span><span class="name">font</span><span class="value">宋体</span></span>
+            <span class="tag" style="--accent:var(--align)" data-pair="align" title="{align 左}"><span class="pair-dot diamond"></span><span class="name">align</span><span class="value">左</span></span>
+            本文
+            <span class="tag close" style="--accent:var(--align)" data-pair="align" title="{/align}"><span class="pair-dot diamond"></span><span class="close-label">{/align}</span></span>
+            <span class="tag close" style="--accent:var(--font)" data-pair="font" title="{/font}"><span class="pair-dot square"></span><span class="close-label">{/font}</span></span>
+            <span class="tag close" style="--accent:var(--size)" data-pair="size" title="&lt;/size&gt;"><span class="pair-dot circle"></span><span class="close-label">&lt;/size&gt;</span></span>
+            です。
+          </div>
+        </div>
+        <div class="note">纸底保证文字对比；圆形 = 01，方形 = 02，菱形 = 03；颜色只做辅助。</div>
+      </div>
+    </section>
+
+    <div class="legend">
+      <span class="key"><b>marker</b> 文字仍是墨色</span>
+      <span class="key"><b>纸底</b> 低透明度时启用</span>
+      <span class="key"><span class="shape circle"></span> size</span>
+      <span class="key"><span class="shape square"></span> font</span>
+      <span class="key"><span class="shape diamond"></span> align</span>
+      <span class="key"><b>闭合 tag</b> 完整名称</span>
+      <span class="key"><b>hover / tab</b> 成对点亮</span>
+    </div>
+    <div class="foot">Fallback is a static paper bed, not per-tag backdrop blur · reduced motion respected</div>
+  </main>
+  <script>
+    (() => {
+      const tags = [...document.querySelectorAll('.tag[data-pair]')];
+      const setPair = (pair, on) => tags.forEach(tag => {
+        if (tag.dataset.pair === pair) tag.toggleAttribute('data-pair-focus', on);
+      });
+      tags.forEach(tag => {
+        tag.tabIndex = 0;
+        tag.addEventListener('mouseenter', () => setPair(tag.dataset.pair, true));
+        tag.addEventListener('mouseleave', () => setPair(tag.dataset.pair, false));
+        tag.addEventListener('focus', () => setPair(tag.dataset.pair, true));
+        tag.addEventListener('blur', () => setPair(tag.dataset.pair, false));
+      });
+      setPair('font', true);
+    })();
+  </script>
+</body>
+</html>

@@ -27,19 +27,23 @@
 
 ### 待做 1：TM/编辑框 Tag 展示
 
-用户最后一个设计方向是 **Quiet Glass**：中性磨砂 Tag，配对色只留在左侧 2px 色轨；嵌套深度用 1/2/3 根细中性竖线；闭合 Tag 保留完整名称；只有真正换行 Tag 用 `↵`。最新预览（尚未接入应用）：
+用户最终选择 **F3-B Highlighter / scrim-only**：Tag 默认全部中性、不预分配颜色；hover / Tab / click 只给当前一对一个强调色；闭合 Tag 保留完整名称；只有真正换行 Tag 用 `↵`。编辑器依赖现有羽化层，不默认加 88% 纸底。
 
-- [docs/tag-display-preview.html](docs/tag-display-preview.html)
-- [docs/tag-display-preview.png](docs/tag-display-preview.png)
+最新设计预览（尚未接入应用）：
+
+- [docs/tag-design-options/option-f3-scrim-only.html](docs/tag-design-options/option-f3-scrim-only.html)
+- [docs/tag-design-options/option-f3-scrim-only.png](docs/tag-design-options/option-f3-scrim-only.png)
+- [纸底 vs scrim 对比](docs/tag-design-options/option-f3-scrim-comparison.png)
 
 落地要求：
 
 - 抽统一 token renderer，TM 详情用 full 模式，编辑框用 compact 模式；
 - 原文/译文都从 `srcTokens` / `tgtTokens` 渲染，缺失 token 才回退纯文本；
-- 开/闭 Tag 同 pair rail；闭 Tag 不可只显示 `/` 或隐藏，必须保留完整 `</size>` / `{/align}` / `{/font}`；
-- hover / Tab 聚焦时成对点亮；支持 `prefers-reduced-motion`；
-- 玻璃只用于小表面；编辑框不要给每颗 Tag 都开 `backdrop-filter`，用静态半透明 + 高光/阴影，必要时只给 hover/焦点加模糊；
-- 不改 token 数据、光标、选区和插入逻辑。
+- 默认中性 marker + 2px 下划线 + 配对点；不预分配永久颜色；active pair 才用一个强调色；
+- 闭 Tag 不可只显示 `/` 或隐藏，必须保留完整 `</size>` / `{/align}` / `{/font}`；
+- hover / Tab / click 成对点亮；单独闭合 Tag 只点亮自身；支持 `prefers-reduced-motion`；
+- 编辑器使用现有 `.editor::before` 羽化层；不加 88% 纸底；仅极端背景/高对比模式加 30–40% 局部纸色 fallback；
+- 不给每颗 Tag 开 `backdrop-filter`；不改 token 数据、光标、选区和插入逻辑。
 
 ### 待做 2：TM 片段插入的 Tag 语义
 
@@ -71,7 +75,7 @@
 ### 当前未提交文件
 
 - `.agents/`：已安装 UI UX Pro Max 及 6 个配套 skill（`ui-ux-pro-max`、`design`、`design-system`、`ui-styling`、`banner-design`、`brand`、`slides`），当前会话已能加载。第三方 skill，是否提交/加入 `.gitignore` 由用户决定。
-- `docs/tag-display-preview.html`、`docs/tag-display-preview.png`：设计预览，未接入应用代码。
+- `docs/tag-design-options/`：Tag 设计探索（A–F、F3-B 最终选型、纸底对比），未接入应用代码。
 
 下次接手先看本节，不要直接把设计稿当已实现；不要把真实项目内容写进截图或 fixture。
 
@@ -150,7 +154,7 @@ npm test
 
 ## 下一步优先级
 
-1. **Tag 展示接入**：按 Quiet Glass 预览抽统一 renderer，先 TM 详情，再编辑框 compact；详见本节上方。
+1. **Tag 展示接入**：按 F3-B 预览抽统一 renderer，先 TM 详情，再编辑框 compact；详见本节上方。
 2. **TM 片段插入**：原子 Tag 选区 + 原文 tag 校验 + 跨行按当前译文选区拆行；详见本节上方。
 3. **更新检查限流**：Atom 优先、API 缺 digest 才回退、缓存/ETag；详见本节上方。
 4. **i18n 文案迁移**：骨架已合入；按界面分批迁移，维持 known-debt 只减不增。

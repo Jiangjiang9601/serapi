@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Serapi · Option B Paper Ledger</title>
+<style>
+  :root {
+    --paper: #f8f3e9;
+    --paper-deep: #ede5d6;
+    --ink: #2b302b;
+    --body: #485049;
+    --muted: #7c837a;
+    --faint: #a9ada2;
+    --line: #d8d0c2;
+    --line-soft: rgba(93, 83, 65, .13);
+    --size: #5c7c6b;
+    --font: #8a626b;
+    --align: #956f42;
+    --jade: #426d5d;
+    --font-ui: "Segoe UI Variable", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+    --font-mono: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+    --font-display: "Iowan Old Style", "Source Serif 4", Georgia, "Times New Roman", serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { min-height: 100%; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 32px;
+    color: var(--ink); font-family: var(--font-ui);
+    background:
+      radial-gradient(800px 500px at 12% 8%, rgba(214, 226, 208, .5), transparent 64%),
+      radial-gradient(760px 500px at 92% 90%, rgba(230, 211, 184, .55), transparent 68%),
+      linear-gradient(145deg, #e7dfd2, #f1eadf 55%, #e7e4d9);
+  }
+  .card {
+    width: min(1000px, calc(100vw - 48px));
+    padding: 30px 34px 23px;
+    border: 1px solid rgba(111, 98, 77, .22);
+    border-radius: 19px;
+    background:
+      linear-gradient(180deg, rgba(255,253,247,.94), rgba(248,243,233,.96)),
+      repeating-linear-gradient(0deg, rgba(91, 77, 54, .025) 0, rgba(91, 77, 54, .025) 1px, transparent 1px, transparent 4px);
+    box-shadow:
+      0 28px 80px rgba(73, 57, 38, .14),
+      0 1px 0 rgba(255,255,255,.85) inset;
+  }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
+  .eyebrow { color: var(--jade); font: 600 9px/1.3 var(--font-mono); letter-spacing: .16em; }
+  h1 { margin: 8px 0 6px; font: 500 32px/1.15 var(--font-display); letter-spacing: -.035em; }
+  .sub { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.7; }
+  .stamp {
+    flex: none; margin-top: 2px; padding: 5px 9px;
+    border: 1px solid var(--line); border-radius: 3px;
+    color: var(--jade); background: rgba(255,255,255,.35);
+    font: 600 8px/1.3 var(--font-mono); letter-spacing: .1em;
+  }
+  .surface {
+    margin-top: 20px; border: 1px solid var(--line); border-radius: 11px;
+    overflow: hidden; background: rgba(255, 252, 245, .72);
+  }
+  .surface-head {
+    display: flex; justify-content: space-between;
+    padding: 9px 14px; border-bottom: 1px solid var(--line);
+    color: var(--muted); background: rgba(237, 229, 214, .32);
+    font: 600 9px/1.3 var(--font-mono); letter-spacing: .1em;
+  }
+  .surface-head .hint { color: var(--faint); font-weight: 400; letter-spacing: .03em; }
+  .section { padding: 14px 15px 15px; border-bottom: 1px solid var(--line-soft); }
+  .section:last-child { border-bottom: 0; }
+  .row { display: grid; grid-template-columns: 42px minmax(0,1fr); gap: 13px; align-items: start; }
+  .row + .row { margin-top: 12px; }
+  .label { padding-top: 3px; color: var(--faint); font: 9px/1.4 var(--font-mono); }
+  .line { color: var(--body); font-size: 14px; line-height: 2.25; }
+  .caption { margin-top: 7px; color: var(--faint); font: 9px/1.5 var(--font-mono); }
+
+  .tag {
+    --accent: var(--jade);
+    display: inline-flex; align-items: center; gap: 4px; vertical-align: 1px;
+    height: 21px; margin: 0 2px; padding: 0 6px 0 4px;
+    border: 1px solid var(--line);
+    border-bottom: 2px solid var(--accent);
+    border-radius: 3px;
+    color: #353a34; background: #fbf8f1;
+    box-shadow: 0 1px 0 rgba(255,255,255,.8);
+    font: 500 10px/1.2 var(--font-ui); white-space: nowrap; user-select: none;
+    transition: background-color .15s ease, box-shadow .15s ease;
+  }
+  .tag .rail { width: 2px; height: 10px; border-radius: 2px; flex: none; background: var(--accent); opacity: .9; }
+  .tag .name { color: var(--ink); font-weight: 600; }
+  .tag .value { color: var(--muted); margin-left: 1px; }
+  .tag .close-label { color: #626b61; font: 500 9.5px/1.2 var(--font-mono); letter-spacing: -.02em; }
+  .tag.close { background: rgba(255,252,245,.4); border-bottom-color: var(--accent); color: #626b61; }
+  .tag.close .rail { opacity: .55; }
+  .tag:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--accent) 52%, transparent);
+    outline-offset: 2px;
+  }
+  .tag[data-pair-focus] {
+    background: #f3eee2;
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent),
+      0 2px 5px rgba(66, 57, 41, .08);
+  }
+  .tag[data-pair-focus] .rail { height: 12px; opacity: 1; }
+  .depth { display: inline-flex; align-items: flex-end; gap: 1.5px; height: 9px; margin-right: 1px; color: var(--ink); }
+  .depth i { display: block; width: 1.5px; border-radius: 1px; background: currentColor; opacity: .18; }
+  .depth i:nth-child(1) { height: 4px; }
+  .depth i:nth-child(2) { height: 6px; opacity: .24; }
+  .depth i:nth-child(3) { height: 8px; opacity: .3; }
+  .newline {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 18px; height: 18px; margin: 0 3px; vertical-align: 1px;
+    border: 1px dashed color-mix(in srgb, var(--jade) 45%, transparent);
+    border-radius: 3px; color: var(--jade); background: rgba(255,255,255,.25);
+    font: 10px/1 var(--font-mono); user-select: none;
+  }
+
+  .editor {
+    margin-top: 14px; border: 1px solid var(--line); border-radius: 9px;
+    overflow: hidden; background: rgba(255,252,245,.62);
+  }
+  .editor-head {
+    display: flex; justify-content: space-between; padding: 8px 13px;
+    border-bottom: 1px solid var(--line); color: var(--muted);
+    font: 600 9px/1.3 var(--font-mono); letter-spacing: .09em;
+  }
+  .editor-head .hint { color: var(--faint); font-weight: 400; letter-spacing: .02em; }
+  .editor-line {
+    display: grid; grid-template-columns: 42px minmax(0,1fr); gap: 13px;
+    padding: 9px 13px; border-bottom: 1px dashed var(--line);
+    color: var(--body); font-size: 12.5px; line-height: 2;
+  }
+  .editor-line:last-child { border-bottom: 0; }
+  .editor-line .n { color: var(--faint); font: 9px/1.5 var(--font-mono); padding-top: 2px; }
+  .editor .tag { height: 19px; padding: 0 5px 0 4px; font-size: 9px; }
+  .editor .tag .rail { height: 8px; width: 1.5px; }
+  .editor .tag .value { display: none; }
+  .editor .tag .close-label { font-size: 8.5px; }
+  .editor .depth { height: 8px; }
+  .editor .depth i:nth-child(1) { height: 3px; }
+  .editor .depth i:nth-child(2) { height: 5px; }
+  .editor .depth i:nth-child(3) { height: 7px; }
+  .editor .newline { width: 17px; height: 17px; }
+
+  .legend {
+    display: flex; flex-wrap: wrap; gap: 5px 18px; align-items: center;
+    margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line);
+    border-radius: 5px; color: var(--muted); background: rgba(237,229,214,.25);
+    font-size: 9px; line-height: 1.6;
+  }
+  .legend b { color: var(--body); font-weight: 600; }
+  .legend .key { display: inline-flex; align-items: center; gap: 5px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+  .foot { margin-top: 10px; color: var(--faint); font: 8px/1.5 var(--font-mono); }
+  @media (prefers-reduced-motion: reduce) { .tag { transition: none; } }
+</style>
+</head>
+<body>
+  <main class="card">
+    <header class="head">
+      <div>
+        <div class="eyebrow">OPTION B · PAPER LEDGER</div>
+        <h1>Tags as margin notes.</h1>
+        <p class="sub">没有玻璃和发光。把 Tag 做成纸面上的批注：细分隔、墨色文字、一条同色下划线；适合长时间阅读。</p>
+      </div>
+      <span class="stamp">WARM / READING</span>
+    </header>
+
+    <section class="surface">
+      <div class="surface-head"><span>TM DETAIL</span><span class="hint">PAIR BY UNDERLINE</span></div>
+      <div class="section">
+        <div class="row">
+          <div class="label">原文</div>
+          <div>
+            <div class="line">
+              商品的
+              <span class="tag" style="--accent:var(--size)" data-pair="size" title="[size 14]"><span class="rail"></span><span class="depth"><i></i></span><span class="name">size</span><span class="value">14</span></span>
+              说明
+              <span class="tag" style="--accent:var(--font)" data-pair="font" title="{font 宋体}"><span class="rail"></span><span class="depth"><i></i><i></i></span><span class="name">font</span><span class="value">宋体</span></span>
+              <span class="tag" style="--accent:var(--align)" data-pair="align" title="{align 左}"><span class="rail"></span><span class="depth"><i></i><i></i><i></i></span><span class="name">align</span><span class="value">左</span></span>
+              本文
+              <span class="tag close" style="--accent:var(--align)" data-pair="align" title="{/align}"><span class="rail"></span><span class="depth"><i></i><i></i><i></i></span><span class="close-label">{/align}</span></span>
+              <span class="tag close" style="--accent:var(--font)" data-pair="font" title="{/font}"><span class="rail"></span><span class="depth"><i></i><i></i></span><span class="close-label">{/font}</span></span>
+              <span class="tag close" style="--accent:var(--size)" data-pair="size" title="&lt;/size&gt;"><span class="rail"></span><span class="depth"><i></i></span><span class="close-label">&lt;/size&gt;</span></span>
+              です。
+            </div>
+            <div class="caption">开/闭 Tag 用同一条下划线配对；闭合名称保持完整。</div>
+          </div>
+        </div>
+      </div>
+      <div class="section">
+        <div class="row">
+          <div class="label">译文</div>
+          <div>
+            <div class="line">
+              商品的
+              <span class="tag" style="--accent:var(--size)" data-pair="size" title="[size 14]"><span class="rail"></span><span class="depth"><i></i></span><span class="name">size</span><span class="value">14</span></span>
+              说明
+              <span class="newline" title="换行 tag">↵</span>
+              <span class="tag" style="--accent:var(--font)" data-pair="font" title="{font 宋体}"><span class="rail"></span><span class="depth"><i></i><i></i></span><span class="name">font</span><span class="value">宋体</span></span>
+              <span class="tag" style="--accent:var(--align)" data-pair="align" title="{align 左}"><span class="rail"></span><span class="depth"><i></i><i></i><i></i></span><span class="name">align</span><span class="value">左</span></span>
+              本文
+              <span class="tag close" style="--accent:var(--align)" data-pair="align" title="{/align}"><span class="rail"></span><span class="depth"><i></i><i></i><i></i></span><span class="close-label">{/align}</span></span>
+              <span class="tag close" style="--accent:var(--font)" data-pair="font" title="{/font}"><span class="rail"></span><span class="depth"><i></i><i></i></span><span class="close-label">{/font}</span></span>
+              <span class="tag close" style="--accent:var(--size)" data-pair="size" title="&lt;/size&gt;"><span class="rail"></span><span class="depth"><i></i></span><span class="close-label">&lt;/size&gt;</span></span>
+              。
+            </div>
+            <div class="caption">真正的换行 Tag 仍用 ↵，不和普通闭合 Tag 混用。</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="editor">
+      <div class="editor-head"><span>EDITOR · COMPACT</span><span class="hint">RULED PAPER / LOW MOTION</span></div>
+      <div class="editor-line">
+        <span class="n">原文</span>
+        <span>商品の <span class="tag" style="--accent:var(--size)" data-pair="e-size" title="size 14"><span class="rail"></span><span class="depth"><i></i></span><span class="name">size</span></span>説明 <span class="tag" style="--accent:var(--font)" data-pair="e-font" title="font 宋体"><span class="rail"></span><span class="depth"><i></i><i></i></span><span class="name">font</span></span>本文 <span class="tag close" style="--accent:var(--font)" data-pair="e-font" title="{/font}"><span class="rail"></span><span class="depth"><i></i><i></i></span><span class="close-label">{/font}</span></span> <span class="tag close" style="--accent:var(--size)" data-pair="e-size" title="&lt;/size&gt;"><span class="rail"></span><span class="depth"><i></i></span><span class="close-label">&lt;/size&gt;</span></span></span>
+      </div>
+      <div class="editor-line">
+        <span class="n">译文</span>
+        <span>商品的 <span class="tag" style="--accent:var(--size)" data-pair="e-size" title="size 14"><span class="rail"></span><span class="depth"><i></i></span><span class="name">size</span></span>说明 <span class="newline" title="换行 tag">↵</span><span class="tag" style="--accent:var(--font)" data-pair="e-font" title="font 宋体"><span class="rail"></span><span class="depth"><i></i><i></i></span><span class="name">font</span></span>本文 <span class="tag close" style="--accent:var(--font)" data-pair="e-font" title="{/font}"><span class="rail"></span><span class="depth"><i></i><i></i></span><span class="close-label">{/font}</span></span> <span class="tag close" style="--accent:var(--size)" data-pair="e-size" title="&lt;/size&gt;"><span class="rail"></span><span class="depth"><i></i></span><span class="close-label">&lt;/size&gt;</span></span></span>
+      </div>
+    </section>
+
+    <div class="legend">
+      <span class="key"><b>同色下划线</b> 同一对</span>
+      <span class="key"><span class="depth"><i></i><i></i><i></i></span> 嵌套深度</span>
+      <span class="key"><span class="newline">↵</span> 换行 tag</span>
+      <span class="key"><b>闭合 tag</b> 完整名称</span>
+      <span class="key"><b>hover / tab</b> 成对点亮</span>
+      <span class="dot" style="background:var(--size)"></span>size
+      <span class="dot" style="background:var(--font)"></span>font
+      <span class="dot" style="background:var(--align)"></span>align
+    </div>
+    <div class="foot">No backdrop blur · paper surface · reduced motion respected</div>
+  </main>
+  <script>
+    (() => {
+      const tags = [...document.querySelectorAll('.tag[data-pair]')];
+      const setPair = (pair, on) => tags.forEach(tag => {
+        if (tag.dataset.pair === pair) tag.toggleAttribute('data-pair-focus', on);
+      });
+      tags.forEach(tag => {
+        tag.tabIndex = 0;
+        tag.addEventListener('mouseenter', () => setPair(tag.dataset.pair, true));
+        tag.addEventListener('mouseleave', () => setPair(tag.dataset.pair, false));
+        tag.addEventListener('focus', () => setPair(tag.dataset.pair, true));
+        tag.addEventListener('blur', () => setPair(tag.dataset.pair, false));
+      });
+      setPair('font', true);
+    })();
+  </script>
+</body>
+</html>
