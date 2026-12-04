@@ -2215,17 +2215,170 @@ function tagIconSrc(rule) {
   return r.kind === "item" ? "icons/item.svg" : "icons/sprite.svg";
 }
 
-function renderTagPill(run, rule) {
+function f3TagLabel(token) {
+  const display = token && token.display;
+  return String((display && display.text) || (typeof display === "string" ? display : "")
+    || (token && token.label) || (token && token.name) || "tag");
+}
+
+function f3TagBase(label) {
+  return String(label || "")
+    .replace(/^[<{\[]\/?/, "")
+    .replace(/[>}\]]$/, "")
+    .replace(/^#\s*/, "")
+    .trim()
+    .split(/\s+/)[0]
+    .replace(/=.*$/, "")
+    .toLowerCase();
+}
+
+function f3TagClose(token) {
+  const kind = String((token && (token.tagKind || token.kind))
+    || (token && token.attrs && (token.attrs.tagKind || token.attrs.kind)) || "");
+  if (/close|end/i.test(kind)) return true;
+  if (/open|start/i.test(kind)) return false;
+  return /^(<\/|\{\/|\[\/|\$\/)/.test(f3TagLabel(token));
+}
+
+function f3PairInfo(tokens, side) {
+  const list = (tokens || []).filter((token) => token && token.t === "tag");
+  const paired = new Set();
+  const intervals = [];
+  for (let i = 0; i < list.length; i += 1) {
+    const closeToken = list[i];
+    if (!f3TagClose(closeToken)) continue;
+    const closeBase = f3TagBase(f3TagLabel(closeToken));
+    if (!closeBase) continue;
+    for (let j = i - 1; j >= 0; j -= 1) {
+      if (paired.has(j) || f3TagClose(list[j])) continue;
+      if (f3TagBase(f3TagLabel(list[j])) !== closeBase) continue;
+      paired.add(j);
+      paired.add(i);
+      intervals.push({ open: j, close: i });
+      break;
+    }
+  }
+  let next = 0;
+  const info = new Map();
+  for (const span of intervals) {
+    const id = `${side || "tag"}-${next += 1}`;
+    // Depth is the number of intervals that fully contain this interval.
+    const depth = intervals.filter((other) => other !== span
+      && other.open < span.open && other.close > span.close).length;
+    const openToken = list[span.open];
+    const closeToken = list[span.close];
+    info.set(openToken, { id, depth, close: false });
+    info.set(closeToken, { id, depth, close: true });
+  }
+  for (let i = 0; i < list.length; i += 1) {
+    if (paired.has(i)) continue;
+    const token = list[i];
+    info.set(token, {
+      id: `${side || "tag"}-${next += 1}`,
+      depth: 0,
+      close: f3TagClose(token),
+      standalone: true,
+    });
+  }
+  return info;
+}
+
+function f3PairInfoFromRuns(lines, side) {
+  const tokens = [];
+  for (const line of lines || []) {
+    for (const run of line || []) {
+      if (run && run.t === "tag" && run.token) tokens.push(run.token);
+    }
+  }
+  return f3PairInfo(tokens, side);
+}
+
+function renderTagPill(run, rule, pairInfo) {
   const r = rule || tagRuleFor(run.token || {});
   const token = JSON.stringify(run.token || { t: "tag", name: run.name || "", display: { text: run.label || "" } });
   const style = r.kind === "color" && r.color ? ` style="--tag-accent:${esc(r.color)}"` : "";
   const icon = tagIconSrc(r);
-  const label = esc(tagDisplayLabel(run, r));
+  const info = pairInfo || {
+    id: "",
+    depth: 0,
+    close: f3TagClose(run.token || {}),
+    standalone: true,
+  };
+  // Closing tags must keep their full identity even when a style rule exists.
+  const displayLabel = info.close && run.label
+    ? String(run.label)
+    : tagDisplayLabel(run, r);
+  const label = esc(displayLabel);
   const content = icon
     ? `<img class="tag-icon" src="${esc(icon)}" alt="" draggable="false"><span>${label}</span>`
     : label;
-  return `<span class="tag-pill ${tagPillClass(run, r)}"${style} contenteditable="false" title="${esc(tagDisplayLabel(run, r))}" data-token="${esc(token)}">${content}</span>`;
+  const depth = Math.max(0, Math.min(3, Number(info.depth) || 0));
+  const depthHtml = depth
+    ? `<span class="f3-depth" aria-hidden="true">${"<i></i>".repeat(depth)}</span>`
+    : "";
+  const classes = ["tag-pill", "f3-tag", tagPillClass(run, r)];
+  if (info.close) classes.push("f3-close");
+  return `<span class="${classes.join(" ")}"${style} contenteditable="false" title="${esc(displayLabel)}" data-token="${esc(token)}" data-pair-id="${esc(info.id || "")}" data-tag-depth="${depth}"><span class="f3-dot" aria-hidden="true"></span>${depthHtml}${content}</span>`;
 }
+
+let f3PairHoverBound = false;
+let f3PinnedPair = "";
+
+function f3ApplyActivePair(pairId, self) {
+  document.querySelectorAll(".f3-tag").forEach((tag) => {
+    const on = pairId
+      ? tag.dataset.pairId === pairId
+      : !!self && tag === self;
+    tag.classList.toggle("is-pair-active", on);
+  });
+}
+
+function bindF3PairHover() {
+  if (f3PairHoverBound) return;
+  f3PairHoverBound = true;
+  const closestTag = (target) => target && target.closest ? target.closest(".f3-tag") : null;
+  document.addEventListener("pointerover", (event) => {
+    const tag = closestTag(event.target);
+    if (!tag || f3PinnedPair) return;
+    f3ApplyActivePair(tag.dataset.pairId || "", tag);
+  });
+  document.addEventListener("pointerout", (event) => {
+    const tag = closestTag(event.target);
+    if (!tag || f3PinnedPair) return;
+    if (event.relatedTarget && tag.contains(event.relatedTarget)) return;
+    f3ApplyActivePair("", null);
+  });
+  document.addEventListener("focusin", (event) => {
+    const tag = closestTag(event.target);
+    if (!tag || f3PinnedPair) return;
+    f3ApplyActivePair(tag.dataset.pairId || "", tag);
+  });
+  document.addEventListener("focusout", (event) => {
+    const tag = closestTag(event.target);
+    if (!tag || f3PinnedPair) return;
+    f3ApplyActivePair("", null);
+  });
+  document.addEventListener("click", (event) => {
+    const tag = closestTag(event.target);
+    if (!tag) {
+      if (f3PinnedPair) {
+        f3PinnedPair = "";
+        f3ApplyActivePair("", null);
+      }
+      return;
+    }
+    const id = tag.dataset.pairId || "";
+    if (!id) {
+      f3PinnedPair = "";
+      f3ApplyActivePair("", tag);
+      return;
+    }
+    f3PinnedPair = f3PinnedPair === id ? "" : id;
+    if (f3PinnedPair) f3ApplyActivePair(id, null);
+    else f3ApplyActivePair("", null);
+  });
+}
+bindF3PairHover();
 
 function tagCloseMatches(rule, token) {
   if (!rule || !rule.close) return false;
@@ -2243,7 +2396,7 @@ function textStyleSpan(text, state) {
   return styles.length ? `<span style="${styles.join(";")}">${text}</span>` : text;
 }
 
-function renderRuns(lineRuns) {
+function renderRuns(lineRuns, pairInfo) {
   if (!Array.isArray(lineRuns)) return "";
   let out = "";
   const state = { bold: false, italic: false, underline: false, color: null };
@@ -2253,12 +2406,13 @@ function renderRuns(lineRuns) {
     const rule = tagRuleFor(run.token || {});
     if (rule.kind === "newline") continue;
     const name = String(run.name || (run.token && run.token.name) || "");
-    const isClose = /^\$?\/|close/i.test(String((run.token && (run.token.tagKind || run.token.kind)) || "")) || tagCloseMatches(rule, run.token);
+    const info = pairInfo && run.token ? pairInfo.get(run.token) : null;
+    const isClose = info ? info.close : (/^\$?\/|close/i.test(String((run.token && (run.token.tagKind || run.token.kind)) || "")) || tagCloseMatches(rule, run.token));
     if (rule.kind === "bold") state.bold = !isClose;
     else if (rule.kind === "italic") state.italic = !isClose;
     else if (rule.kind === "underline") state.underline = !isClose;
     else if (rule.kind === "color") state.color = isClose ? null : rule.color;
-    out += renderTagPill(run, rule);
+    out += renderTagPill(run, rule, info);
   }
   return out;
 }
@@ -2485,8 +2639,12 @@ async function insertNextTag() {
   if (autosaveNote()) autosaveNote().textContent = "草稿保存中…";
 }
 function codeRows(seg, qaLine = -1) {
-  const tgtLineCount = Math.max(1, (seg.tgtLines || []).length, runsFor(seg, "tgt").length);
-  const count = Math.max(seg.srcLines.length, tgtLineCount, runsFor(seg, "src").length);
+  const srcLineRuns = runsFor(seg, "src");
+  const tgtLineRuns = runsFor(seg, "tgt");
+  const srcPairInfo = f3PairInfoFromRuns(srcLineRuns, `src-${seg.key || seg.no}`);
+  const tgtPairInfo = f3PairInfoFromRuns(tgtLineRuns, `tgt-${seg.key || seg.no}`);
+  const tgtLineCount = Math.max(1, (seg.tgtLines || []).length, tgtLineRuns.length);
+  const count = Math.max(seg.srcLines.length, tgtLineCount, srcLineRuns.length);
   const rows = [];
   for (let i = 0; i < count; i++) {
     const classes = ["code-row"];
@@ -2494,15 +2652,15 @@ function codeRows(seg, qaLine = -1) {
     if (i === qaLine) classes.push("qa-row");
     const hasTarget = i < tgtLineCount;
     if (!hasTarget) classes.push("source-only");
-    const srcRuns = runsFor(seg, "src")[i] || [];
-    const tgtRuns = hasTarget ? (runsFor(seg, "tgt")[i] || []) : [];
+    const srcRuns = srcLineRuns[i] || [];
+    const tgtRuns = hasTarget ? (tgtLineRuns[i] || []) : [];
     const targetCells = hasTarget
       ? `<div class="line-no">${String(i + 1).padStart(2, "0")}</div>
-      <div class="line-text target-text" contenteditable="true" spellcheck="false">${renderRuns(tgtRuns)}</div>`
+      <div class="line-text target-text" contenteditable="true" spellcheck="false">${renderRuns(tgtRuns, tgtPairInfo)}</div>`
       : '<div class="line-no target-gap" aria-hidden="true"></div><div class="line-text target-gap" aria-hidden="true"></div>';
     rows.push(`<div class="${classes.join(" ")}" data-line="${i}">
       <div class="line-no">${String(i + 1).padStart(2, "0")}</div>
-      <div class="line-text source-text">${renderRuns(srcRuns)}</div>
+      <div class="line-text source-text">${renderRuns(srcRuns, srcPairInfo)}</div>
       <div class="row-divider"></div>
       ${targetCells}
       <span class="line-limit" data-line="${i}" aria-hidden="true"></span>
@@ -4088,7 +4246,7 @@ function renderHitDetail() {
       return primary && primary !== termBaseDisplayName(h) ? `<div class="detail-meta">${esc(primary)}</div>` : "";
     })()}
     ${detailHistoryHtml(h)}
-    <div class="detail-segments"><div><span>原文</span><p>${detailBodyHtml(h.src)}</p></div><div><span>译文</span><p>${hitTargetPreview(h)}</p></div></div>
+    <div class="detail-segments"><div><span>原文</span><p>${hitSourcePreview(h)}</p></div><div><span>译文</span><p>${hitTargetPreview(h)}</p></div></div>
     ${h.type === "TM" ? tmDiffHtml(h) : ""}
     ${detail}
     <div class="detail-actions"><b>双击插入</b><span>·</span><span>Ctrl+数字快捷插入</span>${h.type === "TB" && h.tbGuid && h.entryId ? `<span class="spacer"></span><span>右键编辑/删除</span>` : ""}</div>`;
@@ -4305,23 +4463,34 @@ function hitTokenLabel(token) {
     || token.label || token.name || (token.attrs && token.attrs.name) || "tag");
 }
 
-function hitTargetPreview(hit) {
-  const tokens = hit && Array.isArray(hit.tgtTokens) ? hit.tgtTokens : [];
-  if (!tokens.length) return detailBodyHtml(hit && hit.tgt || "");
+function hitTokenPreview(tokens, side, fallback) {
+  if (!Array.isArray(tokens) || !tokens.length) return detailBodyHtml(fallback || "");
+  const pairInfo = f3PairInfo(tokens, side || "hit");
   return tokens.map((token) => {
     if (!token) return "";
     if (token.t === "text") return esc(token.v || "");
-    if (token.t === "newline") return '<span class="tm-newline">↵</span>';
+    if (token.t === "newline") return '<span class="tm-newline f3-newline">&#8629;</span>';
     if (token.t === "tag") {
       const label = hitTokenLabel(token);
       const name = String(token.name || (token.attrs && token.attrs.name) || "");
       const display = String(token.display || (token.attrs && token.attrs.displayText) || "");
-      return isNewlineTag(name, display)
-        ? '<span class="tm-newline">↵</span>'
-        : `<span class="tm-tag-preview" title="${esc(name || label)}">${esc(label)}</span>`;
+      if (isNewlineTag(name, display)) return '<span class="tm-newline f3-newline">&#8629;</span>';
+      return renderTagPill(
+        { t: "tag", label, name, token },
+        tagRuleFor(token),
+        pairInfo.get(token),
+      );
     }
     return "";
   }).join("");
+}
+
+function hitSourcePreview(hit) {
+  return hitTokenPreview(hit && hit.srcTokens, "src-hit", hit && hit.src || "");
+}
+
+function hitTargetPreview(hit) {
+  return hitTokenPreview(hit && hit.tgtTokens, "tgt-hit", hit && hit.tgt || "");
 }
 
 function mapHitTokensToSource(seg, tokens) {

@@ -29,7 +29,7 @@
 
 用户最终选择 **F3-B Highlighter / scrim-only**：Tag 默认全部中性、不预分配颜色；hover / Tab / click 只给当前一对一个强调色；闭合 Tag 保留完整名称；只有真正换行 Tag 用 `↵`。编辑器依赖现有羽化层，不默认加 88% 纸底。
 
-最新设计预览（尚未接入应用）：
+**展示已接入（2026-12-04）**：编辑器和 TM 详情使用 F3-B renderer；片段插入仍按旧路径，待做。最新设计预览：
 
 - [docs/tag-design-options/option-f3-scrim-only.html](docs/tag-design-options/option-f3-scrim-only.html)
 - [docs/tag-design-options/option-f3-scrim-only.png](docs/tag-design-options/option-f3-scrim-only.png)

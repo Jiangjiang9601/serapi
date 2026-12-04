@@ -34,7 +34,7 @@
 
 | 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
 |---|---|---|---|
-| Tag 展示 | 原文/译文统一 token；配对色轨、深度、完整闭标签；换行才 `↵` | UI_TAG_SPEC + 后续样式/渲染契约 | E164 |
+| Tag 展示 | 原文/译文统一 token；F3-B 中性 marker、按需配对高亮、完整闭标签；换行才 `↵` | `electron/tests/workspace-contract.js`（F3-B 渲染/配对断言） | E164 |
 | TM 片段插入 | Tag 原子、选区优先、原文校验、跨行拆行、整句/片段同路径 | 待补 token slice 单测 + workspace-contract | E164 |
 | 更新限流/下载边界 | Atom 优先、API 回退、镜像只下载、无断点续传 | UPDATE_POLICY + release workflow | E163 |
 

@@ -407,7 +407,7 @@ python tests/run_all.py --full
   - [option-f3-scrim-only.html](tag-design-options/option-f3-scrim-only.html)
   - [option-f3-scrim-only.png](tag-design-options/option-f3-scrim-only.png)
   - [纸底 vs scrim 对比](tag-design-options/option-f3-scrim-comparison.png)
-- 预览只是设计稿，**未接入应用代码**；已落成 [UI_TAG_SPEC.md](UI_TAG_SPEC.md)。
+- F3-B 展示已接入编辑器和 TM 详情；片段插入仍是旧路径，待做。规范见 [UI_TAG_SPEC.md](UI_TAG_SPEC.md)。
 - UI UX Pro Max skill 已安装到仓库的 `.agents/skills/`，当前会话可加载；是否提交该目录由用户决定。
 - 下一步实现时应先做统一 token renderer，再接 TM 详情和编辑框，不要直接把预览 HTML 塞进应用。
 

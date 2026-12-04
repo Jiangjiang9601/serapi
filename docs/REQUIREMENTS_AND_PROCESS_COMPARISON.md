@@ -157,7 +157,7 @@
 | 7 | 片段插入与整句同语义 | UI_TAG_SPEC §4 | 🟡 | 规范已补；当前 fragment 仍纯文本，待实现 |
 | 8 | 原文没有的 tag 不写入 | UI_TAG_SPEC §4.2、P0-06 补充 | 🟡 | 规则已补；通用校验待实现 |
 | 9 | 多行 newline 不做位置对齐 | UI_TAG_SPEC §4.2/4.3 | 🟡 | 规则已补；待 token 实现 |
-| 10 | Tag 展示 F3-B / 完整闭标签 | UI_TAG_SPEC §2/§3 | 🟡 | 预览+规范已出；未接入代码 |
+| 10 | Tag 展示 F3-B / 完整闭标签 | UI_TAG_SPEC §2/§3 | 🟡 | 展示已接入；片段插入/真机仍待 |
 | 11 | 应用到编辑框 | UI_TAG_SPEC §3.2/§7 | 🟡 | compact 规范已补；代码未接 |
 | 12 | API 限流：Atom 优先、缓存/ETag | UPDATE_POLICY §1 | 🟡 | 策略已补；缓存/ETag 待实现 |
 | 13 | 镜像只服务下载 | UPDATE_POLICY §1/§3 | ✅ | 边界已明确 |

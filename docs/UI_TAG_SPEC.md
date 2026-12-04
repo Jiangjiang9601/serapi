@@ -1,6 +1,6 @@
 # Serapi Tag 视觉与交互规范
 
-> 状态：最终方向已选 **F3-B Highlighter / scrim-only**，尚未接入应用代码。Quiet Glass 只保留为备选视觉，不再作为默认。
+> 状态：最终方向已选 **F3-B Highlighter / scrim-only**。编辑器与 TM 详情展示已接入（2026-12-04），片段插入仍按旧路径，待后续实现；Quiet Glass 只保留为备选视觉，不再作为默认。
 >
 > 适用范围：Electron workspace 的 TM/TB 详情、编辑框内联 Tag、片段插入与整句插入。
 >

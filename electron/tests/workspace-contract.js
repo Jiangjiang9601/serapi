@@ -31,6 +31,29 @@ assert.ok(app.includes('function openConcordance('), 'concordance overlay wired'
 assert.ok(app.includes('function restoreDraft('), 'local draft restore wired');
 assert.ok(app.includes('function insertNextTag('), 'F9 tag insert wired');
 assert.ok(app.includes('function renderTagPill('), 'tag capsule rendering wired');
+assert.ok(app.includes('function f3PairInfo(') && app.includes('function f3PairInfoFromRuns(')
+  && app.includes('function hitSourcePreview(') && app.includes('data-pair-id=')
+  && app.includes('is-pair-active') && css.includes('.tag-pill.f3-tag')
+  && css.includes('.tag-pill.f3-tag.is-pair-active')
+  && app.includes('hitSourcePreview(h)'),
+  'F3-B tag rendering and on-demand pair highlight wired');
+{
+  const vm = require('node:vm');
+  const start = app.indexOf('function f3TagLabel(');
+  const end = app.indexOf('function renderTagPill(');
+  assert.ok(start >= 0 && end > start, 'F3-B pairing helpers are present');
+  const scope = {};
+  const open = { t: 'tag', name: 'size', display: { text: '[size 14]' }, tagKind: 'open' };
+  const close = { t: 'tag', name: 'size', display: { text: '[/size]' }, tagKind: 'close' };
+  const solo = { t: 'tag', name: 'hours', display: { text: '{hours}' } };
+  vm.runInNewContext(app.slice(start, end), scope);
+  const info = scope.f3PairInfo([open, solo, close], 'x');
+  assert.strictEqual(info.get(open).id, info.get(close).id,
+    'F3-B open/close tags share one pair id');
+  assert.strictEqual(info.get(close).close, true, 'F3-B close tags keep close semantics');
+  assert.notStrictEqual(info.get(solo).id, info.get(open).id,
+    'F3-B standalone tags do not steal a pair');
+}
 assert.ok(app.includes('previewContextReq') && app.includes('function applyPreviewContext')
   && app.includes('function renderPreviewTextLines'),
   'preview table metadata is wired into the compact segment info');
@@ -589,8 +612,9 @@ assert.ok(app.includes('hit-tb-inline') && app.includes('hit-tag-inline')
   && app.includes('hit-line') && !app.includes('${tbLine}${hitTagBadge(h)}')
   && css.includes('.hit {') && css.includes('padding: 5px 6px;'),
   'hit list uses compact two-line rows and omits newline badges');
-assert.ok(app.includes('function detailBodyHtml') && app.includes('detailBodyHtml(h.src)')
-  && app.includes('detailBodyHtml(hit && hit.tgt')
+assert.ok(app.includes('function detailBodyHtml') && app.includes('function hitSourcePreview')
+  && app.includes('hitSourcePreview(h)') && app.includes('function hitTokenPreview')
+  && app.includes('detailBodyHtml(fallback')
   && css.includes('white-space: normal;') && css.includes('overflow-wrap: anywhere;'),
   'TM detail wraps all content instead of clipping or horizontal-only scrolling');
 assert.ok(!html.includes('editorLimitSummary') && !css.includes('.editor-limit-summary'),
