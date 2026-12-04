@@ -32,7 +32,7 @@
 - 整句插入和片段插入共用 token 路径；
 - 跨行按 newline token 拆行，覆盖范围由当前译文选区决定。
 
-现状：**未实现**。`insertHit` 仍会对不完整 Tag 直接拒绝；`insertConcordance` 片段仍是纯文本。实现时必须补：
+现状：**已实现（2026-12-04）**。`insertHit` / `insertConcordance` 已支持 token 选区、原文 Tag 过滤、跨行拆行；仍需要补/复核：
 
 - token slice 单测（整句/片段/半 Tag 选区）；
 - source tag 存在/不存在；

@@ -331,6 +331,7 @@ const USER_DATA_DIR = process.env.SERAPI_DATA_DIR
   : path.join(os.homedir(), '.serapi');
 const UPDATE_CACHE_PATH = path.join(USER_DATA_DIR, 'update-cache.json');
 const UPDATE_CACHE_TTL_MS = 15 * 60 * 1000;
+let releaseApiMeta = null;
 const LEGACY_USER_DATA_DIR = path.join(os.homedir(), '.memodesk');
 const USER_DATA_MIGRATION_MARKER = '.migrated-from-memodesk';
 const USER_DATA_MIGRATION_FILES = [
@@ -1883,11 +1884,23 @@ function httpError(status, headers) {
 }
 
 async function fetchReleaseApi() {
-  const res = await httpGetText('https://api.github.com/repos/Mameko230/serapi/releases?per_page=20', {
+  const cached = readUpdateCache();
+  const headers = {
     'User-Agent': 'Serapi-Electron/' + app.getVersion(),
     Accept: 'application/vnd.github+json',
-  });
+  };
+  if (cached && cached.apiEtag) headers['If-None-Match'] = String(cached.apiEtag);
+  if (cached && cached.apiLastModified) headers['If-Modified-Since'] = String(cached.apiLastModified);
+  const res = await httpGetText('https://api.github.com/repos/Mameko230/serapi/releases?per_page=20', headers);
+  if (res.status === 304 && cached && cached.release) {
+    releaseApiMeta = { etag: cached.apiEtag || '', lastModified: cached.apiLastModified || '' };
+    return cached.release;
+  }
   if (res.status !== 200) throw httpError(res.status, res.headers);
+  releaseApiMeta = {
+    etag: String((res.headers && res.headers.etag) || ''),
+    lastModified: String((res.headers && res.headers['last-modified']) || ''),
+  };
   const parsed = JSON.parse(res.text);
   if (!Array.isArray(parsed)) throw new Error('bad-release-list');
   const release = latestRelease(parsed);
@@ -1903,11 +1916,19 @@ function readUpdateCache() {
   } catch (_) { return null; }
 }
 
-function writeUpdateCache(release) {
+function writeUpdateCache(release, meta) {
   if (!release || !release.tag_name) return;
   try {
+    const previous = readUpdateCache();
+    const validators = meta || releaseApiMeta || {};
+    const next = {
+      at: Date.now(),
+      release,
+      apiEtag: validators.etag !== undefined ? String(validators.etag || '') : (previous && previous.apiEtag) || '',
+      apiLastModified: validators.lastModified !== undefined ? String(validators.lastModified || '') : (previous && previous.apiLastModified) || '',
+    };
     fs.mkdirSync(USER_DATA_DIR, { recursive: true });
-    fs.writeFileSync(UPDATE_CACHE_PATH, JSON.stringify({ at: Date.now(), release }), 'utf8');
+    fs.writeFileSync(UPDATE_CACHE_PATH, JSON.stringify(next), 'utf8');
   } catch (_) {}
 }
 

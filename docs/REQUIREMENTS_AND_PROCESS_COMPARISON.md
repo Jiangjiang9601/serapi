@@ -153,13 +153,13 @@
 | 3 | 更新弹窗静态羽化、立即检查 | UI 规范性能原则、UPDATE_POLICY 第5节 | 🟡 | 行为已实现；验收仍靠真机/手感 |
 | 4 | 术语高亮分侧、增量、不抖 | P0/feature guards | ✅ | 已有定向/增量守卫；原始需求仍建议补入 UI/feature 索引 |
 | 5 | 段列表 hover/选中不抽搐 | AGENT_CHECKLIST §12.4 | ✅ | 规则已补，contract 已存在 |
-| 6 | Tag 原子、尊重选区、不自动决定 | UI_TAG_SPEC、AGENT_CHECKLIST §12.3、MUST_DO | ⚠️ | 规范已补；现有 `insertHit` 仍会拒绝，代码待改 |
-| 7 | 片段插入与整句同语义 | UI_TAG_SPEC §4 | 🟡 | 规范已补；当前 fragment 仍纯文本，待实现 |
-| 8 | 原文没有的 tag 不写入 | UI_TAG_SPEC §4.2、P0-06 补充 | 🟡 | 规则已补；通用校验待实现 |
-| 9 | 多行 newline 不做位置对齐 | UI_TAG_SPEC §4.2/4.3 | 🟡 | 规则已补；待 token 实现 |
-| 10 | Tag 展示 F3-B / 完整闭标签 | UI_TAG_SPEC §2/§3 | 🟡 | 展示已接入；片段插入/真机仍待 |
-| 11 | 应用到编辑框 | UI_TAG_SPEC §3.2/§7 | 🟡 | compact 规范已补；代码未接 |
-| 12 | API 限流：Atom 优先、缓存/ETag | UPDATE_POLICY §1 | 🟡 | 策略已补；缓存/ETag 待实现 |
+| 6 | Tag 原子、尊重选区、不自动决定 | UI_TAG_SPEC、AGENT_CHECKLIST §12.3、MUST_DO | 🟡 | 已实现 token 选区/原子 Tag；真机待 E164 |
+| 7 | 片段插入与整句同语义 | UI_TAG_SPEC §4 | 🟡 | token 路径已接入 TM/语词检索；真机待 E164 |
+| 8 | 原文没有的 tag 不写入 | UI_TAG_SPEC §4.2、P0-06 补充 | ✅ | `mapFragmentTokensToSource` 过滤；dev 合成冒烟通过 |
+| 9 | 多行 newline 不做位置对齐 | UI_TAG_SPEC §4.2/4.3 | 🟡 | 按行数过滤、按当前译文选区拆行；真机待 E164 |
+| 10 | Tag 展示 F3-B / 完整闭标签 | UI_TAG_SPEC §2/§3 | 🟡 | F3-B 展示已接入；真机待 E164 |
+| 11 | 应用到编辑框 | UI_TAG_SPEC §3.2/§7 | ✅ | 编辑器和 TM 详情都使用 F3-B renderer |
+| 12 | API 限流：Atom 优先、缓存/ETag | UPDATE_POLICY §1 | ✅ | ETag/304 已接入；真机限流观察待做 |
 | 13 | 镜像只服务下载 | UPDATE_POLICY §1/§3 | ✅ | 边界已明确 |
 | 14 | 断点续传 | UPDATE_POLICY §3.3 | ⏸ | 明确暂不做，另立任务 |
 | 15 | 先评估再改代码 | AGENT_CHECKLIST §12.1 | ✅ | 已成文 |
@@ -299,8 +299,9 @@
 
 - 用户的核心产品判断与仓库 P0/发布流程**大方向一致**；
 - 用户对 Tag 语义、片段插入、F3-B 和“先评估再改”的要求**已转成正式文档**；
-- 当前最大的执行风险已从“规则没写”转为“**规则已写、代码还没跟**”：`insertHit` 仍会拒绝 Tag 不匹配，片段插入仍走纯文本，编辑框 Tag 展示尚未接入；
-- 第二个风险是**视觉/交互实现偏离规范**，例如隐藏闭合 Tag、给编辑框每颗 Tag 加大面积 blur；
+- 当前已从“规则没写”推进到“**展示与 token 片段插入已接**”：F3-B renderer、TM/语词检索选区插入、原文 Tag 过滤、跨行拆行均已落地；
+- 剩余风险是**真机行为未验证**（E164）以及 API 缓存/ETag、断点续传未做；
+- 第二个风险是后续实现偏离 F3-B 规范，例如重新引入永久彩虹色或 88% 纸底；
 - 第三个风险是发布后未按 `RELEASE_CHECKLIST.md` 复核 force tag 的 hash/UTF-8/机器 checksum。
 
-下一步按 `UI_TAG_SPEC.md` 的实现顺序先做展示，再做 token-aware 片段插入；API 缓存/ETag 与断点续传另立任务。
+下一步是 E164 真机，以及 API 缓存/ETag；断点续传另立任务。

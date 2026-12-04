@@ -45,9 +45,11 @@
 - 编辑器使用现有 `.editor::before` 羽化层；不加 88% 纸底；仅极端背景/高对比模式加 30–40% 局部纸色 fallback；
 - 不给每颗 Tag 开 `backdrop-filter`；不改 token 数据、光标、选区和插入逻辑。
 
-### 待做 2：TM 片段插入的 Tag 语义
+### 待做 2：TM 片段插入的 Tag 语义（已实现 2026-12-04）
 
 用户已明确纠正：Tag 是原子图形，不能拆分；不要自动扩选、不要因为“看起来不完整”直接拒绝。
+
+**已接入**：TM 详情选区、语词检索片段/整条共用 token 路径；原文没有的 Tag 跳过，跨行按当前译文选区拆行。剩余为真机 E164 复核。
 
 目标：
 
@@ -61,13 +63,13 @@
 
 现有相关代码：`mapHitTokensToSource`、`insertTokensAtTarget`、`insertConcordance`、`insertHit`（`electron/workspace/app.js`）。
 
-### 待做 3：更新检查限流
+### 待做 3：更新检查限流（ETag 已实现 2026-12-04）
 
 已认可方向：
 
 - 检查更新优先 Atom；
 - 只有 Atom 缺可校验资产时才请求 GitHub API；
-- API 加缓存 / ETag，降低未认证 60 次/小时消耗；
+- API 加缓存 / ETag，降低未认证 60 次/小时消耗；**ETag / If-None-Match 已接入**；
 - 镜像只服务安装包下载，不参与 API 限流。
 
 安装包下载目前**没有断点续传**：没有 `Range` / `If-Range`，失败会换源并从 0 重下。是否要做另开任务，不与上述 Tag 工作混在一起。

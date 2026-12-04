@@ -54,6 +54,14 @@ assert.ok(app.includes('function f3PairInfo(') && app.includes('function f3PairI
   assert.notStrictEqual(info.get(solo).id, info.get(open).id,
     'F3-B standalone tags do not steal a pair');
 }
+assert.ok(app.includes('function selectedTokensFromRoot')
+  && app.includes('function mapFragmentTokensToSource')
+  && app.includes('function insertTokenFragmentAtTarget')
+  && app.includes('insertTokenFragmentAtTarget(mappedFragment.tokens)')
+  && app.includes('insertTokenFragmentAtTarget(mapped.tokens)')
+  && app.includes('data-conc-side="tgt"')
+  && app.includes('data-token-index='),
+  'TM/concordance fragment insertion uses the same token path');
 assert.ok(app.includes('previewContextReq') && app.includes('function applyPreviewContext')
   && app.includes('function renderPreviewTextLines'),
   'preview table metadata is wired into the compact segment info');
@@ -407,6 +415,9 @@ assert.ok(main.includes('if (updateInstaller(feedRelease))')
   && main.includes('if (feedRelease)')
   && main.includes('fetchReleaseApi()'),
   'Atom release entries without a checksum line fall back to GitHub API asset digests');
+assert.ok(main.includes('If-None-Match') && main.includes('apiEtag')
+  && main.includes('res.status === 304') && main.includes('apiLastModified'),
+  'GitHub API release checks use ETag/Last-Modified validators');
 assert.ok(main.includes('cacheFresh && !force') && main.includes('Do not let it suppress'),
   'the update cache is a network-failure fallback, not a release-delay cache');
 assert.ok(app.includes('if (drawer && drawer.hidden) return;'),
@@ -435,7 +446,7 @@ assert.ok(app.includes('const rows = Array.from(document.querySelectorAll("#code
 assert.ok(app.includes('concordanceHighlightHtml') && app.includes('ci-hit') && app.includes('cd-meta-grid')
   && app.includes('cd-file') && !app.includes('匹配 <b>'), 'concordance prioritizes editor/time/project/TM file over match rate');
 assert.ok(html.includes('concordance-body') && html.includes('concordance-detail') && html.includes('concordanceDirection'), 'concordance uses the approved split results/detail layout');
-assert.ok(app.includes('concordanceTokenHtml') && app.includes('renderTagPill(run, tagRuleFor(run.token))'), 'concordance tags reuse the editor tag rendering');
+assert.ok(app.includes('concordanceTokenHtml') && app.includes('renderTagPill(run, tagRuleFor(run.token), pairInfo.get(tk), true)'), 'concordance tags reuse the editor tag rendering');
 assert.ok(app.includes('openAssetCapture();') && !app.includes('else lookupCurrentWord();'), 'Ctrl+D captures a personal asset instead of dictionary lookup');
 assert.ok(!termsAdd.includes('newTermApi') && !termsAdd.includes('termContextReq = function'), 'terms_add must not shadow the working term context API');
 assert.ok(app.includes('function loadMoreSegments') && app.includes('initSegmentScrollLoader'), 'segment list loads adjacent windows near scroll edges');

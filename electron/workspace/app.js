@@ -4246,7 +4246,7 @@ function renderHitDetail() {
       return primary && primary !== termBaseDisplayName(h) ? `<div class="detail-meta">${esc(primary)}</div>` : "";
     })()}
     ${detailHistoryHtml(h)}
-    <div class="detail-segments"><div><span>原文</span><p>${hitSourcePreview(h)}</p></div><div><span>译文</span><p>${hitTargetPreview(h)}</p></div></div>
+    <div class="detail-segments"><div><span>原文</span><p data-hit-side="src" data-token-root="hit-src">${hitSourcePreview(h)}</p></div><div><span>译文</span><p data-hit-side="tgt" data-token-root="hit-tgt">${hitTargetPreview(h)}</p></div></div>
     ${h.type === "TM" ? tmDiffHtml(h) : ""}
     ${detail}
     <div class="detail-actions"><b>双击插入</b><span>·</span><span>Ctrl+数字快捷插入</span>${h.type === "TB" && h.tbGuid && h.entryId ? `<span class="spacer"></span><span>右键编辑/删除</span>` : ""}</div>`;
@@ -4466,23 +4466,25 @@ function hitTokenLabel(token) {
 function hitTokenPreview(tokens, side, fallback) {
   if (!Array.isArray(tokens) || !tokens.length) return detailBodyHtml(fallback || "");
   const pairInfo = f3PairInfo(tokens, side || "hit");
-  return tokens.map((token) => {
+  return tokens.map((token, index) => {
     if (!token) return "";
-    if (token.t === "text") return esc(token.v || "");
-    if (token.t === "newline") return '<span class="tm-newline f3-newline">&#8629;</span>';
-    if (token.t === "tag") {
+    let content = "";
+    if (token.t === "text") content = esc(token.v || "");
+    else if (token.t === "newline") content = '<span class="tm-newline f3-newline">&#8629;</span>';
+    else if (token.t === "tag") {
       const label = hitTokenLabel(token);
       const name = String(token.name || (token.attrs && token.attrs.name) || "");
       const display = String(token.display || (token.attrs && token.attrs.displayText) || "");
-      if (isNewlineTag(name, display)) return '<span class="tm-newline f3-newline">&#8629;</span>';
-      return renderTagPill(
-        { t: "tag", label, name, token },
-        tagRuleFor(token),
-        pairInfo.get(token),
-        true,
-      );
+      content = isNewlineTag(name, display)
+        ? '<span class="tm-newline f3-newline">&#8629;</span>'
+        : renderTagPill(
+          { t: "tag", label, name, token },
+          tagRuleFor(token),
+          pairInfo.get(token),
+          true,
+        );
     }
-    return "";
+    return content ? `<span class="f3-token" data-token-index="${index}">${content}</span>` : "";
   }).join("");
 }
 
@@ -4576,6 +4578,65 @@ function insertHtmlAtTarget(html) {
   return true;
 }
 
+function selectedTokensFromRoot(root, tokens) {
+  if (!root || !Array.isArray(tokens) || !tokens.length) return null;
+  const sel = window.getSelection && window.getSelection();
+  if (!sel || !sel.rangeCount || sel.isCollapsed) return null;
+  const range = sel.getRangeAt(0);
+  if (!root.contains(range.commonAncestorContainer)) return null;
+  const indexes = [];
+  root.querySelectorAll("[data-token-index]").forEach((el) => {
+    if (!range.intersectsNode(el)) return;
+    const index = Number(el.dataset.tokenIndex);
+    if (Number.isInteger(index) && index >= 0 && index < tokens.length
+        && !indexes.includes(index)) indexes.push(index);
+  });
+  if (!indexes.length) return null;
+  indexes.sort((a, b) => a - b);
+  return indexes.map((index) => tokens[index]).filter(Boolean);
+}
+
+function mapFragmentTokensToSource(seg, tokens) {
+  const mapped = mapHitTokensToSource(seg, tokens || []);
+  const sourceLines = runsFor(seg, "src") || [];
+  const maxNewlines = Math.max(0, sourceLines.length - 1);
+  let usedNewlines = 0;
+  let dropped = mapped.dropped;
+  const out = [];
+  for (const token of mapped.tokens) {
+    if (token.t === "newline") {
+      if (usedNewlines >= maxNewlines) { dropped += 1; continue; }
+      usedNewlines += 1;
+    }
+    out.push(token);
+  }
+  return { tokens: out, dropped };
+}
+
+function insertTokenFragmentAtTarget(tokens) {
+  if (!Array.isArray(tokens) || !tokens.length) return false;
+  if (!targetTextElements().length) return false;
+  if (selectionCoversAllTargets()) {
+    clearAllTargetText();
+    rememberTargetSelection();
+  }
+  const lines = tokensToRuns(tokens);
+  for (let i = 0; i < lines.length; i += 1) {
+    if (i > 0) {
+      insertTargetLineBreak(activeTargetText());
+      rememberTargetSelection();
+    }
+    const html = (lines[i] || []).map((run) => run.t === "tag"
+      ? renderTagPill(run)
+      : esc(run.v || "")).join("");
+    if (html && !insertHtmlAtTarget(html)) return false;
+  }
+  $("#statusNote").textContent = "草稿 · 已插入 TM 片段";
+  $("#targetState").textContent = "草稿";
+  if (autosaveNote()) autosaveNote().textContent = "草稿保存中…";
+  return true;
+}
+
 function insertTokensAtTarget(tokens) {
   const seg = segments[state.current];
   if (!seg) return false;
@@ -4644,16 +4705,32 @@ function insertHit(index) {
   if (!h) { toast("没有可插入的命中"); return; }
   const seg = segments[state.current];
   if (h.type === "TM" && seg && Array.isArray(h.tgtTokens) && h.tgtTokens.length) {
+    const selected = selectedTokensFromRoot(
+      document.querySelector('#hitDetail [data-hit-side="tgt"]'),
+      h.tgtTokens,
+    );
+    if (selected && selected.length) {
+      const mappedFragment = mapFragmentTokensToSource(seg, selected);
+      if (!insertTokenFragmentAtTarget(mappedFragment.tokens)) {
+        toast("请先点进译文行");
+        return;
+      }
+      toast(mappedFragment.dropped
+        ? `已插入 TM 片段（跳过 ${mappedFragment.dropped} 个原文没有的 Tag）`
+        : "已插入 TM 片段");
+      return;
+    }
     const stats = hitTagStats(h);
     if (stats.tags || stats.newlines) {
-      const mapped = mapHitTokensToSource(seg, h.tgtTokens);
-      const keptTags = mapped.tokens.filter((t) => t.t === "tag" || t.t === "newline").length;
-      if (!keptTags || mapped.dropped) {
-        toast(`该 TM 含 ${stats.tags} 个 Tag（换行 ${stats.newlines} 个），当前原文没有全部对应，未插入（避免丢 Tag）`);
+      const mapped = mapFragmentTokensToSource(seg, h.tgtTokens);
+      if (!mapped.tokens.length) {
+        toast("该 TM 的 Tag 与当前原文不对应，没有可插入内容");
         return;
       }
       if (!insertTokensAtTarget(mapped.tokens)) { toast("请先点进译文行"); return; }
-      toast(`已插入 TM（${stats.tags} 个 Tag${stats.newlines ? `，含 ${stats.newlines} 个换行` : ""}）`);
+      toast(mapped.dropped
+        ? `已插入 TM（跳过 ${mapped.dropped} 个原文没有的 Tag）`
+        : `已插入 TM（${stats.tags} 个 Tag${stats.newlines ? `，含 ${stats.newlines} 个换行` : ""}）`);
       return;
     }
   }
@@ -6319,20 +6396,24 @@ function concordanceHighlightHtml(text, query) {
 
 function concordanceTokenHtml(tokens, query) {
   if (!Array.isArray(tokens) || !tokens.length) return "";
+  const pairInfo = f3PairInfo(tokens, "conc");
   let out = "";
-  for (const tk of tokens) {
-    if (!tk) continue;
-    if (tk.t === "newline") { out += "<br>"; continue; }
-    if (tk.t === "text") { out += concordanceHighlightHtml(tk.v || "", query); continue; }
-    if (tk.t !== "tag") continue;
-    const run = {
-      t: "tag",
-      name: String(tk.name || (tk.attrs && tk.attrs.name) || ""),
-      label: String((tk.display && tk.display.text) || tk.display || tk.name || ""),
-      token: Object.assign({ t: "tag" }, tk, { t: "tag" }),
-    };
-    out += renderTagPill(run, tagRuleFor(run.token));
-  }
+  tokens.forEach((tk, index) => {
+    if (!tk) return;
+    let content = "";
+    if (tk.t === "newline") content = "<br>";
+    else if (tk.t === "text") content = concordanceHighlightHtml(tk.v || "", query);
+    else if (tk.t === "tag") {
+      const run = {
+        t: "tag",
+        name: String(tk.name || (tk.attrs && tk.attrs.name) || ""),
+        label: String((tk.display && tk.display.text) || tk.display || tk.name || ""),
+        token: Object.assign({ t: "tag" }, tk, { t: "tag" }),
+      };
+      content = renderTagPill(run, tagRuleFor(run.token), pairInfo.get(tk), true);
+    }
+    if (content) out += `<span class="f3-token" data-token-index="${index}">${content}</span>`;
+  });
   return out;
 }
 
@@ -6362,8 +6443,8 @@ function renderConcordanceDetail() {
   const project = String(item.project || "").trim() || "—";
   const tmFile = String(item.doc || item.res || "").trim() || "—";
   detail.innerHTML = `<div class="cd-top"><span class="cd-kind">翻译记忆</span><span class="cd-file">${esc(tmFile)}</span></div>
-    <div class="cd-block"><div class="cd-block-head"><b>原文</b><span>${esc(item.langSrc || "源语言")}</span></div><div class="cd-copy">${src || '<span class="rail-empty">（空）</span>'}</div></div>
-    <div class="cd-block"><div class="cd-block-head"><b>译文</b><span>${esc(item.langTgt || "目标语言")}</span></div><div class="cd-copy">${tgt || '<span class="rail-empty">（空）</span>'}</div></div>
+    <div class="cd-block"><div class="cd-block-head"><b>原文</b><span>${esc(item.langSrc || "源语言")}</span></div><div class="cd-copy" data-conc-side="src" data-token-root="conc-src">${src || '<span class="rail-empty">（空）</span>'}</div></div>
+    <div class="cd-block"><div class="cd-block-head"><b>译文</b><span>${esc(item.langTgt || "目标语言")}</span></div><div class="cd-copy" data-conc-side="tgt" data-token-root="conc-tgt">${tgt || '<span class="rail-empty">（空）</span>'}</div></div>
     <div class="cd-meta-grid">
       <div><span>编辑者</span><b>${esc(author)}</b></div>
       <div><span>编辑时间</span><b>${esc(when)}</b></div>
@@ -6461,6 +6542,24 @@ function concordanceFragment() {
 function insertConcordance(fragmentOnly) {
   const item = concordanceState.items[concordanceState.selected];
   if (!item) { toast("没有可插入的结果"); return; }
+  const selected = selectedTokensFromRoot(
+    document.querySelector('#concordanceDetail [data-conc-side="tgt"]'),
+    item.tgtTokens,
+  );
+  const tokens = fragmentOnly
+    ? selected
+    : (Array.isArray(item.tgtTokens) && item.tgtTokens.length ? item.tgtTokens : null);
+  if (tokens && tokens.length) {
+    const seg = segments[state.current];
+    if (!seg) { toast("没有当前段"); return; }
+    const mapped = mapFragmentTokensToSource(seg, tokens);
+    closeConcordance();
+    if (!insertTokenFragmentAtTarget(mapped.tokens)) { toast("请先点进译文行"); return; }
+    toast(mapped.dropped
+      ? `已插入${fragmentOnly ? "选中片段" : "整条"}（跳过 ${mapped.dropped} 个原文没有的 Tag）`
+      : `已插入${fragmentOnly ? "选中片段" : "整条"}`);
+    return;
+  }
   const fragment = concordanceFragment();
   if (fragmentOnly && !fragment) { toast("先在检索结果里选中一个片段"); return; }
   const text = fragment || String(item.tgt || "");

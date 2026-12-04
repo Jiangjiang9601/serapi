@@ -41,7 +41,8 @@ GitHub 未认证 API 约 **60 次/小时/IP**。不要因为方便就把每次�
 - 成功结果可短时缓存；
 - 手动“检查更新”允许 force refresh；
 - 缓存只能作为网络失败兜底，不能压住新版本；
-- 后续可加 ETag / If-None-Match 降低 API 调用；
+- API 回退已使用 `If-None-Match` / `If-Modified-Since`，304 复用缓存 release；
+- ETag / Last-Modified 随 `update-cache.json` 保存，Atom 成功时保留；
 - 不在日志/界面输出 token、cookie 或真实账号信息。
 
 ### 1.4 版本比较
