@@ -2293,7 +2293,7 @@ function f3PairInfoFromRuns(lines, side) {
   return f3PairInfo(tokens, side);
 }
 
-function renderTagPill(run, rule, pairInfo) {
+function renderTagPill(run, rule, pairInfo, focusable) {
   const r = rule || tagRuleFor(run.token || {});
   const token = JSON.stringify(run.token || { t: "tag", name: run.name || "", display: { text: run.label || "" } });
   const style = r.kind === "color" && r.color ? ` style="--tag-accent:${esc(r.color)}"` : "";
@@ -2318,7 +2318,7 @@ function renderTagPill(run, rule, pairInfo) {
     : "";
   const classes = ["tag-pill", "f3-tag", tagPillClass(run, r)];
   if (info.close) classes.push("f3-close");
-  return `<span class="${classes.join(" ")}"${style} contenteditable="false" title="${esc(displayLabel)}" data-token="${esc(token)}" data-pair-id="${esc(info.id || "")}" data-tag-depth="${depth}"><span class="f3-dot" aria-hidden="true"></span>${depthHtml}${content}</span>`;
+  return `<span class="${classes.join(" ")}"${style} contenteditable="false"${focusable ? ' tabindex="0"' : ""} title="${esc(displayLabel)}" data-token="${esc(token)}" data-pair-id="${esc(info.id || "")}" data-tag-depth="${depth}"><span class="f3-dot" aria-hidden="true"></span>${depthHtml}${content}</span>`;
 }
 
 let f3PairHoverBound = false;
@@ -4479,6 +4479,7 @@ function hitTokenPreview(tokens, side, fallback) {
         { t: "tag", label, name, token },
         tagRuleFor(token),
         pairInfo.get(token),
+        true,
       );
     }
     return "";
