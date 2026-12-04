@@ -36,8 +36,8 @@
 ## 3. 真机冒烟
 
 - [ ] 在 Setup 安装包上验证本次改动面
-- [ ] patch：未跑全量 N1–N15 时，Release notes 明列未覆盖项
-- [ ] minor/major：新版 N1–N15 全部通过
+- [ ] patch：未跑全量 N1–N24 时，Release notes 明列未覆盖项
+- [ ] minor/major：新版 N1–N24 全部通过
 - [ ] macOS 当前暂停：不打、不等回执；恢复时另评审
 - [ ] 失败项已修复并重跑
 
@@ -47,6 +47,7 @@
 - [ ] `npm run dist` / `npm run dist:installer` 成功（或由 tag 触发的 Windows workflow）
 - [ ] `bridge/` 全部页面模块随 `resources/bridge` 打进包
 - [ ] `bridge/page_rules.json` 已随 `resources/bridge` 打进包
+- [ ] 只发 Setup：无 portable、无 `sidecar/dictionaries`、无词典 NSIS 页面
 - [ ] 干净环境安装/启动一次
 
 ## 5. 发布节奏
@@ -56,6 +57,9 @@
 - [ ] Release notes 明列未覆盖的真机项
 - [ ] `docs/RELEASE_$ver.md` 含“更新摘要”，供应用内更新弹窗展示
 - [ ] 若发布后手动编辑 Release body，必须保留 `installer: ... SHA256 ...` 的机器可读 checksum 行，否则旧客户端无法校验安装包
+- [ ] Release body 使用 UTF-8 写入；人工同步后检查中文无乱码
+- [ ] force push 同版本 tag 后重新下载/校验资产，并同步 `docs/RELEASE_$ver.md`、Release body 的 size/SHA256
+- [ ] 更新说明中的未覆盖真机项与实际 SMOKE_RESULTS 一致
 
 ## 5.1 macOS（暂停）
 

@@ -30,6 +30,14 @@
 | 远端确认 TM | 远端确认失效 hits cache；当前确认行立即重查；其他行懒刷新，不刷全文 | workspace-contract（`scheduleRemoteHitsInvalidation`） | E148 |
 | 欢迎页连接状态 | 无连接显示“memoQ 未连接”；不显示假段号、假计数、演示行 | workspace-contract（`connState` / 静态计数器 / demo key） | E149 |
 
+## 2026-12-04（2.2.0 后，第十四批）
+
+| 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
+|---|---|---|---|
+| Tag 展示 | 原文/译文统一 token；配对色轨、深度、完整闭标签；换行才 `↵` | UI_TAG_SPEC + 后续样式/渲染契约 | E164 |
+| TM 片段插入 | Tag 原子、选区优先、原文校验、跨行拆行、整句/片段同路径 | 待补 token slice 单测 + workspace-contract | E164 |
+| 更新限流/下载边界 | Atom 优先、API 回退、镜像只下载、无断点续传 | UPDATE_POLICY + release workflow | E163 |
+
 ## 2026-12-03（2.1.9 后本地，第十三批）
 
 | 功能 | 必须保持的行为 | 离线守卫 | 真机/冒烟 |
@@ -294,8 +302,8 @@
 | i18n 骨架 | 三命名空间、占位符、错误码兜底、known-debt 双向 | `tests/test_i18n.py`；`electron/tests/i18n-contract.js`；`electron/tests/error-codes-contract.js` | `docs/i18n.md` |
 | 语法/冲突门禁 | 前端脚本/注入脚本可解析，无冲突标记 | `electron/tests/syntax-contract.js` | PR #6 评审 |
 | 临时 trace 已移除 | 不写诊断 JSONL，不暴露 trace IPC | `electron/tests/host-contract.js` | P0-08 |
-| Windows Prerelease | tag 仅 Windows workflow，默认 Prerelease；Windows 包必须构建 | `tests/test_release_workflow.py`；`docs/RELEASE_WINDOWS_PRERELEASE.md` | release workflow |
-| Windows 包完整性 | portable/installer 产物、i18n asar、无本地 profile | `electron/tests/packaging-contract.js`；`tests/test_packaging.py` | 本地 `dist:dir`/CI |
+| Windows Setup-only Release | tag 仅 Windows workflow，正式 Release 并标记 latest；只发 Setup，不构建 portable | `tests/test_release_workflow.py`；`docs/RELEASE_WINDOWS_PRERELEASE.md` | release workflow |
+| Windows 包完整性 | Setup 产物、i18n asar、无 portable/词典/本地 profile | `electron/tests/packaging-contract.js`；`tests/test_packaging.py` | 本地 `dist`/CI |
 
 ## 既有 P0/P1 功能
 

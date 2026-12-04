@@ -1,4 +1,4 @@
-# Serapi 交接文件（2.1.7 主线）
+# Serapi 交接文件（2.2.0 主线）
 
 > 给新工作区/新会话用。**不要**把真实 memoQ URL、项目/文档/术语库 GUID、用户名、原文/译文、抓包样例写进本文件、提交、Issue 或 fixture。
 >
@@ -9,9 +9,75 @@
 - 项目：**Serapi**，GitHub 仓库 `Mameko230/serapi`（public）
 - 当前版本：`2.2.0`，单一来源 `serapi_shared/version.py` 的 `APP_VERSION`
 - 最新 Release/tag：`v2.2.0`（Windows Setup-only）
-- 当前 `main`：2.2.0 Setup-only、术语方向/增量高亮、段列表手感与静态羽化（以 `git log -1` 为准）
+- 当前 `main`：2.2.0 Setup-only、updater API fallback、术语方向/增量高亮、段列表手感与静态羽化（以 `git log -1` 为准；当前 `61258d8`）
 - 技术栈：Electron 45 宿主 + 本地 workspace + memoQ Engine BrowserView + Python stdio sidecar
 - PyQt6 / 1.x 源码：已归档到 `archive/1.x-pyqt` 分支和 `archive-1.x-pyqt-2026-12-01` tag；main 不再包含 `app/`。
+
+
+## 2026-12-03 当前交接（2.2.0 后，用户已暂停开发）
+
+### 已发布状态
+
+- `v2.2.0` 已重新 force push 到 `4a51ddb`（包含 updater API asset digest fallback）；当前 `main` 为 `61258d8`。
+- Release body 已修回 UTF-8，并保留机器可读行 `installer: Serapi-Setup-2.2.0.exe ...`；旧客户端更新检查可重新识别。
+- 最终 Setup：`Serapi-Setup-2.2.0.exe`，`130,775,040 bytes`，SHA256 `3B92603EDA16E79A89E0819D319AC30C74E417850B7D67081449492A626009E8`。
+- 只发 Setup，不打包 portable，不捆绑词典。
+- 最近验证：全量离线 `62/62`，Electron contracts `10/10`；`test_release_ready.py`、`test_release_workflow.py` 通过。
+- 真机/冒烟仍待补：E161（术语方向/增量/Setup）、E162（段列表 hover/滚动）、E163（旧客户端更新校验）、E164（Tag 展示/片段插入，需先实现）。
+
+### 待做 1：TM/编辑框 Tag 展示
+
+用户最后一个设计方向是 **Quiet Glass**：中性磨砂 Tag，配对色只留在左侧 2px 色轨；嵌套深度用 1/2/3 根细中性竖线；闭合 Tag 保留完整名称；只有真正换行 Tag 用 `↵`。最新预览（尚未接入应用）：
+
+- [docs/tag-display-preview.html](docs/tag-display-preview.html)
+- [docs/tag-display-preview.png](docs/tag-display-preview.png)
+
+落地要求：
+
+- 抽统一 token renderer，TM 详情用 full 模式，编辑框用 compact 模式；
+- 原文/译文都从 `srcTokens` / `tgtTokens` 渲染，缺失 token 才回退纯文本；
+- 开/闭 Tag 同 pair rail；闭 Tag 不可只显示 `/` 或隐藏，必须保留完整 `</size>` / `{/align}` / `{/font}`；
+- hover / Tab 聚焦时成对点亮；支持 `prefers-reduced-motion`；
+- 玻璃只用于小表面；编辑框不要给每颗 Tag 都开 `backdrop-filter`，用静态半透明 + 高光/阴影，必要时只给 hover/焦点加模糊；
+- 不改 token 数据、光标、选区和插入逻辑。
+
+### 待做 2：TM 片段插入的 Tag 语义
+
+用户已明确纠正：Tag 是原子图形，不能拆分；不要自动扩选、不要因为“看起来不完整”直接拒绝。
+
+目标：
+
+- 整句插入和选区片段插入共用同一条 token 路径；
+- 用户选区覆盖到的 Tag 整个写入，没覆盖的不写；
+- 选区从开/闭 Tag 中间开始时，按选区包含的原子 Tag 写回，合法性交给 memoQ 校验；
+- 当前原文存在同类/同空值 Tag 才写入，原文没有则不写入；
+- 多行 newline tag 不要求与原文逐行位置对齐；只要同类空值 Tag 成立即可；
+- 跨行按换行 token 拆行；覆盖范围由用户在**当前译文**的选区决定，caret 则插入，不要默认整段覆盖；
+- 必须保持 P0-06（换行 Tag 不丢不多），补离线 token 守卫 + E164 真机冒烟。
+
+现有相关代码：`mapHitTokensToSource`、`insertTokensAtTarget`、`insertConcordance`、`insertHit`（`electron/workspace/app.js`）。
+
+### 待做 3：更新检查限流
+
+已认可方向：
+
+- 检查更新优先 Atom；
+- 只有 Atom 缺可校验资产时才请求 GitHub API；
+- API 加缓存 / ETag，降低未认证 60 次/小时消耗；
+- 镜像只服务安装包下载，不参与 API 限流。
+
+安装包下载目前**没有断点续传**：没有 `Range` / `If-Range`，失败会换源并从 0 重下。是否要做另开任务，不与上述 Tag 工作混在一起。
+
+### 当前未提交文件
+
+- `.agents/`：已安装 UI UX Pro Max 及 6 个配套 skill（`ui-ux-pro-max`、`design`、`design-system`、`ui-styling`、`banner-design`、`brand`、`slides`），当前会话已能加载。第三方 skill，是否提交/加入 `.gitignore` 由用户决定。
+- `docs/tag-display-preview.html`、`docs/tag-display-preview.png`：设计预览，未接入应用代码。
+
+下次接手先看本节，不要直接把设计稿当已实现；不要把真实项目内容写进截图或 fixture。
+
+开发坑位与审美索引见：[docs/DEV_PITFALLS_AND_TASTE.md](docs/DEV_PITFALLS_AND_TASTE.md)。
+用户要求与仓库流程对照见：[docs/REQUIREMENTS_AND_PROCESS_COMPARISON.md](docs/REQUIREMENTS_AND_PROCESS_COMPARISON.md)。
+Tag 视觉/交互规范见：[docs/UI_TAG_SPEC.md](docs/UI_TAG_SPEC.md)；更新与下载边界见：[docs/UPDATE_POLICY.md](docs/UPDATE_POLICY.md)。
 
 
 ## 2026-12-03 2.1.7 改动
@@ -33,7 +99,7 @@
 - `bridge/`：注入 memoQ 页面的 JS（行 API、读写、过滤、命中等）
 - `serapi_shared/`：版本、用户数据、个人资产等共享 Python 模块
 - `tests/`、`electron/tests/`：离线测试与 Electron contracts
-- `.github/workflows/release.yml`：tag 触发的 Windows/macOS 发布流水线
+- `.github/workflows/release.yml`：tag 触发的 Windows Setup-only 发布流水线
 
 ## 测试与门禁
 
@@ -52,7 +118,7 @@ npm test
 门禁要求：
 
 - 全量离线测试通过；
-- Electron contracts 全部通过（当前主线 7 个 contract，具体以 `electron/package.json` 和 `.github/workflows/` 为准）；
+- Electron contracts 全部通过（当前主线 10 个 contract，具体以 `electron/package.json` 和 `.github/workflows/` 为准）；
 - 新增/修改打包资源必须过 `tests/test_packaging.py` / packaging contract；
 - 真实 bug 必须留下守卫，并登记 `docs/BUGS.md`、`docs/SMOKE.md`；
 - 真实行为改动没有真机结果时只能写“已实现，待真机验证”。
@@ -84,21 +150,23 @@ npm test
 
 ## 下一步优先级
 
-1. **i18n 文案迁移**：骨架已合入；按界面分批迁移，维持 known-debt 只减不增。
-2. **新编辑器 Ctrl+E 术语添加**：当前只支持旧版，是直接功能缺口。
-3. **长文档性能**：先按 `docs/PERFORMANCE.md` 测量 500/1000/2500 段，再优化；不要盲改。
-4. **macOS 发布信任**：签名/公证、Gatekeeper 首次打开、真实登录/写回/菜单栏验证。
-5. **状态抖动/段信息**：临时诊断 trace 已移除（避免敏感数据落盘）；以离线状态机测试 + `docs/SMOKE.md` 真机步骤为准。
-6. **10,000 段性能**：当前是完整骨架 DOM + 100 段块缓存，未做 10k 冒烟；下一步按 `docs/PERFORMANCE.md` 测量后再决定是否做真正虚拟 DOM。
+1. **Tag 展示接入**：按 Quiet Glass 预览抽统一 renderer，先 TM 详情，再编辑框 compact；详见本节上方。
+2. **TM 片段插入**：原子 Tag 选区 + 原文 tag 校验 + 跨行按当前译文选区拆行；详见本节上方。
+3. **更新检查限流**：Atom 优先、API 缺 digest 才回退、缓存/ETag；详见本节上方。
+4. **i18n 文案迁移**：骨架已合入；按界面分批迁移，维持 known-debt 只减不增。
+5. **新编辑器 Ctrl+E 术语添加**：当前只支持旧版，是直接功能缺口。
+6. **长文档性能**：先按 `docs/PERFORMANCE.md` 测量 500/1000/2500 段，再优化；不要盲改。
+7. **macOS 发布信任**：签名/公证、Gatekeeper 首次打开、真实登录/写回/菜单栏验证。
+8. **10,000 段性能**：当前是完整骨架 DOM + 100 段块缓存，未做 10k 冒烟；下一步按 `docs/PERFORMANCE.md` 测量后再决定是否做真正虚拟 DOM。
 
 ## 发版流程
 
 1. 用户明确说“准备发版 x.y.z”，才提升版本号并准备 Release；
 2. 更新 `serapi_shared/version.py`、`electron/package.json`、README 版本、CHANGELOG/Release notes；
-3. 跑全量测试 + Electron contracts；必要时构建 portable/installer 并做真机冒烟；
+3. 跑全量测试 + Electron contracts；构建 Setup 并做真机冒烟；
 4. 本地 commit + tag `vX.Y.Z`；
 5. 用户明确确认后才推送 `main` 和 tag；当前本机使用 SSH remote；
-6. tag 推送后仅 Windows workflow 构建并上传 **Prerelease**；本轮 macOS 包不打；详见 `docs/RELEASE_WINDOWS_PRERELEASE.md`。
+6. tag 推送后仅 Windows workflow 构建 **Setup-only 正式 Release** 并标记 latest；本轮 macOS 包不打；详见 `docs/RELEASE_WINDOWS_PRERELEASE.md`。
 
 没有用户明确指令：不 commit tag、不建 Release、不推版本号、不擅自跑全量测试。
 

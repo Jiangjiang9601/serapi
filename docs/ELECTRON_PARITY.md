@@ -47,7 +47,7 @@
 | 相似句高精度抽屉 + 显式全文扫描 | 完成 | `tests/test_similar_patterns.js`、SMOKE E98 |
 | 文字对比度三档 / QA 固定右栏 | 完成 | workspace contract、SMOKE E97/E98 |
 | i18n 骨架（三命名空间、错误码、语法门禁） | 完成 | `tests/test_i18n.py`、i18n/error-codes/syntax contracts |
-| Windows Prerelease 规则 | 完成 | `tests/test_release_workflow.py`、`docs/RELEASE_WINDOWS_PRERELEASE.md` |
+| Windows Setup-only 正式 Release 规则 | 完成 | `tests/test_release_workflow.py`、`docs/RELEASE_WINDOWS_PRERELEASE.md` |
 
 ## 未完成
 

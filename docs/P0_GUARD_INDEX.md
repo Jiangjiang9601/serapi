@@ -21,6 +21,28 @@
 | P0-08 | 不泄露隐私：真实 URL/GUID/项目名/正文不进提交、日志、截图、fixture | `tests/test_api_fixtures.py` 的 synthetic/URL/GUID 检查；`tests/test_process_guards.py` 账本守卫 | 提交前人工脱敏检查；截图/日志抽查 | 🧪 |
 | P0-09 | 失败不破坏内容：写回/确认失败不清空本地编辑 | `tests/test_save_flow.py`；`tests/test_incremental_sync.py` | 真实写回失败后切段再回来，内容仍在 | 🧪 |
 
+## Tag 原子选区补充（2026-12-04，待实现）
+
+`P0-06` 目前守的是换行 Tag 不丢/不多；用户进一步要求 Tag 插入遵守原子选区和原文校验：
+
+- Tag 是图形/原子 token，不能拆成文本；
+- 用户选区覆盖到的 Tag 整个写入，没覆盖的不写；
+- 不自动扩选、不自动补全、不因“不完整”直接拒绝；
+- 原文没有的同类/同空值 Tag 不写入；
+- 整句插入和片段插入共用 token 路径；
+- 跨行按 newline token 拆行，覆盖范围由当前译文选区决定。
+
+现状：**未实现**。`insertHit` 仍会对不完整 Tag 直接拒绝；`insertConcordance` 片段仍是纯文本。实现时必须补：
+
+- token slice 单测（整句/片段/半 Tag 选区）；
+- source tag 存在/不存在；
+- 多行 newline 拆行；
+- 目标 caret/选区两种插入；
+- P0-06 行数/tag 数回归；
+- E164 真机冒烟。
+
+规范见 [UI_TAG_SPEC.md](UI_TAG_SPEC.md)。在实现与守卫完成前，不得声称“片段 Tag 插入已支持”。
+
 ## 运行时守卫要求（P0 完成前必须补）
 
 - 写回成功后从服务器重新读取目标 rowId 内容，不一致就报错，不显示成功；
@@ -33,7 +55,7 @@
 1. 找到受影响的 P0 编号；
 2. 先跑对应离线守卫；
 3. 跑全量离线测试；
-4. 跑五个 Electron contracts；
+4. 跑全部 Electron contracts（当前 10 个，以 `electron/package.json` 的 `test` 为准）；
 5. 涉及真实行为的，执行对应 SMOKE；
 6. 没有真机结果时，交付说明只能写“已实现，待真机验证”。
 

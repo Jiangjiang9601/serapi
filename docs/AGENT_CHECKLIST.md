@@ -2,14 +2,14 @@
 
 > 目的：在最少 token 消耗下保持质量。核心思想一句话：**让失败发生在便宜的位置——离线测试 < 打包自检 < 真机冒烟 < 用户手上，越靠右越贵。**
 > 适用：Serapi 所有开发 session。冲突时以本清单为准。
-> 仓库固化版本：2026-11-27；来源：维护者提供的 `serapi-agent-checklist.md`。
+> 仓库固化版本：2026-11-27；最近更新：2026-12-04（2.2.0 / Tag 规范 / 正式 Release）；来源：维护者提供的 `serapi-agent-checklist.md`。
 
 ---
 
 ## 0. Session 开场（输入纪律）
 
 - [ ] 只读固定简报：交接文档 + `docs/LIMITATIONS.md` + `docs/SMOKE.md` + `docs/BUGS.md`，按需展开，不全仓重读
-- [ ] `HANDOFF.md` 当前为 2.0.4 主线，按索引取节；1.x/PyQt 历史在 `docs/archive/1.x-pyqt/`；代码在 `archive/1.x-pyqt` 分支/tag，不要从旧代码继续开发
+- [ ] `HANDOFF.md` 当前为 2.2.0 主线，按索引取节；1.x/PyQt 历史在 `docs/archive/1.x-pyqt/`；代码在 `archive/1.x-pyqt` 分支/tag，不要从旧代码继续开发
 - [ ] 接收任务时只要三样：最小复现步骤、期望行为、实际行为（+相关日志片段，不要整份日志）
 
 ## 1. 提交纪律（小 diff 即省 token）
@@ -52,7 +52,7 @@
 
 ## 6. 版本纪律
 
-- [ ] **Windows Prerelease**：tag 只跑 Windows workflow，Release 默认 Prerelease；Windows 包必须构建；本轮 macOS 包不打、不跑 mac workflow；细则见 `docs/RELEASE_WINDOWS_PRERELEASE.md`
+- [ ] **Windows Setup-only Release**：tag 只跑 Windows workflow，Release 直接发布为正式 release 并标记 latest；只发 Setup，不构建 portable、不捆绑词典；macOS 包不打、不跑 mac workflow；细则见 `docs/RELEASE_WINDOWS_PRERELEASE.md`
 - [ ] minor/major 版本仍要求完整 N1–N24 冒烟通过
 - [ ] patch 未跑全量冒烟时，Release notes 必须明列未覆盖项
 - [ ] `docs/RELEASE_$ver.md` 含“更新摘要”，并同步到应用内更新弹窗
@@ -70,7 +70,7 @@
 - [ ] **例外**：确实抽不动的平台分支，在 PR 里标 `待真机验证` 并加 `docs/SMOKE.md` 条目（规则 3 的精神）
 - [ ] **守卫本身不许只在某一个平台成立**：`fs.statSync().mode`、执行位、`iconutil` 之类 POSIX-only 判定必须 `process.platform` 门控，Windows 侧改断言 shebang / 文件存在
 - [ ] 自动校验：`python tests/test_platform_guards.py`（已进 L0）。已知存量欠账登记在 `tests/platform_guard_allowlist.json`，按最大出现次数登记，只减不增
-- [ ] 契约测试统一 `<name>-contract.js` + `<NAME>_CONTRACT: PASS`，`electron/package.json` 的 `test` 必须按 host → platform → sidecar → workspace → packaging 列全（同一脚本校验）
+- [ ] 契约测试统一 `<name>-contract.js` + `<NAME>_CONTRACT: PASS`，`electron/package.json` 的 `test` 必须列全当前 contracts（当前 10 个：host / platform / sidecar / workspace / packaging / net-trust / session-cookies / error-codes / i18n / syntax），由同一脚本校验
 
 **理由**：`main.js` 依赖 `electron`，离线跑不起来；平台逻辑写在里面就永远进不了 L0，只能靠真机。抽出来之后，mac 的「判定」在 Windows 上也能回归，真机只管「行为」——后者本来就只有 mac 能验，前者不是。
 
@@ -131,5 +131,46 @@
 - [ ] 涉及状态：无编辑操作不得改状态；自动跳转/普通点选不得激活并改写已确认行。
 - [ ] 涉及换行 Tag：源-only 对齐行不得进入目标 tokens；写前后对比行数/tag 数。
 - [ ] 涉及隐私：不得提交或打印真实 URL/GUID/项目名/正文；fixture 必须 `synthetic: true`。
-- [ ] 完成前跑全量 L0 和五个 contracts；涉及真实行为必须做 L2 冒烟。
+- [ ] 完成前跑全量 L0 和全部 Electron contracts（当前 10 个）；涉及真实行为必须做 L2 冒烟。
 - [ ] 在 `docs/P0_GUARD_INDEX.md` 更新状态，不能把“待真机”写成“已通过”。
+
+## 12. 评估、预览与 Tag 交互纪律（2026-12-04 起）
+
+### 12.1 先评估，再动实现
+
+- 用户说“评估/先看看”时，只做分析、对照或设计预览，不直接改生产代码；
+- 评估结论要写清：现状、根因、方案、风险、守卫、待真机项；
+- UI/交互类改动先给可预览方案，再等用户确认后接应用；
+- 用户已确认的发布/force push 指令才允许执行对应操作。
+
+### 12.2 UI/UX skill
+
+- 涉及 UI 结构、视觉、交互、可访问性的任务，先加载并遵循 `ui-ux-pro-max` skill；
+- 同时遵守仓库 [桌面端UI规范.md](../桌面端UI规范.md) 的通用原则；
+- Tag 的视觉与插入交互以 [UI_TAG_SPEC.md](UI_TAG_SPEC.md) 为准；
+- skill 的建议不能覆盖 P0、性能边界和隐私红线。
+
+### 12.3 Tag 原子性
+
+- Tag 是图形/原子 token，不能拆成文本；
+- 选区覆盖即整体写入，不覆盖不写入；
+- 不自动扩选、不自动补全、不因“不完整”直接拒绝；
+- 原文没有的同类/同空值 Tag 不写入译文；
+- 片段插入与整句插入共用同一条 token 路径；
+- 多行按换行 token 拆行，覆盖范围由当前译文选区决定；
+- 关联 P0-06，必须补 token 守卫与 E164 真机冒烟。
+
+### 12.4 玻璃与性能
+
+- 大面板不做实时 backdrop blur；
+- 编辑框不给每颗 Tag 开 blur；
+- 玻璃集中在 Tag、按钮、小浮层；
+- 动效不能制造 hover/滚动抽搐；会抖的局部动效宁可删除；
+- 支持 `prefers-reduced-motion` 和可见 focus。
+
+### 12.5 更新与下载
+
+- 检查更新优先 Atom，API 只在缺资产/digest 时回退；
+- 镜像只服务安装包下载；
+- 当前不做断点续传；详见 [UPDATE_POLICY.md](UPDATE_POLICY.md)；
+- Release body 必须保留 `installer:` 机器行，禁止乱码。

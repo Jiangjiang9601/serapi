@@ -48,6 +48,7 @@
 - [ ] 原文和译文可以分别保留选中高亮；Ctrl+E 同时带入两侧选中内容。 ✅
 - [ ] 切换段、跳行、滚动加载不把当前编辑内容串到其他行。 🧪
 - [ ] 写回前不能因为重新激活 Engine 行而让当前段内容变化或状态错乱。 🧪
+- [ ] Tag 原子选区：Tag 不可拆分；选区包含即整体写入，不自动扩选/补全/拒绝；原文没有的同类 Tag 不写入；整句与片段共用 token 路径；见 [UI_TAG_SPEC.md](UI_TAG_SPEC.md)。 ⏳
 
 ## 3. Engine 行列表、跳行与加载（P1）
 
@@ -102,12 +103,17 @@
 ## 8. 项目流程约束（来自 AGENTS.md，必须遵守）
 
 - [ ] 每次提交前跑全量离线测试 `tests/run_all.py --full`。 
-- [ ] 五个 Electron contracts 全 PASS：
+- [ ] 全部 Electron contracts 全 PASS（当前 10 个，以 `electron/package.json` 的 `test` 为准）：
   - host
   - platform
   - sidecar
   - workspace
   - packaging
+  - net-trust
+  - session-cookies
+  - error-codes
+  - i18n
+  - syntax
 - [ ] 真实 bug 必须留下守卫：离线回归测试，或 `docs/SMOKE.md` 冒烟步骤 + `docs/BUGS.md` 登记。
 - [ ] 接 memoQ API 前先查 `tests/fixtures/api/`；没有夹具要标注“待真机验证”。
 - [ ] 合成夹具必须显式标注 `synthetic: true`。
@@ -128,7 +134,7 @@
 7. 语词检索高亮/Tag/作者/双栏布局。
 8. 原文/译文双选区 + Ctrl+E。
 9. 背景透明度和升级持久化。
-10. 全量离线测试 + 五个 contracts。
+10. 全量离线测试 + 全部 Electron contracts（当前 10 个）。
 
 ---
 
